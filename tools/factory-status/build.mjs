@@ -187,6 +187,102 @@ function findings(file) {
   return { verdict, ...c };
 }
 
+// ---- narrative: current state, waiting-on, timeline segments ----------------------------------
+// Pipeline agents (the factory's own roles). The orchestrator and helper agents are reported
+// separately, because their tool calls are not stage work.
+const PIPELINE = ['requirements-analyst', 'test-designer', 'developer', 'approval-gate', ...KINDS.map((k) => `${k}-reviewer`)];
+const STAGE_AGENT = { requirements: ['requirements-analyst'], tests: ['test-designer'], development: ['developer'], review: KINDS.map((k) => `${k}-reviewer`), approval: ['approval-gate'] };
+const isStart = (r) => /^(started\b|gate re-run$)/i.test(r || '');
+function narrative(dir, state, req, decisions) {
+  const created = state.created ? Date.parse(state.created) : null;
+  const hist = (state.history || []).map((x) => ({ ts: x.ts || x.at, stage: x.stage, it: x.iteration ?? 0, result: x.result || x.status || '' }))
+    .filter((x) => x.ts).map((x) => ({ ...x, t: Date.parse(x.ts) })).sort((a, b) => a.t - b.t);
+
+  // segments: setup (iteration 0), each iteration, and a requirements change wherever requirements reopen later
+  const segs = [];
+  let prev = null;
+  for (const x of hist) {
+    const reopen = x.stage === 'requirements' && x.it > 0 && prev && prev.stage !== 'requirements';
+    let cur = segs.at(-1);
+    if (!cur || reopen || (x.it !== cur.it && cur.kind !== 'setup') || (cur.kind === 'setup' && x.it !== 0)) {
+      cur = { kind: x.it === 0 ? 'setup' : reopen ? 'reqchange' : 'iteration', it: x.it, start: x.t, entries: [] };
+      segs.push(cur);
+    }
+    cur.entries.push({ type: 'step', ts: x.ts, t: x.t, stage: x.stage, it: x.it, result: x.result });
+    prev = x;
+  }
+  if (segs.length && created && created < segs[0].start) segs[0].start = created;
+  for (const d of decisions) {
+    if (d.actor !== 'human' || !d.ts) continue;
+    const t = Date.parse(d.ts);
+    const sg = [...segs].reverse().find((s) => s.start <= t) ?? segs[0];
+    if (sg) sg.entries.push({ type: 'human', ts: d.ts, t, stage: d.stage, decision: d.decision, rationale: d.rationale, risk: d.risk });
+  }
+  segs.forEach((s, i) => {
+    s.entries.sort((a, b) => a.t - b.t);
+    s.end = segs[i + 1] ? segs[i + 1].start : (s.entries.at(-1)?.t ?? s.start);
+    const steps = s.entries.filter((e) => e.type === 'step');
+    const verdict = [...steps].reverse().find((e) => /^(PASS|REWORK|ESCALATE)\b/.test(e.result));
+    const signed = [...steps].reverse().find((e) => /SIGNED_OFF|signed_off/.test(e.result));
+    const ver = (steps.map((e) => e.result.match(/\bv(\d+)\b/)).find(Boolean) || [])[1] ?? null;
+    if (s.kind === 'setup') s.label = 'Setup: requirements and acceptance tests';
+    else if (s.kind === 'reqchange') s.label = 'Requirements reopened' + (signed ? ' → v' + (ver ?? '?') + ' signed off' : '') + ' (between iteration ' + s.it + ' and ' + (s.it + 1) + ')';
+    else s.label = 'Iteration ' + s.it;
+    s.version = ver;
+    s.outcome = verdict ? verdict.result : s.kind !== 'iteration' ? ([...steps].reverse().find((e) => !isStart(e.result))?.result ?? null) : null;
+    s.verdict = verdict ? verdict.result.match(/^\w+/)[0] : null;
+    s.human = s.entries.filter((e) => e.type === 'human').length;
+    if (s.kind === 'iteration') {
+      const first = steps[0], p = segs[i - 1];
+      const detail = first && !/^started$/i.test(first.result) ? first.stage + ' ' + s.it + ' ' + first.result : '';
+      let why = '';
+      if (s.it === 1 && (!p || p.kind === 'setup')) why = 'First build against the locked acceptance tests';
+      else if (p?.kind === 'reqchange') why = 'Requirements changed (v' + (p.version ?? '?') + '): ' + (p.entries.find((e) => e.type === 'step')?.result ?? '');
+      else if (p?.outcome) why = 'Iteration ' + p.it + ' gate: ' + p.outcome;
+      s.why = [why, detail].filter(Boolean).join(' · ') || null;
+    }
+  });
+
+  // audit: who is working
+  const ev = lines(join(dir, 'audit.jsonl')).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((e) => e && e.ts);
+  const lastOf = (f) => { const e = [...ev].reverse().find(f); return e ? { agent: e.agent_type || 'unknown', ts: e.ts, tool: e.tool } : null; };
+  const lastPipeline = lastOf((e) => PIPELINE.includes(e.agent_type));
+  const expected = STAGE_AGENT[state.stage] ?? [];
+  const lastExpected = expected.length ? lastOf((e) => expected.includes(e.agent_type)) : null;
+  const lastOther = lastOf((e) => !PIPELINE.includes(e.agent_type));
+
+  const last = hist.at(-1) ?? null;
+  const lastDone = [...hist].reverse().find((x) => !isStart(x.result) && !/^awaiting\b/i.test(x.result)) ?? null;
+  const approved = state.status === 'approved';
+  const waitingOnYou = state.status === 'awaiting_human' || (state.stage === 'release' && approved) || /awaiting|waiting for (you|human)|human (merge|approval|sign)/i.test(last?.result || '');
+  const binding = (([...hist].reverse().find((x) => /binding:/i.test(x.result)) || {}).result || '').split(/binding:\s*/i)[1] || null;
+  const it = state.iteration ?? 0;
+  const later = segs.find((s) => s.kind === 'iteration' && s.it > 3);
+  const extra = it > 3 ? (segs[segs.indexOf(later) - 1]?.kind === 'reqchange' ? 'extra round after requirements change' : 'extra round approved by you') : null;
+  const NEXT = {
+    requirements: 'You sign off the requirements; then the test designer writes the acceptance tests',
+    tests: 'Tests are locked; then the developer builds iteration ' + (segs.some((s) => s.kind === 'iteration') ? (Math.max(...segs.filter((s) => s.kind === 'iteration').map((s) => s.it)) + 1) : 1),
+    development: 'All five independent reviews of iteration ' + it,
+    review: 'Approval gate verdict for iteration ' + it,
+    approval: 'Gate verdict: PASS goes to release, REWORK starts iteration ' + (it + 1),
+    release: approved ? 'You: ' + (last?.stage === 'release' ? last.result.replace(/^awaiting\s*/i, '') : 'approve the PR merge to main') + '; then deploy' : 'Deploy',
+  };
+  let next = NEXT[state.stage] ?? '';
+  if (state.status === 'awaiting_human') next = 'Your decision; then ' + (({ requirements: 'requirements', tests: 'test design', development: 'development', review: 'reviews', approval: 'the gate', release: 'release' })[state.stage] ?? 'the pipeline') + ' continues';
+  const activity = Math.max(0, ...hist.map((x) => x.t), ...decisions.filter((d) => d.ts && d.stage !== 'factory-config').map((d) => Date.parse(d.ts)), lastExpected ? Date.parse(lastExpected.ts) : 0);
+  const rp = (() => { try { return JSON.parse(read(join(dir, 'requirements-page.json'))); } catch { return null; } })();
+
+  return {
+    stage: state.stage, status: state.status, iteration: it, extra,
+    req: { status: req.status, version: req.version },
+    reqPage: rp?.url && /^https:\/\//.test(rp.url) ? rp.url : null,
+    waitingOnYou, binding, next, last, lastDone,
+    lastPipeline, lastExpected, lastOther, expected,
+    activity: activity ? new Date(activity).toISOString() : null,
+    segments: segs.map(({ start, end, ...s }) => ({ ...s, start: new Date(start).toISOString(), end: new Date(end).toISOString(), entries: s.entries.map(({ t, ...e }) => e) })),
+  };
+}
+
 // ---- one project -------------------------------------------------------------------------------
 function project(name) {
   const proj = join(ROOT, 'projects', name), dir = join(proj, '.factory');
@@ -292,11 +388,16 @@ function project(name) {
     return { rows, scenarios: sc, likely: likely.key, stageElapsed: Math.round(elapsed), waiting: state.status === 'awaiting_human' };
   })();
 
+  // ---- what is happening now, what happened, and why each round started ----------------------
+  const story = narrative(dir, state, req, decisions);
+  const log = iterationLog(dir, state, iterations);
+  for (const l of log) { const sg = story.segments.find((x) => x.kind === 'iteration' && x.it === l.n); if (sg) l.why = sg.why; }
+
   return {
-    forecast,
+    forecast, story,
     name, idea: read(join(dir, 'requirements', 'IDEA.md')).trim(), state, pct, parts, req: reqSum, items: req.items, tests, gate, open, reviewsDone,
     iterations: iterations.map((i) => ({ n: i.n, dev: i.dev, verdict: i.verdict, reviews: i.reviews, tests: tally(i.results) })),
-    log: iterationLog(dir, state, iterations),
+    log,
     effort: effort(dir), code: code(proj), chainOk, lockOk,
     decisions: { total: decisions.length, human: decisions.filter((d) => d.actor === 'human').length, risks: decisions.filter((d) => d.risk === 'high' || d.risk === 'critical').reverse(), recent: decisions.slice(-25).reverse() },
   };

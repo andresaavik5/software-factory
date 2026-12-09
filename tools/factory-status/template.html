@@ -4,16 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Factory Status</title>
-<meta name="claude:search" content="A progress dashboard for an AI software factory. For each project it shows percent complete, requirements met, acceptance tests passing, open review findings, time and agent effort per stage, code written and a quality-gate checklist, with drill-down details for failing tests, requirements and decisions. Clean Nordic style in white, birch and fjord blue.">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<meta name="claude:search" content="A progress dashboard for an AI software factory. It opens with a projects-at-a-glance overview (what each project is doing now, what it waits for, what happens next), then per project a timeline of what has been done, percent complete, requirements met, acceptance tests passing, open review findings, time and agent effort per stage, code written and a quality-gate checklist, with drill-down details for failing tests, requirements and decisions. Clean Nordic style in white, birch and fjord blue.">
 <style>
 /* VOICE work: an engineering progress board, numbers first, calm and exact (SonarQube gate + burn-up + CI run summary)
    IDEA a Nordic station board: each project is one line whose progress bar fills station by station
    PICTURE the weighted progress bar and the requirements map, every acceptance criterion a cell that turns green when its tests pass
    COLOUR white ground, birch #eeede8 band, ink #17242a, fjord #2c5f74 for progress, green for passing, lingonberry #b3263a for failing or "needs you"
    TYPE Hanken Grotesk 600 + 400
-   LAYOUT birch band: name, headline finding, progress bar, six KPI tiles. Below: requirements map beside quality gate; timeline beside effort; output beside iterations; details folded. Phone: one column */
+   LAYOUT page header + sticky project switcher; "Projects at a glance" cards (state, stepper, next, who it waits on); then one project at a time: dark name band, birch band: name, headline finding, progress bar, six KPI tiles. Below: requirements map beside quality gate; timeline beside effort; output beside iterations; details folded. Phone: one column */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#11181b);--band:light-dark(#eeede8,#192226);--ink:light-dark(#17242a,#e4eaec);--soft:light-dark(#53636a,#9fb0b6);--line:light-dark(#d6d9d6,#2c393e);--fj:light-dark(#2c5f74,#86b9cd);--fjbg:light-dark(#e3edf0,#1c3038);--red:light-dark(#b3263a,#f07b8a);--redbg:light-dark(#f8e6e8,#3a1f24);--ok:light-dark(#2f7a55,#8fcfae);--okbg:light-dark(#e3f0e8,#183026);--track:light-dark(#dcdcd6,#26333a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -93,6 +91,64 @@ summary:focus-visible{outline:2px solid var(--fj);outline-offset:3px}
 .empty{color:var(--soft);font-size:14px;margin:0}
 footer{padding:22px max(5vw,16px);color:var(--soft);font-size:14px;background:var(--band)}
 code{font:13px ui-monospace,"SF Mono",Menlo,monospace;overflow-wrap:anywhere}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+/* page header, switcher, overview */
+.ph{background:var(--band);border-bottom:1px solid var(--line)}
+.ph h1{margin:0}
+.snap{color:var(--soft);font-size:14px;margin:6px 0 0}
+.switch{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:0 max(5vw,16px)}
+.switch .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin}
+.switch a{display:inline-flex;align-items:center;gap:8px;padding:12px 14px;min-height:44px;color:var(--soft);text-decoration:none;font-weight:600;font-size:15px;white-space:nowrap;border-bottom:3px solid transparent}
+.switch a:hover{color:var(--ink)}
+.switch a[aria-current=true]{color:var(--ink);border-bottom-color:var(--fj)}
+.switch a:focus-visible,.card a:focus-visible{outline:2px solid var(--fj);outline-offset:-2px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--fj);flex:none}.dot.r{background:var(--red)}.dot.g{background:var(--ok)}.dot.s{background:var(--soft)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,30em),1fr));gap:18px}
+.card{border:1px solid var(--line);border-radius:12px;padding:18px 20px;background:var(--bg);border-top:5px solid var(--fj)}
+.card.needs{border-top-color:var(--red)}.card.done{border-top-color:var(--ok)}.card.idle{border-top-color:var(--soft)}
+.card h3{font-size:clamp(24px,3vw,30px);line-height:1.1;margin:0;letter-spacing:-.01em;font-weight:600;overflow-wrap:anywhere}
+.ch{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between}
+.nowt{font-size:18px;font-weight:600;margin:12px 0 2px;line-height:1.3}
+.card.needs .nowt{color:var(--red)}
+.nowd{margin:0;color:var(--soft);font-size:14px}
+.facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;margin:14px 0 0;font-size:14px}
+.facts dt{color:var(--soft)}.facts dd{margin:0}
+.you{display:inline-block;background:var(--red);color:#fff;font-weight:700;padding:1px 9px;border-radius:99px;font-size:13px}
+.links{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;font-size:15px;font-weight:600}
+.links a{color:var(--fj);display:inline-flex;align-items:center;min-height:44px}
+.step6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin-top:14px}
+.step6 span{display:block;font-size:12px;color:var(--soft);text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.step6 span::before{content:"";display:block;height:8px;border-radius:3px;background:var(--track);margin-bottom:4px}
+.step6 .d::before{background:var(--fj)}.step6 .cur{color:var(--ink);font-weight:700}.step6 .cur::before{background:var(--fj);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--fj)}
+.step6 .cur.w{color:var(--red)}.step6 .cur.w::before{background:var(--red);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--red)}
+/* project detail */
+.proj{scroll-margin-top:60px}
+.proj[hidden]{display:none}
+.pband{background:var(--ink);color:var(--bg);padding:18px max(5vw,16px)}
+.pband .wrap{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
+.pband h2{font-size:clamp(26px,3.6vw,36px);margin:0;color:var(--bg)}
+.pband .k{font-size:13px;text-transform:uppercase;letter-spacing:.08em;opacity:.75}
+.pband .pill{background:var(--bg);color:var(--ink)}.pband .pill.r{background:var(--red);color:#fff}
+/* timeline */
+.seg{border-top:1px solid var(--line)}
+.seg>summary{flex-wrap:wrap;justify-content:flex-start;align-items:baseline;gap:4px 12px}
+.seg>summary b{font-size:16px}
+.seg.reqchange>summary b{color:var(--fj)}
+.why{margin:0 0 10px;font-size:14px;background:var(--fjbg);border-radius:6px;padding:8px 12px}
+.ilog .why{margin:8px 0 4px}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{display:grid;grid-template-columns:5.6em 8.5em minmax(0,1fr);gap:2px 12px;padding:7px 0 7px 10px;border-left:3px solid var(--line);font-size:14px}
+.tl time{white-space:nowrap;color:var(--soft);font-variant-numeric:tabular-nums}
+.tl .sg{color:var(--soft)}
+.tl .st{color:var(--soft)}
+.tl .hu{border-left-color:var(--red);background:var(--redbg)}
+.tl .es{border-left-color:var(--red)}
+.tl .okk{border-left-color:var(--ok)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:0 7px;border-radius:99px;margin-right:6px;background:var(--red);color:#fff}
+.tag.g{background:var(--ok)}.tag.b{background:var(--fj)}
+.tl .ra{display:block;color:var(--soft);font-size:13px}
+.more>summary{font-weight:500;font-size:14px;color:var(--fj);min-height:40px;padding:8px 0}
+@media(max-width:600px){.tl li{grid-template-columns:5.6em minmax(0,1fr)}.tl .sg{grid-column:2}.tl .tx{grid-column:1/-1}.facts{grid-template-columns:minmax(0,1fr)}.facts dt{margin-top:6px;font-weight:600;color:var(--ink);font-size:13px}.card{padding:16px 14px}.step6 span{font-size:11px}.bars{grid-template-columns:max-content minmax(0,1fr)}.bars .v{grid-column:1/-1;text-align:left;margin-top:-6px;white-space:normal}}
 @media(max-width:600px){.plab span:not(.now){visibility:hidden}.rmap .rl{max-width:9em}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0;display:flex;gap:12px;text-align:left}.stack td::before{content:attr(data-l);color:var(--soft);min-width:6.5em;flex:none}}
 </style>
 </head>
@@ -114,15 +170,76 @@ const at=m=>{const g=new Date(D.generated),d=new Date(g.getTime()+m*60e3),same=d
 const LBL={requirements:'Requirements',tests:'Tests',development:'Development',review:'Reviews',approval:'Approval',release:'Release'};
 const AG={'requirements-analyst':'Requirements analyst','test-designer':'Test designer',developer:'Developer','architecture-reviewer':'Architecture reviewer','security-reviewer':'Security reviewer','code-reviewer':'Code reviewer','ux-reviewer':'UX reviewer','ui-reviewer':'UI reviewer','approval-gate':'Approval gate',orchestrator:'Orchestrator'};
 const KINDS=[['architecture','Arch.'],['security','Security'],['code','Code'],['ux','UX'],['ui','UI']];
-const st=p=>p.state.status==='approved'?'<span class="pill g">Approved</span>':p.state.status==='awaiting_human'?'<span class="pill r">Waiting for you</span>':'<span class="pill">In progress</span>';
+const STAGES=['requirements','tests','development','review','approval','release'];
+const SL={...LBL,approval:'Gate',intake:'Intake',escalation:'Escalation','factory-config':'Factory change',development:'Development',review:'Reviews'};
+const SHORT=['Req.','Tests','Dev','Reviews','Gate','Release'];
+const DOING={requirements:'Writing requirements',tests:'Writing acceptance tests',development:'Building the app',review:'Independent reviews running',approval:'Approval gate deciding',release:'Release'};
+const ACTIVE_MIN=15;
+const G=Date.parse(D.generated);
+const ago=t=>{const m=(G-Date.parse(t))/60e3;return m<1?'just now':dur(m)+' ago'};
+const agoMin=t=>(G-Date.parse(t))/60e3;
+const an=a=>AG[a]||a;
+const itl=p=>{const s=p.story,n=s.iteration;return n>3?'iteration '+n+' ('+(s.extra||'extra round')+')':'iteration '+n+' of 3'};
+const nice=r=>r==='signed_off'?'Requirements signed off':r;
+// plain-language state of one project
+function now(p){
+ const s=p.story,ex=s.lastExpected,who=s.expected.map(an).join(' / ')||'agents';
+ if(s.status==='awaiting_human')return {cls:'needs',head:'Waiting for your decision',det:s.last?s.last.result:'',wait:'you',dot:'r'};
+ if(s.waitingOnYou)return {cls:'needs',head:(s.status==='approved'?'Approved — waiting for you':'Waiting for you')+(s.last&&s.last.stage==='release'?': '+s.last.result.replace(/^awaiting\s*/i,''):''),det:s.binding?'Binding gate condition: '+s.binding:(s.last?s.last.result:''),wait:'you',dot:'r'};
+ if(s.status==='approved')return {cls:'done',head:'Approved',det:s.last?s.last.result:'',wait:null,dot:'g'};
+ const d=DOING[s.stage]||LBL[s.stage]||s.stage;
+ if(ex&&agoMin(ex.ts)<=ACTIVE_MIN)return {cls:'',head:d+' — '+an(ex.agent)+' working',det:'Last activity '+ago(ex.ts)+' ('+tm(ex.ts)+')',wait:an(ex.agent),dot:''};
+ return {cls:'idle',head:d+' — no recent agent activity',det:ex?'No '+an(ex.agent)+' activity for '+dur(agoMin(ex.ts))+' (last '+tm(ex.ts)+'); may be stalled or idle — resume with /factory-run '+p.name:'No '+who+' activity recorded yet; may be stalled or idle',wait:who+' (idle?)',dot:'s'};
+}
+function stepper(p){
+ const s=p.story,idx=STAGES.indexOf(s.stage),ap=s.status==='approved';
+ return '<div class="step6" role="img" aria-label="'+e('Pipeline stage: '+(LBL[s.stage]||s.stage)+' ('+(idx+1)+' of 6)')+'">'+STAGES.map((x,i)=>'<span class="'+(i===idx?'cur'+(s.waitingOnYou?' w':''):(i<idx||(ap&&x!=='release'))?'d':'')+'" title="'+e(LBL[x])+'">'+SHORT[i]+'</span>').join('')+'</div>';
+}
+function card(p){
+ const s=p.story,n=now(p),lp=s.lastPipeline,lo=s.lastOther;
+ const act=[lp?'pipeline: '+an(lp.agent)+' '+ago(lp.ts):'',lo&&(!lp||Date.parse(lo.ts)>Date.parse(lp.ts))?'other: '+an(lo.agent)+' '+ago(lo.ts):''].filter(Boolean).join(' · ');
+ const req=(s.req.version?'v'+s.req.version+' · ':'')+(s.req.status==='SIGNED_OFF'?'signed off':s.req.status.replace(/_/g,' ').toLowerCase());
+ return '<article class="card '+n.cls+'"><div class="ch"><h3>'+e(p.name)+'</h3>'+st(p)+'</div>'
+ +'<p class="nowt">'+e(n.head)+'</p><p class="nowd">'+e(n.det)+'</p>'+stepper(p)
+ +'<dl class="facts">'
+ +'<dt>Stage</dt><dd>'+e(LBL[s.stage]||s.stage)+(s.iteration?', '+e(itl(p)):s.stage==='requirements'||s.stage==='tests'?', before iteration 1':'')+'</dd>'
+ +'<dt>Requirements</dt><dd>'+e(req)+'</dd>'
+ +'<dt>Last completed</dt><dd>'+(s.lastDone?e(nice(s.lastDone.result))+' <span class="note">('+e(SL[s.lastDone.stage]||s.lastDone.stage)+', '+e(dt(s.lastDone.ts))+', '+e(ago(s.lastDone.ts))+')</span>':'–')+'</dd>'
+ +'<dt>Next</dt><dd>'+e(s.next)+'</dd>'
+ +'<dt>Waiting on</dt><dd>'+(n.wait==='you'?'<span class="you">You</span>':n.wait?e(n.wait):'nobody')+'</dd>'
+ +'<dt>Agent activity</dt><dd>'+(act?e(act):'none recorded')+'</dd>'
+ +'</dl><div class="links"><a href="#p-'+e(p.name)+'" data-p="'+e(p.name)+'">Project details →</a>'+(s.reqPage?'<a href="'+e(s.reqPage)+'" target="_blank" rel="noopener noreferrer">Requirements page ↗</a>':'')+'</div></article>';
+}
+function overview(){
+ return '<section class="band" id="overview" aria-labelledby="ovh"><div class="wrap"><h2 id="ovh">Projects at a glance</h2><p class="note">What each project is doing now, what was done last and who it is waiting on. "Working" means an agent for the current stage used a tool within '+ACTIVE_MIN+' minutes before the snapshot.</p><div class="cards">'+D.projects.map(card).join('')+'</div></div></section>';
+}
+// what has been done: history + your decisions, grouped by phase, newest first
+function timeline(p){
+ const S=p.story.segments;if(!S.length)return '';
+ const vp=v=>v?'<span class="pill '+(v==='PASS'?'g':v==='ESCALATE'?'r':'')+'">'+e(v)+'</span>':'';
+ const row=x=>{
+  if(x.type==='human'){const ra=x.rationale&&x.rationale!=='-'?x.rationale:'';return '<li class="hu"><time>'+e(tm(x.ts))+'</time><span class="sg">'+e(SL[x.stage]||x.stage)+'</span><span class="tx"><span class="tag">You decided</span>'+e(x.decision)+(ra?'<span class="ra">'+e(ra.length>220?ra.slice(0,217)+'…':ra)+'</span>':'')+'</span></li>';}
+  const r=x.result,esc=/^ESCALATE|escalated|TEST_DISPUTE/.test(r),ok=/^PASS\b/.test(r),rw=/^REWORK\b/.test(r),start=/^(started\b|gate re-run$)/i.test(r),rq=x.stage==='requirements'&&/reopened|SIGNED_OFF/.test(r)&&x.it>0;
+  return '<li class="'+(esc?'es':ok?'okk':start?'st':'')+'"><time>'+e(tm(x.ts))+'</time><span class="sg">'+e(SL[x.stage]||x.stage)+'</span><span class="tx">'+(esc?'<span class="tag">Escalated to you</span>':ok?'<span class="tag g">Gate PASS</span>':rw?'<span class="tag b">Rework</span>':rq?'<span class="tag b">Requirements change</span>':'')+e(nice(r))+'</span></li>';
+ };
+ const segs=S.slice().reverse().map((g,i)=>{
+  const en=g.entries.slice().reverse(),K=8;
+  const list='<ol class="tl">'+en.slice(0,K).map(row).join('')+'</ol>'+(en.length>K?'<details class="more"><summary>'+(en.length-K)+' earlier entries</summary><ol class="tl">'+en.slice(K).map(row).join('')+'</ol></details>':'');
+  const meta=e(dt(g.start))+' – '+e(tm(g.end))+' · '+g.entries.filter(x=>x.type==='step').length+' steps'+(g.human?' · '+g.human+' decision'+(g.human>1?'s':'')+' by you':'');
+  return '<details class="seg '+g.kind+'"'+(i<2?' open':'')+'><summary><b>'+e(g.label+(g.kind==='iteration'&&g.it>3?' (extra round)':''))+'</b>'+vp(g.verdict)+'<span>'+meta+'</span></summary><div class="dbody">'+(g.why?'<p class="why"><b>Why this round:</b> '+e(g.why)+'</p>':'')+list+'</div></details>';
+ }).join('');
+ return '<section class="band"><div class="wrap"><h2>What has been done</h2><p class="note">Newest first, grouped by phase: setup, each iteration, and any later requirements change. Rows marked <span class="tag">You decided</span> are your decisions from the decision log; <span class="tag">Escalated to you</span> marks a stop for your decision. Older phases are folded.</p>'+segs+'</div></section>';
+}
+const st=p=>p.state.status==='approved'?'<span class="pill g">Approved</span>'+(p.story.waitingOnYou?' <span class="pill r">Needs you</span>':''):p.state.status==='awaiting_human'?'<span class="pill r">Waiting for you</span>':'<span class="pill">In progress</span>';
 
 function headline(p){
- const t=p.tests.latest,s=LBL[p.state.stage]||p.state.stage,it=p.state.iteration?', iteration '+p.state.iteration+' of 3':'';
+ const t=p.tests.latest,s=LBL[p.state.stage]||p.state.stage,it=p.state.iteration?', '+itl(p):'';
  let lead=s+it+'. ';
  if(t)lead+=t.pass+' of '+t.total+' acceptance tests pass and '+p.req.pass+' of '+p.req.total+' requirement items are met.';
  else if(p.tests.staticTotal)lead+=p.tests.staticTotal+' acceptance tests are written and locked; no test run has been recorded yet.';
  else lead+='No acceptance tests yet.';
  if(p.state.status==='awaiting_human')lead+=' The pipeline is waiting for your decision.';
+ else if(p.story.waitingOnYou)lead+=' Approved by the gate; waiting for you'+(p.story.last?': '+p.story.last.result.replace(/^awaiting\s*/i,''):'')+'.';
  return '<h1>'+e(p.name)+' is '+p.pct+'% through the pipeline</h1><p class="lead">'+e(lead)+'</p>';
 }
 function progress(p){
@@ -188,15 +305,15 @@ function ilog(p){
  const L=p.log||[];if(!L.length)return '';
  const tk=n=>n>=1e6?(n/1e6).toFixed(1)+' M':n>=1e3?Math.round(n/1e3)+' k':String(n);
  const vb=v=>v?'<span class="v '+(v==='PASS'?'pass':'fail')+'">'+e(v)+'</span>':'';
- const items=L.slice().reverse().map(i=>'<li><div class="hd"><b>'+e(i.label)+'</b>'+(i.done?vb(i.verdict):'<span class="v none">in progress</span>')+'<span class="note" style="margin:0">'+e(dt(i.start))+(i.end?' – '+e(dt(i.end)):' – now')+'</span></div>'
+ const items=L.slice().reverse().map(i=>'<li><div class="hd"><b>'+e(i.label)+(i.n>3?' (extra round)':'')+'</b>'+(i.done?vb(i.verdict):'<span class="v none">in progress</span>')+'<span class="note" style="margin:0">'+e(dt(i.start))+(i.end?' – '+e(dt(i.end)):' – now')+'</span></div>'
   +'<div class="meta"><span>'+(i.done?'Took ':'Running for ')+'<strong>'+e(dur(i.wallMin))+'</strong></span><span>Agents active <strong>'+e(dur(i.activeMin))+'</strong></span><span>Tokens <strong>'+tk(i.tokens)+'</strong> ('+tk(i.cachedTokens)+' cached re-reads, '+tk(i.outTokens)+' written)</span>'+(i.tests?'<span>Tests <strong>'+i.tests.pass+' / '+i.tests.total+'</strong></span>':'')+(i.gateRuns&&i.gateRuns.length>1?'<span>Gate runs: '+i.gateRuns.map(e).join(' → ')+'</span>':'')+'</div>'
-  +(i.changes.length?'<ul>'+i.changes.map(c=>'<li style="border:0;padding:0;background:none">'+e(c)+'</li>').join('')+'</ul>':'')+'</li>').join('');
+  +(i.why?'<p class="why"><b>Why this round:</b> '+e(i.why)+'</p>':'')+(i.changes.length?'<ul>'+i.changes.map(c=>'<li style="border:0;padding:0;background:none">'+e(c)+'</li>').join('')+'</ul>':'')+'</li>').join('');
  return '<section class="band"><div class="wrap"><h2>Iteration history</h2><p class="note">Actual figures for each round, newest first. Main changes come from each dev report. Time is wall-clock from the pipeline log; agent time sums gaps of up to 5 minutes between tool calls. Tokens are counted from Claude Code session records (orchestrator and all agents) in each round\'s time window; most of the total is cached context being re-read, which is billed at a fraction of the normal rate.</p><ul class="ilog">'+items+'</ul></div></section>';
 }
 function iters(p){
  if(!p.iterations.length)return '<h2>Iterations</h2><p class="empty">No iterations yet.</p>';
  const rv=r=>r?'<span class="v '+(r.verdict==='pass'?'pass':r.verdict==='fail'?'fail':'none')+'">'+e(r.verdict)+'</span>'+(r.critical+r.high?' <span class="v fail">'+(r.critical?r.critical+'C ':'')+(r.high?r.high+'H':'')+'</span>':''):'<span class="v none">–</span>';
- return '<h2>Iterations</h2><p class="note">Up to 3 rounds; rework re-runs development and all five reviews.</p><div class="scroll"><table class="stack"><thead><tr><th>#</th><th class="num">Tests passing</th>'+KINDS.map(k=>'<th>'+k[1]+'</th>').join('')+'<th>Gate</th></tr></thead><tbody>'+p.iterations.map(i=>'<tr><td data-l="Iteration">'+i.n+'</td><td data-l="Tests passing" class="num">'+(i.tests?i.tests.pass+' / '+i.tests.total:'<span class="v none">'+(i.dev?'no results file':'in progress')+'</span>')+'</td>'+KINDS.map(k=>'<td data-l="'+k[1]+'">'+rv(i.reviews[k[0]])+'</td>').join('')+'<td data-l="Gate">'+(i.verdict?'<span class="v '+(i.verdict==='PASS'?'pass':'fail')+'">'+e(i.verdict)+'</span>':'<span class="v none">–</span>')+'</td></tr>').join('')+'</tbody></table></div>';
+ return '<h2>Iterations</h2><p class="note">Normally up to 3 rounds; rework re-runs development and all five reviews. Only you can allow an extra round (for example after a requirements change).</p><div class="scroll"><table class="stack"><thead><tr><th>#</th><th class="num">Tests passing</th>'+KINDS.map(k=>'<th>'+k[1]+'</th>').join('')+'<th>Gate</th></tr></thead><tbody>'+p.iterations.map(i=>'<tr><td data-l="Iteration">'+i.n+'</td><td data-l="Tests passing" class="num">'+(i.tests?i.tests.pass+' / '+i.tests.total:'<span class="v none">'+(i.dev?'no results file':'in progress')+'</span>')+'</td>'+KINDS.map(k=>'<td data-l="'+k[1]+'">'+rv(i.reviews[k[0]])+'</td>').join('')+'<td data-l="Gate">'+(i.verdict?'<span class="v '+(i.verdict==='PASS'?'pass':'fail')+'">'+e(i.verdict)+'</span>':'<span class="v none">–</span>')+'</td></tr>').join('')+'</tbody></table></div>';
 }
 function details(p){
  const dtab=rows=>'<div class="scroll"><table class="stack"><thead><tr><th>When</th><th>Who</th><th>Stage</th><th>Decision</th><th>Risk</th></tr></thead><tbody>'+rows.map(d=>'<tr><td data-l="When" style="white-space:nowrap">'+e(dt(d.ts))+'</td><td data-l="Who">'+e(AG[d.actor]||d.actor)+'</td><td data-l="Stage">'+e(d.stage)+'</td><td data-l="Decision">'+e(d.decision)+'</td><td data-l="Risk">'+(d.risk==='high'||d.risk==='critical'?'<span class="pill r">'+e(d.risk)+'</span>':e(d.risk))+'</td></tr>').join('')+'</tbody></table></div>';
@@ -213,15 +330,34 @@ function details(p){
  +'</div></section>';
 }
 function proj(p){
- return '<div class="top band"><div class="wrap"><div class="meta"><span class="pname">'+e(p.name)+'</span>'+st(p)+'<span>Snapshot '+e(dt(D.generated))+'</span></div>'+headline(p)+progress(p)+kpis(p)+'</div></div>'
+ return '<article class="proj" id="p-'+e(p.name)+'" data-p="'+e(p.name)+'" aria-label="'+e('Project '+p.name)+'"><div class="pband"><div class="wrap"><span class="k">Project</span><h2>'+e(p.name)+'</h2>'+st(p)+'</div></div>'
+ +'<div class="top band"><div class="wrap"><div class="meta"><span>'+e(now(p).head)+'</span><span>Snapshot '+e(dt(D.generated))+'</span></div>'+headline(p)+progress(p)+kpis(p)+'</div></div>'
+ +timeline(p)
  +forecast(p)
  +ilog(p)
  +'<section class="band"><div class="wrap grid2"><div>'+rmap(p)+'</div><div>'+gate(p)+'</div></div></section>'
  +'<section class="band"><div class="wrap grid2"><div>'+gantt(p)+'</div><div>'+effortBars(p)+'</div></div></section>'
  +'<section class="band"><div class="wrap grid2"><div>'+iters(p)+'</div><div>'+output(p)+'</div></div></section>'
- +details(p);
+ +details(p)+'</article>';
 }
-document.getElementById('main').innerHTML=D.projects.length?D.projects.map(proj).join(''):'<div class="band"><div class="wrap"><h1>Factory status</h1><p class="lead">No projects yet. Start one with /factory-new.</p></div></div>';
+const M=document.getElementById('main');
+if(!D.projects.length){M.innerHTML='<div class="band"><div class="wrap"><h1>Factory status</h1><p class="lead">No projects yet. Start one with /factory-new.</p></div></div>';}
+else{
+ const age=Math.max(0,(Date.now()-G)/60e3);
+ const P=D.projects.slice().sort((a,b)=>Date.parse(b.story.activity||0)-Date.parse(a.story.activity||0));
+ const nav='<nav class="switch" aria-label="Projects"><div class="wrap"><a href="#overview" data-p="">Overview</a>'+P.map(p=>'<a href="#p-'+e(p.name)+'" data-p="'+e(p.name)+'"><i class="dot '+now(p).dot+'"></i>'+e(p.name)+'</a>').join('')+'</div></nav>';
+ M.innerHTML='<header class="band ph"><div class="wrap"><h1>Factory status</h1><p class="snap">'+D.projects.length+' project'+(D.projects.length>1?'s':'')+' · snapshot '+e(dt(D.generated))+(age>=2?' ('+e(dur(age))+' ago; activity after that is not shown)':'')+'</p></div></header>'+nav+overview()+P.map(proj).join('');
+ const arts=[...M.querySelectorAll('.proj')],tabs=[...M.querySelectorAll('.switch a')];
+ const show=(name,scroll)=>{
+  if(!arts.some(a=>a.dataset.p===name))name=P[0].name;
+  arts.forEach(a=>a.hidden=a.dataset.p!==name);
+  tabs.forEach(t=>t.setAttribute('aria-current',String(t.dataset.p===name)));
+  if(scroll)document.getElementById('p-'+name).scrollIntoView();
+ };
+ const fromHash=scroll=>{const h=decodeURIComponent(location.hash.slice(1));if(h.startsWith('p-'))show(h.slice(2),scroll);else{show(null,false);if(h==='overview'&&scroll)document.getElementById('overview').scrollIntoView();}};
+ addEventListener('hashchange',()=>fromHash(true));
+ fromHash(!!location.hash);
+}
 }
 </script>
 </body>
