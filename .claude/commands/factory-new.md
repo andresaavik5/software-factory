@@ -23,4 +23,7 @@ The first word is the project name (lowercase, hyphens). Everything after it is 
    (`record-decision.sh <name> human requirements "Requirements signed off" "<my words>" "-" low`),
    and update state.json to `stage: "tests"`.
 7. Refresh the status page as described in `.claude/commands/factory-run.md` ("Status page").
+   Also create the project's **requirements review page** as soon as the first REQUIREMENTS.md draft
+   exists (before asking for sign-off), as described in factory-run.md ("Requirements review page"),
+   and give me its link with the sign-off question.
 8. Ask whether I want to continue straight into `/factory-run <name>`.

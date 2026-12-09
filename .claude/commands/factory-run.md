@@ -68,4 +68,13 @@ Right after each state.json update and decision record, refresh the status page:
    `files: [{as: "index.html", path: "<repo>/docs/factory-status.html"}]`.
 3. If publishing fails, say so in one line and carry on; never block the pipeline on the status page.
 
+### Requirements review page (every project, after every stage transition)
+A human-friendly page for reviewing a project's requirements as the pipeline moves on.
+1. Run `node tools/requirements-review/build.mjs <name>` (writes `docs/requirements-<name>.html`).
+2. Publish it as its own artifact. The slug is stored in `projects/<name>/.factory/requirements-page.json`
+   (`{"slug": "...", "url": "..."}`); if that file doesn't exist, create the artifact with `publish_files`
+   (title "<Project> requirements") and save the slug and URL there. Otherwise `get_artifact` for the live
+   version (and its `read` value, passed as `shared_live` when not `owner`), then `publish_files`.
+3. If publishing fails, say so in one line and carry on.
+
 Never edit project code, tests or reviews yourself. If something blocks progress, escalate to me.

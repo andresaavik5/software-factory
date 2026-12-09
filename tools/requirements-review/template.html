@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Requirements review</title>
+<style>
+/* Same visual language as tools/factory-status/template.html: white ground, birch band, ink, fjord blue,
+   green for passing, lingonberry for failing or "needs you". System fonts only (no network). */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#11181b);--band:light-dark(#eeede8,#192226);--ink:light-dark(#17242a,#e4eaec);--soft:light-dark(#53636a,#9fb0b6);--line:light-dark(#d6d9d6,#2c393e);--fj:light-dark(#2c5f74,#86b9cd);--fjbg:light-dark(#e3edf0,#1c3038);--red:light-dark(#b3263a,#f07b8a);--redbg:light-dark(#f8e6e8,#3a1f24);--ok:light-dark(#2f7a55,#8fcfae);--okbg:light-dark(#e3f0e8,#183026);--mn:light-dark(#4a5359,#c4cdd1);--mnbg:light-dark(#ecebe6,#263035);--track:light-dark(#dcdcd6,#26333a);--card:light-dark(#fff,#151d20)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+a{color:var(--fj);text-underline-offset:2px}
+a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--fj);outline-offset:2px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:6px;z-index:9}
+.skip:focus{left:8px}
+.pad{padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1280px;margin:0 auto}
+header.top{background:var(--band);padding-block:clamp(20px,3vw,40px)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;color:var(--soft);font-size:14px;margin-bottom:8px}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.1;letter-spacing:-.02em;font-weight:600;margin:0 0 12px}
+h2{font-size:22px;line-height:1.25;font-weight:600;margin:0 0 6px;letter-spacing:-.01em}
+h3{font-size:16px;font-weight:600;margin:20px 0 6px}
+.badges{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:14px}
+.badges .k{color:var(--soft)}
+.pill{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:99px;background:var(--fjbg);color:var(--fj);white-space:nowrap;line-height:1.5}
+.pill.r,.pill.fail{background:var(--redbg);color:var(--red)}.pill.g,.pill.pass{background:var(--okbg);color:var(--ok)}
+.pill.manual{background:var(--mnbg);color:var(--mn)}.pill.notrun{background:transparent;color:var(--soft);box-shadow:inset 0 0 0 1.5px var(--track)}
+.pill.withdrawn{background:var(--mnbg);color:var(--mn);text-decoration:line-through}
+.pill.big{font-size:14px;padding:4px 12px}
+.change{margin:16px 0 0;padding:12px 16px;border-left:3px solid var(--fj);background:var(--bg);border-radius:0 8px 8px 0;max-width:110ch;font-size:15px}
+.change b{display:block;font-size:13px;color:var(--soft);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.alert{margin:16px 0 0;padding:12px 16px;border-left:3px solid var(--red);background:var(--redbg);border-radius:0 8px 8px 0;font-weight:500}
+.alert a{color:var(--red)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:1px;background:var(--line);border-block:1px solid var(--line);margin-top:22px}
+.kpi{background:var(--band);padding:12px 12px 12px 0}
+.kpi b{display:block;font-size:clamp(22px,2.4vw,28px);font-weight:600;line-height:1.15}
+.kpi span{font-size:14px;color:var(--soft)}
+.kpi.hot b{color:var(--red)}
+.cov{margin-top:18px;max-width:760px}
+.cov .bar{display:flex;height:12px;border-radius:3px;overflow:hidden;background:var(--track);gap:2px}
+.cov .bar i{display:block}
+.cov .bar .pass{background:var(--ok)}.cov .bar .fail{background:var(--red)}.cov .bar .manual{background:repeating-linear-gradient(45deg,var(--mn) 0 3px,var(--mnbg) 3px 6px)}.cov .bar .notrun{background:var(--track)}
+.cov .lg{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin-top:8px;color:var(--soft)}
+.cov .lg strong{color:var(--ink)}
+.layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:40px;padding-block:28px 60px}
+nav.toc{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;font-size:15px}
+nav.toc p{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--soft);text-transform:uppercase;letter-spacing:.05em}
+nav.toc ol{list-style:none;margin:0;padding:0}
+nav.toc a{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:6px;color:var(--ink);text-decoration:none;border-left:3px solid transparent}
+nav.toc a:hover{background:var(--band)}
+nav.toc a[aria-current=true]{border-left-color:var(--fj);background:var(--fjbg);font-weight:600}
+nav.toc a span{color:var(--soft);font-variant-numeric:tabular-nums;font-weight:400}
+nav.toc a.hot span{color:var(--red);font-weight:600}
+.tools{display:grid;gap:10px;padding:14px 0 18px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.search{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.search label{font-weight:600;font-size:14px}
+.search input{flex:1 1 220px;font:inherit;font-size:15px;padding:8px 12px;min-height:44px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px 6px;align-items:center;font-size:14px}
+.chips .lab{color:var(--soft);margin-right:4px;min-width:4.2em}
+.chip,.btn{font:inherit;font-size:14px;padding:6px 12px;min-height:36px;border-radius:99px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--fj);border-color:var(--fj);color:var(--bg);font-weight:600}
+.btn{border-radius:8px}
+.count{font-size:14px;color:var(--soft);margin:0}
+section.sec{padding-top:28px}
+section.sec>.note{color:var(--soft);font-size:14px;margin:0 0 14px;max-width:80ch}
+.prose p{margin:0 0 10px;max-width:80ch}
+.goals{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.goals li{display:grid;grid-template-columns:3em minmax(0,1fr);gap:8px;padding:10px 14px;background:var(--band);border-radius:8px}
+.goals b{color:var(--fj)}
+ul.plain{margin:0;padding-left:20px;max-width:85ch}ul.plain li{margin:4px 0}
+.card{border:1px solid var(--line);border-radius:10px;background:var(--card);margin:0 0 10px}
+.card>summary{list-style:none;cursor:pointer;padding:12px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;min-height:48px;border-radius:10px}
+.card>summary::-webkit-details-marker{display:none}
+.card>summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--soft);border-bottom:2px solid var(--soft);transform:rotate(-45deg);transition:transform .15s;margin-right:2px}
+.card[open]>summary::before{transform:rotate(45deg)}
+.card>summary:hover{background:var(--band)}
+.card .id{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;margin-right:8px}
+.card .ttl{font-weight:500}
+.card .sum{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.card .mini{font-size:13px;color:var(--soft);white-space:nowrap}
+.card.fail{border-left:4px solid var(--red)}
+.card.wd .ttl{text-decoration:line-through;color:var(--soft)}
+.cbody{padding:0 16px 16px 36px}
+.cbody .m{font-size:14px;color:var(--soft);margin:0 0 8px}
+.cbody p{margin:0 0 8px;max-width:85ch}
+ul.acs{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:2px}
+ul.acs>li{display:grid;grid-template-columns:24px 3.6em minmax(0,1fr);gap:2px 8px;padding:8px 0;border-top:1px solid var(--line)}
+ul.acs .ic{width:20px;height:20px;border-radius:4px;display:grid;place-items:center;font-size:12px;font-weight:700;margin-top:2px;border:1.5px solid var(--track);color:var(--soft)}
+.ic.pass{background:var(--ok);border-color:var(--ok);color:#fff}.ic.fail{background:var(--red);border-color:var(--red);color:#fff}.ic.manual{background:var(--mnbg);border-color:var(--mn);color:var(--mn)}
+ul.acs .acid{font-weight:600;font-size:14px;padding-top:1px}
+ul.acs .act{max-width:85ch}
+ul.acs .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;align-items:center}
+details.tests{grid-column:3;font-size:14px}
+details.tests>summary{cursor:pointer;color:var(--fj);display:inline-block;padding:2px 0;min-height:24px}
+ul.tl{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:4px}
+ul.tl li{display:grid;grid-template-columns:5.6em minmax(0,1fr);gap:8px;color:var(--soft)}
+ul.tl li .s{font-size:12px;font-weight:600}
+ul.tl .pass{color:var(--ok)}ul.tl .fail{color:var(--red)}
+.stack table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--soft);font-size:13px}
+td.idc{font-weight:600;white-space:nowrap}
+.risk{border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:0 0 10px;background:var(--card)}
+.risk.acc{border-left:4px solid var(--fj);background:linear-gradient(90deg,var(--fjbg),var(--card) 40%)}
+.risk h3{margin:0 0 6px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.risk p{margin:0 0 8px;max-width:90ch}
+.accby{font-size:14px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.accby ul{margin:4px 0 0;padding-left:18px}
+.qs{display:grid;gap:8px;list-style:none;margin:0;padding:0}
+.qs li{padding:10px 14px;border-radius:8px;background:var(--band)}
+.qs li.open{background:var(--redbg);border-left:4px solid var(--red)}
+.qs b{margin-right:6px}
+.sec.hot h2{color:var(--red)}
+ol.dec{list-style:none;margin:0;padding:0;display:grid;gap:0}
+ol.dec li{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:2px 14px;padding:10px 0;border-top:1px solid var(--line)}
+ol.dec time{font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
+ol.dec .d{font-weight:500}
+ol.dec .r{grid-column:2;font-size:14px;color:var(--soft)}
+ol.dec code.idx{font-size:12px;color:var(--soft)}
+ol.dec li:target,ul.acs li:target,tr:target{background:var(--fjbg)}
+.card:target,.risk:target{outline:2px solid var(--fj);outline-offset:2px}
+.empty{color:var(--soft);font-size:15px;margin:0}
+code{font:13px ui-monospace,"SF Mono",Menlo,Consolas,monospace;overflow-wrap:anywhere;background:var(--band);padding:0 4px;border-radius:4px}
+footer{padding-block:22px;color:var(--soft);font-size:14px;background:var(--band)}
+/* overview diagrams */
+.fig{overflow-x:auto;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--card)}
+.fig svg{display:block;max-width:100%;height:auto;margin:0 auto;font-family:inherit}
+.fig .ed{fill:none;stroke:var(--soft);stroke-width:1.5}
+.fig .ah{fill:var(--soft)}
+.fig .el rect{fill:var(--card);stroke:var(--line)}
+.fig .el text{font-size:11px;fill:var(--soft)}
+.fig .nm{font-size:14px;font-weight:600;fill:var(--ink)}
+.fig .kd{font-size:11px;fill:var(--soft)}
+.nd rect,.klegend rect{stroke-width:1.5}
+.k-actor rect{fill:var(--bg);stroke:var(--ink)}
+.k-ui rect{fill:var(--fjbg);stroke:var(--fj)}
+.k-service rect{fill:var(--okbg);stroke:var(--ok)}
+.k-agent rect{fill:light-dark(#efe8f4,#2a2233);stroke:light-dark(#6a4c86,#c3a6dd)}
+.k-store rect{fill:light-dark(#f6efdf,#2e2a1d);stroke:light-dark(#8a6a1f,#d9bd78)}
+.k-external rect{fill:var(--mnbg);stroke:var(--mn);stroke-dasharray:5 3}
+.klegend{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--soft)}
+.klegend li{display:flex;align-items:center;gap:6px}
+.fn rect,.fn path{fill:var(--fjbg);stroke:var(--fj);stroke-width:1.5}
+.fn.dec path{fill:light-dark(#f6efdf,#2e2a1d);stroke:light-dark(#8a6a1f,#d9bd78)}
+.fn:hover rect,.fn:hover path,.fn:focus-visible rect,.fn:focus-visible path{stroke-width:3}
+.fn:focus{outline:none}.fn:focus-visible{outline:2px solid var(--fj)}
+.fn .nb{fill:var(--fj)}.fn .nbt{font-size:12px;font-weight:700;fill:var(--bg)}
+.flow{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:1100px){.flow{grid-template-columns:minmax(0,1fr)}}
+ol.steps{margin:0;padding-left:26px;display:grid;gap:6px;font-size:15px}
+ol.steps li{padding:6px 10px;border-radius:8px}
+ol.steps li:target{background:var(--fjbg);outline:2px solid var(--fj)}
+ol.steps .act,.txt .act{font-size:13px;color:var(--soft)}
+ol.steps .rqs,ol.steps .go{font-size:14px;color:var(--soft)}
+details.txt{margin-top:10px;font-size:15px}details.txt>summary{cursor:pointer;color:var(--fj);min-height:32px}
+[hidden]{display:none!important}
+@media(max-width:860px){
+ .layout{grid-template-columns:minmax(0,1fr);gap:0;padding-top:0}
+ nav.toc{position:sticky;top:0;z-index:5;max-height:none;background:var(--bg);border-bottom:1px solid var(--line);margin-inline:calc(-1*max(4vw,16px));padding:6px max(4vw,16px)}
+ nav.toc p{display:none}
+ nav.toc ol{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px}
+ nav.toc li{flex:none}
+ nav.toc a{white-space:nowrap;border-left:0;border-bottom:3px solid transparent;border-radius:6px 6px 0 0;padding:8px 10px}
+ nav.toc a[aria-current=true]{border-bottom-color:var(--fj)}
+ html{scroll-padding-top:64px}
+}
+@media(max-width:600px){
+ .card>summary{grid-template-columns:auto minmax(0,1fr);padding:12px}
+ .card .sum{grid-column:2;justify-content:flex-start}
+ .cbody{padding:0 12px 14px 12px}
+ ul.acs>li{grid-template-columns:24px minmax(0,1fr)}
+ ul.acs .acid{grid-column:2}
+ ul.acs .act,details.tests{grid-column:1/-1}
+ ul.tl li{grid-template-columns:minmax(0,1fr)}
+ ol.dec li{grid-template-columns:minmax(0,1fr)}ol.dec .r{grid-column:1}
+ .stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0;display:flex;gap:12px}.stack td::before{content:attr(data-l);color:var(--soft);min-width:6.5em;flex:none;font-weight:400}
+}
+@media print{nav.toc,.tools{display:none}.layout{grid-template-columns:1fr}.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to requirements</a>
+<header class="top pad"><div class="wrap" id="head"><h1>Requirements review</h1><p>Loading…</p></div></header>
+<div class="pad"><div class="wrap layout">
+<nav class="toc" aria-label="Sections" id="toc"></nav>
+<main id="content" tabindex="-1"></main>
+</div></div>
+<footer class="pad"><div class="wrap">Built from local files by <code>tools/requirements-review/build.mjs</code> (REQUIREMENTS.md, TRACEABILITY.md, decisions.jsonl, state.json and the latest JUnit results). The page is a snapshot; rebuild it to refresh.</div></footer>
+<script id="data" type="application/json">/*__DATA__*/null</script>
+<script>
+{
+const D=JSON.parse(document.getElementById('data').textContent);
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dt=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleString(undefined,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})};
+if(!D){$('#head').innerHTML='<h1>Requirements review</h1><p>No data was embedded. Run <code>node tools/requirements-review/build.mjs</code>.</p>';throw 0}
+const R=D.req,C=D.counts;
+const ST={pass:['Passing','✓'],fail:['Failing','✕'],manual:['Manual','M'],notrun:['Not tested','–'],withdrawn:['Withdrawn','']};
+const LBL={requirements:'Requirements',tests:'Tests',development:'Development',review:'Reviews',approval:'Approval',release:'Release'};
+
+// ---- cross references: IDs that exist on the page become links ----
+const known=new Map();
+for(const g of [R.fr,R.nfr,R.sec])for(const r of g){known.set(r.id,r.id);for(const a of r.acs||[])known.set(r.id+' '+a.id,r.id+'-'+a.id)}
+for(const a of R.assumptions)known.set(a.id,'as-'+a.id);
+for(const r of R.risks)known.set(r.id,r.id);
+const decIds=new Map(D.decisions.map(d=>[d.id.slice(0,8),'d-'+d.id.slice(0,8)]));
+const XREF=/\b((?:FR|NFR|SEC)-\d+(?: AC-\d+)?|RR-\d+|A-\d+)\b|\b([0-9A-F]{8})(?:-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12})?\b/g;
+const xref=h=>h.replace(XREF,(m,id,hex)=>{
+ if(id){const t=known.get(id)||(id.includes(' ')?known.get(id.split(' ')[0]):null);return t?'<a href="#'+t+'">'+m+'</a>':m}
+ const t=decIds.get(hex);return t?'<a href="#'+t+'" title="Decision '+m+'">'+m+'</a>':m;
+});
+// inline markdown on escaped text: `code`, **bold**, [text](url) -> text, ID links. Nothing else is markup.
+const md=s=>e(s).split(/`([^`]+)`/).map((p,i)=>i%2?'<code>'+p+'</code>':xref(p.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1'))).join('');
+const pill=(s,extra)=>'<span class="pill '+s+'">'+(ST[s]?ST[s][0]:e(s))+(extra?' '+e(extra):'')+'</span>';
+
+// ---- header ----
+function statusBadge(){
+ const s=(R.status||'').toUpperCase();
+ if(!R.exists)return '<span class="pill notrun big">No requirements yet</span>';
+ if(s==='SIGNED_OFF')return '<span class="pill g big">Signed off</span>';
+ if(/AWAIT/.test(s))return '<span class="pill r big">Awaiting sign-off</span>';
+ if(s==='DRAFT')return '<span class="pill big">Draft</span>';
+ return '<span class="pill big">'+e(s.replace(/_/g,' ').toLowerCase()||'unknown')+'</span>';
+}
+function header(){
+ const so=R.signoff,st=D.state;
+ const stage=st.stage?(LBL[st.stage]||st.stage)+(st.iteration?', iteration '+st.iteration:'')+(st.status?' ('+String(st.status).replace(/_/g,' ')+')':''):'not started';
+ let h='<div class="meta"><span>Requirements review</span><span>Generated '+e(dt(D.generated))+'</span></div>';
+ h+='<h1>'+e(D.project)+'</h1><div class="badges">'+statusBadge();
+ if(R.version)h+='<span><span class="k">Version</span> '+e(R.version)+'</span>';
+ if(so)h+='<span><span class="k">Signed off in</span> <code>'+e(so.id.slice(0,8))+'</code>'+(so.decision?' “'+e(so.decision)+'”':'')+(so.ts?' · '+e(dt(so.ts)):'')+'</span>';
+ else if(R.exists)h+='<span class="k">No sign-off decision recorded</span>';
+ h+='<span><span class="k">Pipeline</span> '+e(stage)+'</span></div>';
+ if(R.signoffNote)h+='<p class="meta" style="margin-top:8px">'+md(R.signoffNote)+'</p>';
+ if(R.changeNotes.length)h+='<div class="change"><b>Latest change</b>'+R.changeNotes.map(p=>'<div>'+md(p)+'</div>').join('')+'</div>';
+ if(C.openQuestions)h+='<p class="alert" role="status">'+C.openQuestions+' open question'+(C.openQuestions>1?'s need':' needs')+' an answer before sign-off. <a href="#s-questions">Go to open questions</a></p>';
+ const k=[[C.fr,'Functional reqs'],[C.ac,'Acceptance criteria'],[C.nfr,'Non-functional'],[C.sec,'Security items'],[C.openQuestions,'Open questions',C.openQuestions>0],[C.risks,'Residual risks']];
+ h+='<div class="kpis">'+k.map(x=>'<div class="kpi'+(x[2]?' hot':'')+'"><b>'+x[0]+'</b><span>'+x[1]+'</span></div>').join('')+'</div>';
+ const T=C.checkable||1,seg=s=>C[s]?'<i class="'+s+'" style="flex:'+C[s]+'" title="'+ST[s][0]+': '+C[s]+'"></i>':'';
+ const res=D.results?'latest test run: iteration '+D.results.iteration+', '+D.results.pass+' of '+D.results.total+' tests passing, '+dt(D.results.at):'no test results recorded yet';
+ h+='<div class="cov"><p class="meta" style="margin:0 0 6px">Test coverage of '+C.checkable+' acceptance criteria, NFRs and security items · '+e(res)+'</p><div class="bar" role="img" aria-label="'+C.pass+' passing, '+C.fail+' failing, '+C.manual+' manual, '+C.notrun+' not tested">'+seg('pass')+seg('fail')+seg('manual')+seg('notrun')+'</div><div class="lg"><span><strong>'+C.pass+'</strong> passing</span><span><strong>'+C.fail+'</strong> failing</span><span><strong>'+C.manual+'</strong> manual only</span><span><strong>'+C.notrun+'</strong> not yet tested</span>'+(C.partial?'<span><strong>'+C.partial+'</strong> also partly manual</span>':'')+'</div></div>';
+ $('#head').innerHTML=h;
+ document.title=D.project+' requirements'+(R.version?' v'+R.version:'');
+}
+
+// ---- requirement cards ----
+function testsList(trace,results,label){
+ const items=[];
+ for(const t of trace)items.push('<li><span class="s '+(t.status||'')+'">'+(t.status==='pass'?'✓ passing':t.status==='fail'?'✕ failing':/^\s*(MANUAL|PARTIAL)/.test(t.text)?'manual':t.text.includes('::')?'no result':'note')+'</span><span>'+md(t.text)+'</span></li>');
+ const named=new Set(trace.map(t=>t.text));
+ for(const r of results)if(![...named].some(n=>n.includes(r.name)))items.push('<li><span class="s '+r.status+'">'+(r.status==='pass'?'✓ passing':r.status==='fail'?'✕ failing':'skipped')+'</span><span>'+md(r.name)+'</span></li>');
+ if(!items.length)return '';
+ return '<details class="tests"><summary>'+e(label||(items.length+' linked test'+(items.length>1?'s':'')+' and notes'))+'</summary><ul class="tl">'+items.join('')+'</ul></details>';
+}
+function counts(r){return r.pass+r.fail?'<span class="mini">'+r.pass+' passing'+(r.fail?', '+r.fail+' failing':'')+(r.via&&r.via.length?' via '+r.via.slice(0,3).join(', ')+(r.via.length>3?'…':''):'')+'</span>':''}
+function frCard(r){
+ const by={};for(const a of r.acs)by[a.status]=(by[a.status]||0)+1;
+ const mini=r.withdrawn?'':(r.acs.length?r.acs.length+' AC'+(r.acs.length>1?'s':'')+': '+['pass','fail','manual','notrun'].filter(s=>by[s]).map(s=>by[s]+' '+ST[s][0].toLowerCase()).join(', '):'no acceptance criteria');
+ const txt=[r.id,r.title,r.meta,...r.body,...r.acs.map(a=>a.id+' '+a.text)].join(' ').toLowerCase();
+ let b='';
+ if(r.meta)b+='<p class="m">'+md(r.meta)+'</p>';
+ for(const p of r.body)b+='<p>'+md(p)+'</p>';
+ if(r.acs.length)b+='<ul class="acs" aria-label="Acceptance criteria">'+r.acs.map(a=>'<li id="'+e(r.id+'-'+a.id)+'"><span class="ic '+a.status+'" aria-hidden="true">'+ST[a.status][1]+'</span><span class="acid">'+e(a.id)+'</span><div class="act">'+md(a.text)+'<div class="row">'+pill(a.status)+(a.partial?'<span class="pill manual">Partly manual</span>':'')+counts(a)+'</div></div>'+testsList(a.trace,a.results)+'</li>').join('')+'</ul>';
+ if(r.trace&&r.trace.length||r.results&&r.results.length)b+=testsList(r.trace||[],r.results||[],'Tests for '+r.id+' as a whole');
+ return card(r,mini,b,txt);
+}
+function itemCard(r){
+ const txt=[r.id,r.title,...r.body].join(' ').toLowerCase();
+ let b=r.body.map(p=>'<p>'+md(p)+'</p>').join('');
+ b+='<div class="row" style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0">'+(r.withdrawn?'':pill(r.status)+(r.partial?'<span class="pill manual">Partly manual</span>':'')+counts(r))+'</div>';
+ b+=testsList(r.trace||[],r.results||[]);
+ return card(r,'',b,txt);
+}
+function card(r,mini,body,txt){
+ const sts=(r.statuses||[r.status]).join(' ');
+ return '<details class="card req '+(r.status==='fail'?'fail ':'')+(r.withdrawn?'wd':'')+'" id="'+e(r.id)+'" data-group="'+e(r.group)+'" data-st="'+e(sts)+'" data-text="'+e(txt)+'"><summary><span class="ttl"><span class="id">'+e(r.id)+'</span>'+md(r.title)+'</span><span class="sum">'+(mini?'<span class="mini">'+e(mini)+'</span>':'')+pill(r.status)+'</span></summary><div class="cbody">'+body+'</div></details>';
+}
+
+// ---- overview: architecture diagram + flowcharts as inline SVG (all text escaped) ----
+const slug=s=>String(s).replace(/[^\w-]/g,'_');
+const wrap=(t,n,max)=>{const w=String(t||'').split(/\s+/).filter(Boolean),out=[];let cur='';for(const x of w){if(!cur)cur=x;else if((cur+' '+x).length<=n)cur+=' '+x;else{out.push(cur);cur=x}}if(cur)out.push(cur);
+ const r=out.map(l=>l.length>n?l.slice(0,n-1)+'…':l);if(r.length>max){r.length=max;r[max-1]=r[max-1].replace(/.?.?$/,'')+'…'}return r};
+const tspans=(lines,x,y0,lh)=>lines.map((l,i)=>'<tspan x="'+x+'" y="'+(y0+i*lh)+'">'+e(l)+'</tspan>').join('');
+const KIND={actor:['Person / actor',0],ui:['User interface',1],service:['Service',2],agent:['Agent / worker',3],store:['Data store',4],external:['External system',4]};
+const reqLinks=rs=>(rs||[]).length?'<span class="rq">'+rs.map(r=>md(r)).join(', ')+'</span>':'';
+// place edge labels greedily: nudge up/down until they overlap neither boxes nor earlier labels
+const placer=obst=>{const placed=[];const hit=(r,o)=>r.x<o.x+o.w&&r.x+r.w>o.x&&r.y<o.y+o.h&&r.y+r.h>o.y;
+ return (mx,my,label,max)=>{const t=label.length>max?label.slice(0,max-1)+'…':label,w=t.length*6.1+10,h=18;
+  for(const dy of [0,14,-14,28,-28,42,-42,56,-56]){const r={x:mx-w/2,y:my-9+dy,w,h};if(!placed.some(o=>hit(r,o))&&!obst.some(o=>hit(r,o))){placed.push(r);return '<g class="el"><title>'+e(label)+'</title><rect x="'+r.x+'" y="'+r.y+'" width="'+w+'" height="18" rx="4"/><text x="'+mx+'" y="'+(r.y+13)+'" text-anchor="middle">'+e(t)+'</text></g>'}}
+  const r={x:mx-w/2,y:my-9,w,h};placed.push(r);return '<g class="el"><title>'+e(label)+'</title><rect x="'+r.x+'" y="'+r.y+'" width="'+w+'" height="18" rx="4"/><text x="'+mx+'" y="'+(my+4)+'" text-anchor="middle">'+e(t)+'</text></g>'}};
+const marker=id=>'<defs><marker id="'+id+'" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs>';
+function archSvg(O){
+ const W=150,H=60,GX=118,GY=30,P=24;
+ const cols=[...new Set(O.components.map(c=>KIND[c.kind][1]))].sort((a,b)=>a-b);
+ const byCol=cols.map(k=>O.components.filter(c=>KIND[c.kind][1]===k));
+ // order each column by the mean position of its neighbours in earlier columns (fewer crossings)
+ const colOf=new Map();byCol.forEach((cs,ci)=>cs.forEach(c=>colOf.set(c.id,ci)));
+ const rank=new Map();byCol[0].forEach((c,i)=>rank.set(c.id,i));
+ for(let ci=1;ci<byCol.length;ci++){
+  const bc=c=>{const n=O.links.flatMap(l=>l.from===c.id?[l.to]:l.to===c.id?[l.from]:[]).filter(x=>colOf.get(x)<ci&&rank.has(x)).map(x=>rank.get(x)/Math.max(1,byCol[colOf.get(x)].length-1));return n.length?n.reduce((a,b)=>a+b,0)/n.length:null};
+  const sc=byCol[ci].map((c,i)=>({c,i,b:bc(c)}));sc.sort((a,b)=>(a.b??a.i/Math.max(1,sc.length-1))-(b.b??b.i/Math.max(1,sc.length-1)));
+  byCol[ci]=sc.map(x=>x.c);byCol[ci].forEach((c,i)=>rank.set(c.id,i));
+ }
+ const maxN=Math.max(...byCol.map(c=>c.length));
+ const TH=maxN*H+(maxN-1)*GY,pos={};
+ byCol.forEach((cs,ci)=>{const h=cs.length*H+(cs.length-1)*GY,y0=P+(TH-h)/2;cs.forEach((c,i)=>pos[c.id]={x:P+ci*(W+GX),y:y0+i*(H+GY),col:ci})});
+ const VW=P*2+cols.length*W+(cols.length-1)*GX,VH=P*2+TH;
+ const ce=(id)=>pos[id];
+ // a horizontal lane that is free of boxes in every column strictly between two columns
+ const laneUse={};
+ const lane=(c1,c2,want)=>{const mids=[];for(let c=c1+1;c<c2;c++)mids.push(c);
+  const boxesIn=mids.flatMap(c=>byCol[c].map(n=>pos[n.id]));
+  const cand=[P/2,VH-P/2,...boxesIn.flatMap(b=>[b.y-GY/2,b.y+H+GY/2])];
+  const free=cand.filter(y=>boxesIn.every(b=>y<b.y-6||y>b.y+H+6)).sort((a,b)=>Math.abs(a-want)-Math.abs(b-want));
+  let y=free.length?free[0]:P/2;const k=c1+'-'+Math.round(y);const n=laneUse[k]=(laneUse[k]||0)+1;return y+(n-1)*7*(y<VH/2?-1:1)};
+ let edges='',labels='';const lbl=[];
+ O.links.forEach((l,i)=>{
+  let a=ce(l.from),b=ce(l.to),d,mx,my;
+  if(b.col<a.col)[a,b]=[b,a];
+  const ay=a.y+H/2,by=b.y+H/2,rev=ce(l.from)!==a;
+  if(b.col===a.col){const x=a.x+W,bx=b.x+W+2,o=GX*0.55;d='M'+x+' '+ay+' C'+(x+o)+' '+ay+' '+(bx+o)+' '+by+' '+bx+' '+by;mx=x+o*0.75;my=(ay+by)/2}
+  else if(b.col===a.col+1){const x1=a.x+W,x2=b.x-2,c=(x2-x1)/2;d='M'+x1+' '+ay+' C'+(x1+c)+' '+ay+' '+(x2-c)+' '+by+' '+x2+' '+by;mx=(x1+x2)/2;my=(ay+by)/2}
+  else{const ly=lane(a.col,b.col,(ay+by)/2),x1=a.x+W,xa=x1+GX*0.5,x2=b.x-2,xb=x2-GX*0.5;
+   d='M'+x1+' '+ay+' C'+(x1+GX*0.35)+' '+ay+' '+(xa-GX*0.15)+' '+ly+' '+xa+' '+ly+' H'+xb+' C'+(xb+GX*0.15)+' '+ly+' '+(x2-GX*0.35)+' '+by+' '+x2+' '+by;mx=(xa+xb)/2;my=ly}
+  edges+='<path class="ed" d="'+d+'" '+(rev?'marker-start':'marker-end')+'="url(#ah-arch)"/>';
+  if(l.label)lbl.push([mx,my,l.label]);
+ });
+ const put=placer(O.components.map(c=>({x:pos[c.id].x,y:pos[c.id].y,w:W,h:H})));
+ labels=lbl.map(x=>put(x[0],x[1],x[2],18)).join('');
+ const boxes=O.components.map(c=>{const p=pos[c.id],nm=wrap(c.name,19,2);
+  return '<g class="nd k-'+c.kind+'"><title>'+e(c.name+(c.desc?': '+c.desc:'')+(c.reqs.length?' ('+c.reqs.join(', ')+')':''))+'</title><rect x="'+p.x+'" y="'+p.y+'" width="'+W+'" height="'+H+'" rx="'+(c.kind==='actor'?30:c.kind==='store'?4:10)+'"/>'
+  +'<text class="nm" text-anchor="middle">'+tspans(nm,p.x+W/2,p.y+(nm.length>1?24:31),16)+'</text><text class="kd" x="'+(p.x+W/2)+'" y="'+(p.y+H-7)+'" text-anchor="middle">'+e(c.kind)+'</text></g>'}).join('');
+ const desc=O.components.length+' components and '+O.links.length+' connections, laid out left to right from people and user interfaces to services, workers and data stores or external systems. The same content is listed as text below the diagram.';
+ return '<div class="fig"><svg viewBox="0 0 '+VW+' '+VH+'" width="'+VW+'" style="min-width:'+Math.round(VW*0.62)+'px" role="img" aria-labelledby="arch-t arch-d"><title id="arch-t">Architecture: how the parts of '+e(D.project)+' connect</title><desc id="arch-d">'+e(desc)+'</desc>'+marker('ah-arch')+edges+boxes+labels+'</svg></div>';
+}
+function flowSvg(f,fi){
+ const st=f.steps,ix=new Map(st.map((s,i)=>[s.id,i]));
+ const out=st.map(s=>[...s.next.map(t=>({to:t,label:''})),...s.branches]);
+ // DFS from the first step to find back edges (loops), then longest-path layering over forward edges
+ const state=new Array(st.length).fill(0),back=new Set();
+ const dfs=i=>{state[i]=1;for(const ed of out[i]){const j=ix.get(ed.to);if(state[j]===1)back.add(i+'>'+j);else if(!state[j])dfs(j)}state[i]=2};
+ for(let i=0;i<st.length;i++)if(!state[i])dfs(i);
+ const indeg=new Array(st.length).fill(0);out.forEach((es,i)=>es.forEach(ed=>{const j=ix.get(ed.to);if(!back.has(i+'>'+j)&&i!==j)indeg[j]++}));
+ const layer=new Array(st.length).fill(0),q=[];indeg.forEach((d,i)=>{if(!d)q.push(i)});
+ while(q.length){const i=q.shift();for(const ed of out[i]){const j=ix.get(ed.to);if(back.has(i+'>'+j)||i===j)continue;layer[j]=Math.max(layer[j],layer[i]+1);if(!--indeg[j])q.push(j)}}
+ const BW=210,BH=62,DW=230,DH=96,GX=36,GY=44,P=18;
+ const L=Math.max(...layer)+1,rows=[...Array(L)].map((_,k)=>st.map((s,i)=>i).filter(i=>layer[i]===k));
+ const wOf=i=>st[i].decision?DW:BW,hOf=i=>st[i].decision?DH:BH;
+ const rowW=r=>r.reduce((s,i)=>s+wOf(i),0)+(r.length-1)*GX,maxW=Math.max(...rows.map(rowW));
+ const pos=[];let y=P;
+ rows.forEach(r=>{const h=Math.max(...r.map(hOf));let x=P+(maxW-rowW(r))/2;r.forEach(i=>{pos[i]={x,y:y+(h-hOf(i))/2,w:wOf(i),h:hOf(i),cx:x+wOf(i)/2};x+=wOf(i)+GX});y+=h+GY});
+ const route=P+maxW+18;let VW=route+18,VH=y-GY+P,nb=0;
+ let edges='',labels='';const lbl=[];
+ out.forEach((es,i)=>es.forEach(ed=>{
+  const j=ix.get(ed.to),a=pos[i],b=pos[j];let d,lx,ly;
+  if(back.has(i+'>'+j)||layer[j]<=layer[i]){const rx=route+nb*14,ty=b.y-GY/2+nb*6,tx=b.cx+30;nb++;VW=Math.max(VW,rx+P);const y1=a.y+a.h/2;
+   d='M'+(a.x+a.w)+' '+y1+' H'+rx+' V'+ty+' H'+tx+' V'+(b.y-2);lx=Math.min(rx-10,a.x+a.w+44);ly=y1-8}
+  else{let x1=a.cx,y1=a.y+a.h;if(st[i].decision&&es.length>1){if(b.cx<a.cx-10){x1=a.x;y1=a.y+a.h/2}else if(b.cx>a.cx+10){x1=a.x+a.w;y1=a.y+a.h/2}}
+   const x2=b.cx,y2=b.y-2;
+   d=y1===a.y+a.h?'M'+x1+' '+y1+' C'+x1+' '+(y1+GY*0.6)+' '+x2+' '+(y2-GY*0.6)+' '+x2+' '+y2:'M'+x1+' '+y1+' H'+x2+' V'+y2;
+   lx=y1===a.y+a.h?(x1+x2)/2:x2;ly=y1===a.y+a.h?y1+GY*0.45:(y1+y2)/2}
+  edges+='<path class="ed" d="'+d+'" marker-end="url(#ah-f'+fi+')"/>';
+  if(ed.label)lbl.push([lx,ly,ed.label]);
+ }));
+ const put=placer(pos.map(p=>({x:p.x,y:p.y,w:p.w,h:p.h})));
+ labels=lbl.map(x=>put(x[0],x[1],x[2],18)).join('');
+ const nodes=st.map((s,i)=>{const p=pos[i],href='#fs-'+slug(f.id)+'-'+slug(s.id),tip=e((i+1)+'. '+s.label+(s.detail?' — '+s.detail:'')+(s.reqs.length?' ('+s.reqs.join(', ')+')':''));
+  let shape,txt;
+  if(s.decision){const lines=wrap(s.label,20,3);shape='<path d="M'+p.cx+' '+p.y+' L'+(p.x+p.w)+' '+(p.y+p.h/2)+' L'+p.cx+' '+(p.y+p.h)+' L'+p.x+' '+(p.y+p.h/2)+'z"/>';txt='<text class="nm" text-anchor="middle">'+tspans(lines,p.cx,p.y+p.h/2+5-(lines.length-1)*8,16)+'</text>'}
+  else{const lines=wrap(s.label,26,2);shape='<rect x="'+p.x+'" y="'+p.y+'" width="'+p.w+'" height="'+p.h+'" rx="8"/>';txt=(s.actor?'<text class="kd" x="'+p.cx+'" y="'+(p.y+15)+'" text-anchor="middle">'+e(s.actor.length>28?s.actor.slice(0,27)+'…':s.actor)+'</text>':'')+'<text class="nm" text-anchor="middle">'+tspans(lines,p.cx,p.y+(s.actor?33:28)+(lines.length>1?0:6),16)+'</text>'}
+  return '<a href="'+href+'" class="fn'+(s.decision?' dec':'')+'" aria-label="'+tip+'"><title>'+tip+'</title>'+shape+txt+'<circle class="nb" cx="'+(p.x+(s.decision?p.w/2-56:4))+'" cy="'+(p.y+(s.decision?p.h/2-26:4))+'" r="11"/><text class="nbt" x="'+(p.x+(s.decision?p.w/2-56:4))+'" y="'+(p.y+(s.decision?p.h/2-22:8))+'" text-anchor="middle">'+(i+1)+'</text></a>'}).join('');
+ const desc='Flowchart with '+st.length+' steps, top to bottom. Diamonds are decisions with labelled branches. Each step is described in the numbered list next to the chart.';
+ return '<div class="fig"><svg viewBox="0 0 '+VW+' '+VH+'" width="'+VW+'" style="min-width:'+Math.min(VW,Math.round(VW*0.7))+'px" role="img" aria-labelledby="ft-'+fi+' fd-'+fi+'"><title id="ft-'+fi+'">'+e(f.title)+'</title><desc id="fd-'+fi+'">'+e(desc)+'</desc>'+marker('ah-f'+fi)+edges+nodes+labels+'</svg></div>';
+}
+function flowList(f){
+ const st=f.steps,num=new Map(st.map((s,i)=>[s.id,i+1]));
+ return '<ol class="steps">'+st.map(s=>{const go=[...s.next.map(t=>({to:t,label:''})),...s.branches].map(b=>(b.label?e(b.label)+' → ':'→ ')+'<a href="#fs-'+slug(f.id)+'-'+slug(b.to)+'">step '+num.get(b.to)+'</a>');
+  return '<li id="fs-'+slug(f.id)+'-'+slug(s.id)+'"><div><strong>'+md(s.label)+'</strong>'+(s.decision?' <span class="pill">decision</span>':'')+(s.actor?' <span class="act">'+e(s.actor)+'</span>':'')+'</div>'+(s.detail?'<div>'+md(s.detail)+'</div>':'')+(s.reqs.length?'<div class="rqs">Requirements: '+reqLinks(s.reqs)+'</div>':'')+(go.length?'<div class="go">'+go.join(' · ')+'</div>':'<div class="go">End</div>')+'</li>'}).join('')+'</ol>';
+}
+function overviewHtml(){
+ const O=D.overview;
+ if(!O)return '<p class="empty">No overview yet. The requirements analyst can add <code>.factory/requirements/overview.json</code> (summary, components, links and flows) to show here how the app works.</p>';
+ if(O.error)return '<p class="alert">'+e(O.error)+'</p>';
+ let h='';
+ if(O.summary)h+='<div class="prose"><p>'+md(O.summary)+'</p></div>';
+ if(O.components.length){
+  const used=[...new Set(O.components.map(c=>c.kind))];
+  h+='<h3>Architecture</h3>'+archSvg(O)+'<ul class="klegend" aria-label="Legend">'+used.map(k=>'<li><svg width="22" height="14" aria-hidden="true" class="k-'+k+'"><rect x="1" y="1" width="20" height="12" rx="'+(k==='actor'?6:3)+'"/></svg>'+e(KIND[k][0])+'</li>').join('')+'</ul>';
+  const name=new Map(O.components.map(c=>[c.id,c.name]));
+  h+='<details class="txt"><summary>Components and connections as text</summary><ul class="plain">'+O.components.map(c=>{const ls=O.links.filter(l=>l.from===c.id).map(l=>'→ '+e(name.get(l.to))+(l.label?' ('+e(l.label)+')':''));return '<li><strong>'+e(c.name)+'</strong> <span class="act">'+e(KIND[c.kind][0])+'</span>'+(c.desc?': '+md(c.desc):'')+(c.reqs.length?' · '+reqLinks(c.reqs):'')+(ls.length?'<br>'+ls.join('; '):'')+'</li>'}).join('')+'</ul></details>';
+ }
+ O.flows.forEach((f,i)=>{h+='<h3 id="flow-'+slug(f.id)+'">Flow: '+e(f.title)+'</h3><div class="flow">'+flowSvg(f,i)+flowList(f)+'</div>'});
+ if(!O.components.length&&!O.flows.length&&!O.summary)h+='<p class="empty">overview.json has no summary, components or flows.</p>';
+ return h+'<p class="note" style="margin-top:12px">Source: <code>'+e(O.source)+'</code>. Select a step in a flowchart to jump to its details.</p>';
+}
+
+// ---- sections ----
+const S=[];
+function add(id,title,count,html,opt={}){S.push({id,title,count,html,hot:opt.hot})}
+function build(){
+ const act=g=>g.filter(x=>!x.withdrawn);
+ add('overview','Overview',D.overview&&!D.overview.error?D.overview.flows.length+D.overview.components.length:0,overviewHtml());
+ // goals
+ let g='';
+ if(R.problem.length)g+='<div class="prose">'+R.problem.map(p=>'<p>'+md(p)+'</p>').join('')+'</div>';
+ if(R.goals.length)g+='<h3>Goals</h3><ul class="goals">'+R.goals.map(x=>'<li><b>'+e(x.id)+'</b><span>'+md(x.text)+'</span></li>').join('')+'</ul>';
+ if(R.personas.length)g+='<h3>Users</h3><ul class="plain">'+R.personas.map(p=>'<li>'+(p.name?'<strong>'+md(p.name)+'</strong>: ':'')+md(p.text)+'</li>').join('')+'</ul>';
+ if(R.outOfScope.length)g+='<h3>Out of scope</h3><ul class="plain">'+R.outOfScope.map(p=>'<li>'+md(p)+'</li>').join('')+'</ul>';
+ add('goals','Goals',R.goals.length,g||'<p class="empty">No goals section found.</p>');
+ // FR
+ let f='';
+ if(R.definitions.length)f+='<details class="card"><summary><span class="ttl">Definitions used throughout</span><span class="sum"><span class="mini">'+R.definitions.length+'</span></span></summary><div class="cbody"><ul class="plain">'+R.definitions.map(p=>'<li>'+md(p)+'</li>').join('')+'</ul></div></details>';
+ f+=act(R.fr).map(frCard).join('')||'<p class="empty">No functional requirements yet.</p>';
+ add('fr','Functional requirements',C.fr,f);
+ add('nfr','Non-functional',C.nfr,act(R.nfr).map(itemCard).join('')||'<p class="empty">No non-functional requirements yet.</p>');
+ add('sec','Security',C.sec,act(R.sec).map(itemCard).join('')||'<p class="empty">No security requirements yet.</p>');
+ // assumptions
+ const H=R.assumptionHeaders.length?R.assumptionHeaders:['Assumption'];
+ const a=R.assumptions.length?'<div class="stack"><table><thead><tr><th>ID</th>'+H.map(h=>'<th>'+e(h)+'</th>').join('')+'</tr></thead><tbody>'+R.assumptions.map(x=>'<tr id="as-'+e(x.id)+'" class="filt" data-text="'+e([x.id,...x.cells].join(' ').toLowerCase())+'"><td class="idc" data-l="ID">'+e(x.id)+'</td>'+x.cells.map((c,i)=>'<td data-l="'+e(H[i]||'')+'"><div>'+md(c)+'</div></td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="empty">No assumptions listed.</p>';
+ add('assumptions','Assumptions',R.assumptions.length,a);
+ // risks
+ const rk=R.risks.map(r=>'<article class="risk filt'+(r.accepted?' acc':'')+'" id="'+e(r.id)+'" data-text="'+e((r.id+' '+r.title+' '+r.text).toLowerCase())+'"><h3><span>'+e(r.id)+'</span><span>'+md(r.title)+'</span>'+(r.accepted?'<span class="pill">Accepted risk</span>':'<span class="pill r">Not yet accepted</span>')+'</h3><p>'+md(r.text)+'</p>'+(r.decisions.length?'<div class="accby"><strong>'+(r.accepted?'Accepted in':'Related decisions')+'</strong><ul>'+r.decisions.map(d=>'<li>'+(decIds.has(d.id.slice(0,8))?'<a href="#d-'+e(d.id.slice(0,8))+'"><code>'+e(d.id.slice(0,8))+'</code></a>':'<code>'+e(d.id.slice(0,8))+'</code>')+' “'+e(d.decision)+'” · '+e(d.actor||'')+' · '+e(dt(d.ts))+(d.risk?' · risk '+e(d.risk):'')+'</li>').join('')+'</ul></div>':'')+'</article>').join('');
+ add('risks','Residual risks',R.risks.length,(R.risks.length?'<p class="note">Risks the human accepted knowingly. Accepted risks are marked and link to the decision that accepted them.</p>':'')+(rk||'<p class="empty">No residual risks listed.</p>'));
+ // questions
+ const open=R.questions.filter(q=>!q.answered),ans=R.questions.filter(q=>q.answered);
+ let q='';
+ if(open.length)q+='<ul class="qs">'+open.map(x=>'<li class="open filt" data-text="'+e((x.id+' '+x.text).toLowerCase())+'">'+(x.id?'<b>'+e(x.id)+'</b>':'')+md(x.text)+'</li>').join('')+'</ul>';
+ else q+='<p class="empty">No open questions.</p>';
+ if(R.questionNotes.length)q+='<div class="prose" style="margin-top:12px">'+R.questionNotes.filter(n=>!/^no open questions\.?$/i.test(n)&&!/^answered\b.*:$/i.test(n)).map(n=>'<p>'+md(n)+'</p>').join('')+'</div>';
+ if(ans.length)q+='<h3>Answered</h3><ul class="qs">'+ans.map(x=>'<li class="filt" data-text="'+e((x.id+' '+x.text).toLowerCase())+'">'+(x.id?'<b>'+e(x.id)+'</b>':'')+md(x.text)+'</li>').join('')+'</ul>';
+ add('questions','Open questions',open.length,q,{hot:open.length>0});
+ // withdrawn
+ const wd=[...R.fr,...R.nfr,...R.sec].filter(x=>x.withdrawn);
+ add('withdrawn','Withdrawn',wd.length,wd.length?'<p class="note">Kept for the record. These IDs are retired and not reused.</p>'+wd.map(r=>r.group==='FR'?frCard(r):itemCard(r)).join(''):'<p class="empty">Nothing withdrawn.</p>');
+ // decisions
+ const ds=D.decisions.slice().sort((x,y)=>String(x.ts).localeCompare(String(y.ts)));
+ add('decisions','Decisions',ds.length,ds.length?'<p class="note">Human decisions recorded at the requirements stage, oldest first.</p><ol class="dec">'+ds.map(d=>'<li id="d-'+e(d.id.slice(0,8))+'" class="filt" data-text="'+e((d.id+' '+d.decision+' '+(d.rationale||'')).toLowerCase())+'"><time datetime="'+e(d.ts)+'">'+e(dt(d.ts))+'</time><div><span class="d">'+md(d.decision)+'</span> '+(d.risk?'<span class="pill'+(/high|critical/.test(d.risk)?' r':'')+'">risk '+e(d.risk)+'</span> ':'')+'<code class="idx">'+e(d.id.slice(0,8))+'</code>'+(d.iteration?' <span class="mini" style="color:var(--soft);font-size:13px">iteration '+e(d.iteration)+'</span>':'')+'</div>'+(d.rationale&&d.rationale!=='-'?'<div class="r">'+md(d.rationale)+'</div>':'')+'</li>').join('')+'</ol>':'<p class="empty">No human requirements decisions recorded yet.</p>');
+
+ $('#toc').innerHTML='<p>Sections</p><ol>'+S.map(s=>'<li><a href="#s-'+s.id+'" class="'+(s.hot?'hot':'')+'">'+e(s.title)+'<span>'+s.count+'</span></a></li>').join('')+'</ol>';
+ const tools='<div class="tools" role="search"><div class="search"><label for="q">Search</label><input id="q" type="search" placeholder="Text or ID, e.g. FR-008 or session" autocomplete="off"><button class="btn" type="button" id="exp">Expand all</button><button class="btn" type="button" id="col">Collapse all</button></div>'
+ +'<div class="chips" role="group" aria-label="Filter by test status"><span class="lab">Status</span>'+[['all','All'],['fail','Failing'],['manual','Manual'],['notrun','Not tested'],['pass','Passing']].map((x,i)=>'<button type="button" class="chip" data-f="st" data-v="'+x[0]+'" aria-pressed="'+(i===0)+'">'+x[1]+'</button>').join('')+'</div>'
+ +'<div class="chips" role="group" aria-label="Filter by group"><span class="lab">Group</span>'+[['all','All'],['FR','FR'],['NFR','NFR'],['SEC','SEC']].map((x,i)=>'<button type="button" class="chip" data-f="g" data-v="'+x[0]+'" aria-pressed="'+(i===0)+'">'+x[1]+'</button>').join('')+'</div>'
+ +'<p class="count" id="count" aria-live="polite"></p></div>';
+ $('#content').innerHTML=(R.exists?tools:'<p class="alert">This project has no REQUIREMENTS.md yet. The requirements interview has not produced a draft.</p>')+S.map(s=>'<section class="sec'+(s.hot?' hot':'')+'" id="s-'+s.id+'" aria-labelledby="h-'+s.id+'"><h2 id="h-'+s.id+'">'+e(s.title)+' <span style="color:var(--soft);font-weight:400">('+s.count+')</span></h2>'+s.html+'<p class="empty nomatch" hidden>No items match the current filters.</p></section>').join('');
+}
+
+// ---- filtering ----
+const F={st:'all',g:'all',q:''};
+function apply(){
+ const q=F.q.trim().toLowerCase(),filtering=q||F.st!=='all'||F.g!=='all';
+ let shown=0,total=0;
+ for(const c of $$('.card.req')){
+  const wd=c.classList.contains('wd');if(!wd)total++;
+  const ok=(!q||c.dataset.text.includes(q))&&(F.st==='all'||c.dataset.st.split(' ').includes(F.st))&&(F.g==='all'||c.dataset.group===F.g);
+  c.hidden=!ok;if(ok&&!wd)shown++;
+  if(q&&ok)c.open=true;
+ }
+ for(const el of $$('.filt'))el.hidden=!!q&&!el.dataset.text.includes(q)||(F.st!=='all'||F.g!=='all');
+ for(const s of $$('section.sec')){
+  const items=$$('.card.req,.filt',s);const nm=$('.nomatch',s);
+  nm.hidden=!(filtering&&items.length&&items.every(i=>i.hidden));
+ }
+ $('#count').textContent=filtering?'Showing '+shown+' of '+total+' requirements'+(q?' matching “'+F.q.trim()+'”':''):total+' requirements';
+}
+function wire(){
+ if(!$('#q'))return;
+ let t;$('#q').addEventListener('input',ev=>{clearTimeout(t);t=setTimeout(()=>{F.q=ev.target.value;apply()},120)});
+ for(const b of $$('.chip'))b.addEventListener('click',()=>{F[b.dataset.f]=b.dataset.v;for(const x of $$('.chip[data-f="'+b.dataset.f+'"]'))x.setAttribute('aria-pressed',String(x===b));apply()});
+ $('#exp').addEventListener('click',()=>{for(const d of $$('.card'))if(!d.hidden)d.open=true});
+ $('#col').addEventListener('click',()=>{for(const d of $$('main details'))d.open=false});
+ apply();
+}
+function reveal(){
+ const id=decodeURIComponent(location.hash.slice(1));if(!id)return;
+ const el=document.getElementById(id);if(!el)return;
+ if(el.closest('[hidden]')||el.hidden){F.q='';F.st='all';F.g='all';const q=$('#q');if(q)q.value='';for(const x of $$('.chip'))x.setAttribute('aria-pressed',String(x.dataset.v==='all'));apply()}
+ for(let p=el;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+ el.scrollIntoView({block:'start'});
+}
+function spy(){
+ const links=new Map($$('#toc a').map(a=>[a.getAttribute('href').slice(1),a]));
+ const secs=$$('section.sec');let cur=null;
+ const upd=()=>{const y=innerHeight*0.2;let best=secs[0];for(const s of secs)if(s.getBoundingClientRect().top<=y)best=s;if(best===cur)return;cur=best;
+  for(const a of links.values())a.removeAttribute('aria-current');const a=links.get(best.id);if(a){a.setAttribute('aria-current','true');if(matchMedia('(max-width:860px)').matches)a.scrollIntoView({block:'nearest',inline:'nearest'})}};
+ const io=new IntersectionObserver(upd,{rootMargin:'-10% 0px -80% 0px'});addEventListener('scroll',()=>requestAnimationFrame(upd),{passive:true});upd();
+ for(const s of $$('section.sec'))io.observe(s);
+}
+header();build();wire();spy();
+addEventListener('hashchange',reveal);if(location.hash)reveal();
+}
+</script>
+</body>
+</html>
