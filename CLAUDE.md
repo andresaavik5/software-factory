@@ -48,7 +48,8 @@ judged on **total cost of ownership under constant patch pressure**:
 - Run stages strictly in order. Never skip a stage. Never fold one agent's job into another.
 - **Independence:** reviewers must never see each other's reports before they write
   their own. Spawn each reviewer with the same neutral brief: the project path, the
-  iteration number and REQUIREMENTS.md. Do not pass your own opinions.
+  iteration number, REQUIREMENTS.md and the location of the approved test database
+  (environment facts only). Do not pass your own opinions.
 - **Only the approval-gate decides** PASS/REWORK/ESCALATE. The orchestrator does not
   override it.
 - On **REWORK**: increment the iteration, hand the developer the gate's rework list, then

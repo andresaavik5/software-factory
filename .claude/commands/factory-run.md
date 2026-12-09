@@ -26,7 +26,10 @@ Spawn **all five** reviewers **in parallel in a single message**: `architecture-
 `security-reviewer`, `code-reviewer`, `ux-reviewer`, `ui-reviewer`.
 Give each the **identical neutral brief**: "Review project projects/<name>, iteration <n>.
 Requirements: .factory/requirements/REQUIREMENTS.md. Write your report to
-.factory/iterations/<n>/reviews/<kind>.md." Add nothing else: no summaries of other work and no opinions.
+.factory/iterations/<n>/reviews/<kind>.md. Test database: the admin URL with credentials is in
+~/.config/software-factory/test-db-url; use it only at runtime, e.g.
+TEST_DATABASE_ADMIN_URL="$(cat ~/.config/software-factory/test-db-url)" ..., and never print, log,
+commit or copy its contents." Add nothing else: no summaries of other work and no opinions.
 Check that all five report files exist, then set stage=`approval`.
 
 ### Stage `approval`
