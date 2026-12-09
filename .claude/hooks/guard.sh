@@ -36,6 +36,16 @@ if [[ "$tool" == "Bash" ]] && grep -Eq '(decisions|audit)\.jsonl' <<<"$cmd"; the
   fi
 fi
 
+# Pushing: never force or delete; only the orchestrator (no agent_type) may push at all.
+if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|[:space:]])git[[:space:]]+push([[:space:]]|$)' <<<"$cmd"; then
+  # Inspect only the arguments of each `git push` invocation (up to the next ; & | or newline).
+  push_args="$(grep -Eo 'git[[:space:]]+push([^;&|]*)' <<<"$cmd")"
+  if grep -Eq '(--force|--force-with-lease|[[:space:]]-f([[:space:]]|$)|--delete|--mirror|[[:space:]]\+[^[:space:]]+)' <<<"$push_args"; then
+    block "force, delete and mirror pushes are not allowed"
+  fi
+  [[ -n "$agent" ]] && block "only the orchestrator may push; subagents must not"
+fi
+
 [[ -z "$agent" ]] && exit 0   # orchestrator, or identity not available
 
 # ---------- Role rules ----------
