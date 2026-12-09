@@ -1,0 +1,16 @@
+{
+  "_note": "Typical stage durations in minutes (low, high), used for the dashboard forecast. Edit to recalibrate as projects finish.",
+  "stages": {
+    "requirements": [15, 45],
+    "tests": [20, 45],
+    "development": [110, 200],
+    "review": [30, 45],
+    "approval": [15, 30]
+  },
+  "reworkRound": [60, 90],
+  "scenarios": {
+    "pass": "Unlikely on a first iteration with many security requirements",
+    "oneRework": "Most likely",
+    "limit": "Possible"
+  }
+}

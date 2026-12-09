@@ -1,0 +1,13 @@
+logs/
+node_modules/
+.env
+.env.*
+!.env.example
+
+# Each project is its own repository
+projects/
+# Local-only Claude Code settings
+.claude/settings.local.json
+.DS_Store
+# Generated status snapshot (rebuilt by tools/factory-status/build.mjs)
+docs/factory-status.html

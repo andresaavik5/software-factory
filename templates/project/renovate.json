@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:best-practices", ":pinAllExceptPeerDependencies", "helpers:pinGitHubActionDigests"],
+  "rangeStrategy": "pin",
+  "vulnerabilityAlerts": { "enabled": true, "labels": ["security"], "schedule": ["at any time"], "automerge": true },
+  "osvVulnerabilityAlerts": true,
+  "lockFileMaintenance": { "enabled": true, "automerge": true },
+  "packageRules": [
+    { "matchUpdateTypes": ["patch", "minor", "digest", "pin"], "automerge": true, "automergeType": "branch" },
+    { "matchUpdateTypes": ["major"], "automerge": false, "labels": ["major-upgrade", "needs-review"] },
+    { "matchDatasources": ["docker"], "matchPackageNames": ["gcr.io/distroless/**"], "automerge": true }
+  ],
+  "minimumReleaseAge": "3 days",
+  "prHourlyLimit": 0
+}

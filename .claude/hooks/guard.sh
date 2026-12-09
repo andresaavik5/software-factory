@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# PreToolUse hook: enforce role boundaries between agents. Compatible with macOS bash 3.2.
+# Exit 2 = block the tool call; stderr is shown to the agent.
+#
+# Role identity comes from the hook input's `agent_type` (set when running inside a
+# subagent). Rules that need it are skipped if the field is absent. The backstops are the
+# acceptance-test hash lock, which code-reviewer and approval-gate verify independently,
+# and the audit log.
+input="$(cat)"
+tool="$(jq -r '.tool_name // ""' <<<"$input")"
+agent="$(jq -r '.agent_type // ""' <<<"$input")"
+path="$(jq -r '.tool_input.file_path // .tool_input.notebook_path // ""' <<<"$input")"
+cmd="$(jq -r '.tool_input.command // ""' <<<"$input")"
+
+block() { echo "FACTORY GUARD ($agent${agent:+ }$tool): $1" >&2; exit 2; }
+
+is_write=false
+case "$tool" in Write|Edit|MultiEdit|NotebookEdit) is_write=true ;; esac
+
+# Shell command with harmless redirections removed, used for mutation detection.
+cmd_clean="$(sed -E 's/[0-9]*>&[0-9]+//g; s/[0-9&]*>[[:space:]]*\/dev\/null//g' <<<"$cmd")"
+mutating_re='(^|[;&|[:space:]])(rm|mv|cp|tee|truncate|chmod|ln|sed -i|perl -i|git (commit|push|reset|checkout|restore|stash|clean)|npm (i|install|add|update|uninstall|audit fix))([[:space:]]|$)|>'
+mutates() { grep -Eq "$mutating_re" <<<"$cmd_clean"; }
+
+# ---------- Universal rules (apply to everyone, including the orchestrator) ----------
+if $is_write; then
+  case "$path" in
+    */.factory/decisions.jsonl|*/.factory/audit.jsonl|*/logs/audit.jsonl)
+      block "audit logs are append-only; use .claude/hooks/record-decision.sh" ;;
+  esac
+fi
+if [[ "$tool" == "Bash" ]] && grep -Eq '(decisions|audit)\.jsonl' <<<"$cmd"; then
+  if grep -Eq '(truncate|sed -i|perl -i|(^|[[:space:]])(rm|mv|cp|ln)[[:space:]])' <<<"$cmd" \
+     || grep -Eq '(^|[^>])>[[:space:]]*[^[:space:]]*(decisions|audit)\.jsonl' <<<"$cmd"; then
+    block "audit logs are append-only"
+  fi
+fi
+
+[[ -z "$agent" ]] && exit 0   # orchestrator, or identity not available
+
+# ---------- Role rules ----------
+if $is_write && [[ "$path" == */tests/acceptance/.lock ]] && [[ "$agent" != "test-designer" ]]; then
+  block "only test-designer may write the acceptance-test lock"
+fi
+
+case "$agent" in
+  developer)
+    if $is_write && [[ "$path" == */tests/acceptance/* ]]; then
+      block "developer may not modify acceptance tests. Report TEST_DISPUTE instead."
+    fi
+    if $is_write && [[ "$path" =~ /\.factory/iterations/[0-9]+/(reviews/|approval\.md) ]]; then
+      block "developer may not write reviews or approvals"
+    fi
+    if [[ "$tool" == "Bash" ]] && grep -q 'tests/acceptance' <<<"$cmd" && mutates; then
+      block "developer may not modify acceptance tests via shell"
+    fi
+    ;;
+  *-reviewer)
+    kind="${agent%-reviewer}"
+    own="\.factory/iterations/[0-9]+/reviews/${kind}(\.md|-screens/)"
+    if $is_write && ! [[ "$path" =~ $own ]]; then
+      block "$agent may only write .factory/iterations/<n>/reviews/${kind}.md"
+    fi
+    if [[ "$tool" == "Bash" ]] && mutates && ! grep -Eq "$own|record-decision\.sh" <<<"$cmd"; then
+      block "$agent is read-only on the project (no mutating shell commands)"
+    fi
+    ;;
+  approval-gate)
+    if $is_write && ! [[ "$path" =~ /\.factory/iterations/[0-9]+/approval\.md$ ]]; then
+      block "approval-gate may only write .factory/iterations/<n>/approval.md"
+    fi
+    if [[ "$tool" == "Bash" ]] && mutates && ! grep -q 'record-decision\.sh' <<<"$cmd"; then
+      block "approval-gate is read-only"
+    fi
+    ;;
+  requirements-analyst)
+    if $is_write && [[ "$path" != */.factory/requirements/* && "$path" != */.factory/adr/* ]]; then
+      block "requirements-analyst may only write under .factory/requirements or .factory/adr"
+    fi
+    ;;
+  test-designer)
+    if $is_write && [[ "$path" == */projects/*/src/* ]]; then
+      block "test-designer may not write implementation code"
+    fi
+    ;;
+esac
+exit 0

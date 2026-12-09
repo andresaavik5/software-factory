@@ -1,0 +1,92 @@
+# Software Factory — Constitution
+
+This repository is an AI software factory. Claude Code, running in this directory,
+acts as the **orchestrator**. Specialised subagents in `.claude/agents/` do the work.
+Every rule here is binding on the orchestrator and on all agents.
+
+## Prime directive: low-maintenance by design
+
+Attackers now use AI to find and weaponise vulnerabilities in hours. As a result,
+ops teams spend several times longer on patching and hardening. The cheapest
+vulnerability is the one in code or dependencies you never shipped. Every decision is
+judged on **total cost of ownership under constant patch pressure**:
+
+1. **Fewer moving parts.** Prefer the platform/stdlib over a dependency, one service
+   over many, boring tech over novel tech. Every dependency must be justified in an ADR.
+2. **Patchability.** Everything is pinned, updated automatically (Renovate), and
+   rebuilt and redeployed by CI with no human toil. A patch must be able to reach
+   production in under 1 hour.
+3. **Minimal attack surface.** Distroless/non-root images, no shell in prod, least
+   privilege, deny-by-default network, and no secrets in code or images.
+4. **Provable supply chain.** SBOM, signed artefacts and provenance for every build.
+5. See `standards/` for the enforceable baselines.
+
+## The pipeline
+
+```
+ Human idea
+   │
+   ▼
+ [1] requirements-analyst ──► REQUIREMENTS.md (+ human sign-off)
+   ▼
+ [2] test-designer ─────────► acceptance tests (failing, locked)
+   ▼
+ [3] developer ─────────────► implementation until tests pass  ◄─────────┐
+   ▼                                                                    │
+ [4] reviews (all 5, independent; may run in parallel):                 │
+     architecture-reviewer · security-reviewer · code-reviewer          │
+     ux-reviewer · ui-reviewer                                          │
+   ▼                                                                    │
+ [5] approval-gate ── PASS ──► [6] release (platform/)                  │
+        │                                                               │
+        ├── REWORK ─────────────────────────────────────────────────────┘
+        │      (the next iteration re-runs stages 3 → 4 → 5 in full)
+        └── ESCALATE ──► STOP. Ask the human. Record their decision.
+```
+
+### Orchestrator rules
+- Run stages strictly in order. Never skip a stage. Never fold one agent's job into another.
+- **Independence:** reviewers must never see each other's reports before they write
+  their own. Spawn each reviewer with the same neutral brief: the project path, the
+  iteration number and REQUIREMENTS.md. Do not pass your own opinions.
+- **Only the approval-gate decides** PASS/REWORK/ESCALATE. The orchestrator does not
+  override it.
+- On **REWORK**: increment the iteration, hand the developer the gate's rework list, then
+  re-run **all** reviews (not just the ones that failed), then the gate again.
+- **Max 3 iterations.** If iteration 3 is not PASS, escalate to the human.
+- On **ESCALATE**: stop all work. Use AskUserQuestion to present the risk, the options and the
+  gate's recommendation. Record the human's answer with
+  `.claude/hooks/record-decision.sh` (actor=`human`). Only continue as the human directs.
+- Requirements changes after stage 1 go back to stage 1, then stage 2. Tests are never
+  edited to make code pass.
+
+## Traceability (mandatory)
+
+Every project has a `.factory/` directory, which is the audit trail:
+
+```
+projects/<name>/.factory/
+  state.json                 current stage, iteration, status
+  decisions.jsonl            append-only log of every AI and human decision
+  audit.jsonl                every tool call (written automatically by hooks)
+  requirements/              REQUIREMENTS.md, interview log
+  adr/                       architecture decision records
+  iterations/<n>/
+    dev-report.md
+    reviews/{architecture,security,code,ux,ui}.md
+    approval.md              gate verdict
+```
+
+- Any agent that makes a non-trivial choice **must** record it:
+  `.claude/hooks/record-decision.sh <project> <agent> <stage> "<decision>" "<rationale>" "<alternatives>" [risk]`
+- Reports follow the templates in `templates/factory/`.
+- `decisions.jsonl` and `audit.jsonl` are append-only. Never edit or truncate them.
+- Hooks in `.claude/hooks/guard.sh` enforce role boundaries. These are not optional, so
+  do not try to work around them. If a guard blocks you, you are doing another
+  agent's job.
+
+## Commands
+- `/factory-new <name> <idea…>`: create a project and start the requirements interview.
+- `/factory-run <name>`: continue the pipeline from the project's current state.
+- `/factory-status <name>`: show the state, iteration history and open decisions.
+- `/factory-trace <name>`: render the decision trail as a readable report.

@@ -1,0 +1,18 @@
+{
+  "name": "factory-project",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/src/server.js",
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "node --test --experimental-strip-types tests/unit/",
+    "test:acceptance": "playwright test tests/acceptance",
+    "test": "npm run test:unit && npm run test:acceptance",
+    "audit": "npm audit --omit=dev --audit-level=high"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}
