@@ -29,7 +29,8 @@ Requirements: .factory/requirements/REQUIREMENTS.md. Write your report to
 .factory/iterations/<n>/reviews/<kind>.md. Test database: the admin URL with credentials is in
 ~/.config/software-factory/test-db-url; use it only at runtime, e.g.
 TEST_DATABASE_ADMIN_URL="$(cat ~/.config/software-factory/test-db-url)" ..., and never print, log,
-commit or copy its contents." Add nothing else: no summaries of other work and no opinions.
+commit or copy its contents." If n>1, append: "Previous gate verdict: .factory/iterations/<n-1>/approval.md
+(it may assign items to your role)." Add nothing else: no summaries of other work and no opinions.
 Check that all five report files exist, then set stage=`approval`.
 
 ### Stage `approval`
