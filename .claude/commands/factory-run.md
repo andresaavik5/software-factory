@@ -14,6 +14,8 @@ Spawn `test-designer`. If it returns `BLOCKED`, show me which requirements are b
 requirements (re-run the analyst on those items). On `TESTS_READY`, set iteration=1 and stage=`development`.
 
 ### Stage `development`
+On the project repo, switch to branch `iteration-<n>` (create it from `main` if new:
+`git switch -c iteration-<n> main`; for n>1 branch from the previous iteration branch if it was never merged).
 Create `.factory/iterations/<n>/reviews/`. Spawn `developer` with: the project path, iteration n,
 and, if n>1, the path to `.factory/iterations/<n-1>/approval.md` and an instruction to address every rework item.
 - `TEST_DISPUTE` → treat as ESCALATE (see below).
@@ -29,8 +31,15 @@ Check that all five report files exist, then set stage=`approval`.
 
 ### Stage `approval`
 Spawn `approval-gate` with the project path and iteration n only. Read its `VERDICT:` line.
+After **every** verdict, commit the iteration on branch `iteration-<n>` and push it
+(`git push -u origin iteration-<n>`), so the work and audit trail are on GitHub and CI runs on it.
 - **PASS**: set stage=`release` and status=`approved`. Show me the summary and the follow-up list. Tell
   me the next step is `platform/` (deployment), which isn't automated until a platform has been chosen.
+  Then open a pull request `iteration-<n>` → `main` (`gh pr create`) whose description holds the gate
+  verdict, its decision ID and the follow-up list. Wait for CI (`gh pr checks`), then ask me with
+  **AskUserQuestion** whether to merge. **Never merge without my explicit yes.** Record my answer
+  (`record-decision.sh <name> human merge ...`); only on yes run `gh pr merge <pr> --squash --delete-branch`
+  (Claude Code will also prompt me for that command). If `gh` is unavailable, give me the PR link instead.
 - **REWORK**: if n < 3, set iteration=n+1 and stage=`development`, show me a 5-line summary of the
   rework list, and **continue automatically**. If n = 3, treat it as ESCALATE.
 - **ESCALATE**: set status=`awaiting_human`. **STOP all agent work.** Present the gate's escalation
@@ -40,6 +49,12 @@ Spawn `approval-gate` with the project path and iteration n only. Read its `VERD
   Then act on my choice: fix → a new development iteration (the iteration cap resets only if I say so);
   accept risk → record the acceptance and re-run approval-gate, telling it the human accepted risk X with
   decision ID Y; descope → go back to requirements.
+
+### Git workflow (GitHub flow)
+- `main` changes **only** through a pull request that I approve. Never push to `main`; the guard blocks it.
+- Branches: `iteration-<n>` in project repos; `factory/<topic>` for changes to the factory itself.
+- Push only named branches to `origin`. No force pushes, branch deletions or admin merges.
+- Subagents never commit, push or merge. Only the orchestrator does, and only as described here.
 
 ### Status page (after every stage transition)
 Right after each state.json update and decision record, refresh the status page:

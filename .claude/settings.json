@@ -13,8 +13,13 @@
       "Bash(trivy fs:*)",
       "Bash(shasum:*)",
       "Bash(jq:*)",
-      "Bash(git push origin main)",
-      "Bash(git push -u origin main)"
+      "Bash(git push -u origin:*)",
+      "Bash(git push origin:*)",
+      "Bash(git switch:*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr checks:*)",
+      "Bash(gh pr list:*)"
     ],
     "deny": [
       "Read(./**/.env)",
@@ -24,7 +29,12 @@
       "Bash(npm publish:*)",
       "Bash(git push --force:*)",
       "Bash(git push -f:*)",
-      "Bash(git push --delete:*)"
+      "Bash(git push --delete:*)",
+      "Bash(gh pr merge --admin:*)"
+    ],
+    "ask": [
+      "Bash(gh pr merge:*)",
+      "Bash(gh api:*)"
     ]
   },
   "hooks": {

@@ -59,6 +59,8 @@ judged on **total cost of ownership under constant patch pressure**:
   `.claude/hooks/record-decision.sh` (actor=`human`). Only continue as the human directs.
 - Requirements changes after stage 1 go back to stage 1, then stage 2. Tests are never
   edited to make code pass.
+- **GitHub flow:** work happens on branches (`iteration-<n>`, `factory/<topic>`). `main` changes
+  only by merging a pull request, and only after the human explicitly approves that merge.
 
 ## Traceability (mandatory)
 

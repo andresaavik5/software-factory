@@ -44,6 +44,21 @@ if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|[:space:]])git[[:space:]]+push([[
     block "force, delete and mirror pushes are not allowed"
   fi
   [[ -n "$agent" ]] && block "only the orchestrator may push; subagents must not"
+  # GitHub flow: push only named feature branches; main changes only via a human-approved PR merge.
+  while IFS= read -r inv; do
+    targets="$(sed -E 's/^git[[:space:]]+push//' <<<"$inv" | tr -s '[:space:]' '\n' | grep -Ev '^(-|$)' | tail -n +2)"
+    [[ -z "$targets" ]] && block "name the remote and branch explicitly, e.g. git push -u origin iteration-2"
+    if grep -Eq '(^|:)(refs/heads/)?(main|master|HEAD)$' <<<"$targets"; then
+      block "pushing to main is not allowed; open a pull request and let the human merge it"
+    fi
+  done <<<"$push_args"
+fi
+
+# Merging a PR into main requires the human: blocked for subagents, never with admin bypass,
+# and for the orchestrator it is an 'ask' permission (Claude Code prompts the human every time).
+if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|[:space:]])gh[[:space:]]+(pr[[:space:]]+merge|api)([[:space:]]|$)' <<<"$cmd"; then
+  [[ -n "$agent" ]] && block "only the human (via the orchestrator) may merge pull requests or call the GitHub API"
+  grep -Eq -- '--admin' <<<"$cmd" && block "admin merges bypass branch protection and are not allowed"
 fi
 
 [[ -z "$agent" ]] && exit 0   # orchestrator, or identity not available
