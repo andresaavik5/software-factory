@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from '
 import { join, dirname, relative, extname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { homedir } from 'node:os';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(ROOT, 'docs', 'factory-status.html');
@@ -102,6 +103,61 @@ function effort(dir) {
   for (const e of ev) { const ph = PHASE[e.agent_type]; if (!ph) continue; (phases[ph] ??= []).push(Date.parse(e.ts)); }
   const timeline = ['Requirements', 'Tests', 'Development', 'Reviews', 'Approval'].filter((p) => phases[p]).map((p) => ({ phase: p, start: new Date(Math.min(...phases[p])).toISOString(), end: new Date(Math.max(...phases[p])).toISOString(), active: Math.round(active([...phases[p]])), calls: phases[p].length }));
   return { agents, timeline, totalCalls: ev.length, totalMinutes: agents.reduce((s, a) => s + a.minutes, 0) };
+}
+
+
+// ---- token usage from Claude Code session transcripts (timestamps and usage counts only) -------
+// Transcripts live in ~/.claude/projects/<repo path with / -> ->/<session>.jsonl and
+// <session>/subagents/agent-*.jsonl. Only assistant messages' timestamp and message.usage are read.
+const USAGE = (() => {
+  const base = join(homedir(), '.claude', 'projects', ROOT.replace(/[^A-Za-z0-9]/g, '-'));
+  const files = [];
+  if (isDir(base)) for (const f of readdirSync(base)) {
+    const p = join(base, f);
+    if (f.endsWith('.jsonl')) files.push(p);
+    else if (isDir(join(p, 'subagents'))) for (const g of readdirSync(join(p, 'subagents'))) if (g.endsWith('.jsonl')) files.push(join(p, 'subagents', g));
+  }
+  const ev = [], seen = new Set();
+  for (const f of files) for (const l of lines(f)) {
+    if (!l.includes('"usage"')) continue;
+    let m; try { m = JSON.parse(l); } catch { continue; }
+    const u = m?.message?.usage; if (!u || !m.timestamp) continue;
+    const id = m.message.id || m.uuid; if (id) { if (seen.has(id)) continue; seen.add(id); }
+    ev.push({ t: Date.parse(m.timestamp), cached: u.cache_read_input_tokens || 0, total: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0), out: u.output_tokens || 0 });
+  }
+  return ev;
+})();
+
+// Iteration windows from state.history: an iteration runs from its first history entry to the
+// first entry of the next iteration. Entries before iteration 1 form "setup" (requirements + tests).
+function iterationLog(dir, state, iterations) {
+  const h = (state.history || []).filter((x) => x.ts).map((x) => ({ ...x, t: Date.parse(x.ts), it: x.iteration ?? 0 })).sort((a, b) => a.t - b.t);
+  if (!h.length) return [];
+  const keys = [...new Set(h.map((x) => x.it))];
+  const audit = lines(join(dir, 'audit.jsonl')).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((e) => e && e.ts).map((e) => Date.parse(e.ts));
+  const active = (ts) => { let s = 0; for (let i = 1; i < ts.length; i++) { const g = ts[i] - ts[i - 1]; if (g <= 5 * 60e3) s += g; } return Math.round(s / 60e3); };
+  return keys.map((k, idx) => {
+    const start = h.find((x) => x.it === k).t;
+    const next = keys[idx + 1];
+    const done = next !== undefined || state.status === 'approved';
+    const end = next !== undefined ? h.find((x) => x.it === next).t : done ? h.at(-1).t : Date.now();
+    const inW = (t) => t >= start && t < end;
+    const tok = USAGE.filter((u) => inW(u.t));
+    const it = iterations.find((i) => i.n === k);
+    const p = join(dir, 'iterations', String(k));
+    const sum = (read(join(p, 'dev-report.md')).split(/^##\s+Summary of changes.*$/m)[1] || '').split(/^##\s/m)[0];
+    const changes = sum.split('\n').map((l) => l.match(/^[-*]\s+\*\*(.+?)\*\*/)).filter(Boolean).map((m) => m[1].replace(/[:.]\s*$/, '').replace(/`/g, '')).slice(0, 8);
+    const verdict = (read(join(p, 'approval.md')).trim().split('\n').reverse().join('\n').match(/VERDICT:\s*\**\s*(PASS|REWORK|ESCALATE)/) || [])[1] ?? null;
+    const gateRuns = h.filter((x) => x.it === k && x.stage === 'approval' && /^(PASS|REWORK|ESCALATE)/.test(x.result || '')).map((x) => x.result.match(/^\w+/)[0]);
+    const events = h.filter((x) => x.it === k).map((x) => x.result).filter(Boolean);
+    return {
+      n: k, label: k === 0 ? 'Setup (requirements and tests)' : 'Iteration ' + k, done,
+      start: new Date(start).toISOString(), end: done ? new Date(end).toISOString() : null,
+      wallMin: Math.round((end - start) / 60e3), activeMin: active(audit.filter(inW)),
+      tokens: tok.reduce((s, u) => s + u.total, 0), outTokens: tok.reduce((s, u) => s + u.out, 0), cachedTokens: tok.reduce((s, u) => s + u.cached, 0), calls: tok.length,
+      changes: changes.length ? changes : events.slice(0, 4), verdict, gateRuns, tests: it?.results ? { pass: it.results.cases.filter((c) => c.status === 'pass').length, total: it.results.cases.length } : null,
+    };
+  });
 }
 
 // ---- code size ---------------------------------------------------------------------------------
@@ -240,6 +296,7 @@ function project(name) {
     forecast,
     name, idea: read(join(dir, 'requirements', 'IDEA.md')).trim(), state, pct, parts, req: reqSum, items: req.items, tests, gate, open, reviewsDone,
     iterations: iterations.map((i) => ({ n: i.n, dev: i.dev, verdict: i.verdict, reviews: i.reviews, tests: tally(i.results) })),
+    log: iterationLog(dir, state, iterations),
     effort: effort(dir), code: code(proj), chainOk, lockOk,
     decisions: { total: decisions.length, human: decisions.filter((d) => d.actor === 'human').length, risks: decisions.filter((d) => d.risk === 'high' || d.risk === 'critical').reverse(), recent: decisions.slice(-25).reverse() },
   };

@@ -70,6 +70,13 @@ section.band{border-bottom:1px solid var(--line)}
 .dur{grid-column:2;font-size:13px;color:var(--soft);margin-top:-6px}
 .bars{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:8px 12px;align-items:center;font-size:14px}
 .bar{height:14px;background:var(--fj);border-radius:3px;min-width:2px}
+.ilog{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.ilog li{border:1px solid var(--line,#e3e1dc);border-radius:10px;padding:14px 16px;background:var(--card,#fff)}
+.ilog .hd{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline}
+.ilog .hd b{font-size:1.05em}
+.ilog .meta{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 6px;color:var(--soft);font-variant-numeric:tabular-nums}
+.ilog .meta strong{color:inherit;font-weight:600}
+.ilog ul{margin:4px 0 0 18px;padding:0}
 .bars .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--soft)}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14px}
@@ -177,6 +184,15 @@ function output(p){
  const mx=Math.max(1,...p.code.map(c=>c.lines));
  return '<h2>Work produced</h2><p class="note">Non-blank lines by area.</p><div class="bars">'+p.code.map(c=>'<div>'+e(c.area)+'</div><div class="bar" style="width:'+pct(c.lines,mx)+'%"></div><div class="v">'+c.lines.toLocaleString()+' lines · '+c.files+' files</div>').join('')+'</div>';
 }
+function ilog(p){
+ const L=p.log||[];if(!L.length)return '';
+ const tk=n=>n>=1e6?(n/1e6).toFixed(1)+' M':n>=1e3?Math.round(n/1e3)+' k':String(n);
+ const vb=v=>v?'<span class="v '+(v==='PASS'?'pass':'fail')+'">'+e(v)+'</span>':'';
+ const items=L.slice().reverse().map(i=>'<li><div class="hd"><b>'+e(i.label)+'</b>'+(i.done?vb(i.verdict):'<span class="v none">in progress</span>')+'<span class="note" style="margin:0">'+e(dt(i.start))+(i.end?' – '+e(dt(i.end)):' – now')+'</span></div>'
+  +'<div class="meta"><span>'+(i.done?'Took ':'Running for ')+'<strong>'+e(dur(i.wallMin))+'</strong></span><span>Agents active <strong>'+e(dur(i.activeMin))+'</strong></span><span>Tokens <strong>'+tk(i.tokens)+'</strong> ('+tk(i.cachedTokens)+' cached re-reads, '+tk(i.outTokens)+' written)</span>'+(i.tests?'<span>Tests <strong>'+i.tests.pass+' / '+i.tests.total+'</strong></span>':'')+(i.gateRuns&&i.gateRuns.length>1?'<span>Gate runs: '+i.gateRuns.map(e).join(' → ')+'</span>':'')+'</div>'
+  +(i.changes.length?'<ul>'+i.changes.map(c=>'<li style="border:0;padding:0;background:none">'+e(c)+'</li>').join('')+'</ul>':'')+'</li>').join('');
+ return '<section class="band"><div class="wrap"><h2>Iteration history</h2><p class="note">Actual figures for each round, newest first. Main changes come from each dev report. Time is wall-clock from the pipeline log; agent time sums gaps of up to 5 minutes between tool calls. Tokens are counted from Claude Code session records (orchestrator and all agents) in each round\'s time window; most of the total is cached context being re-read, which is billed at a fraction of the normal rate.</p><ul class="ilog">'+items+'</ul></div></section>';
+}
 function iters(p){
  if(!p.iterations.length)return '<h2>Iterations</h2><p class="empty">No iterations yet.</p>';
  const rv=r=>r?'<span class="v '+(r.verdict==='pass'?'pass':r.verdict==='fail'?'fail':'none')+'">'+e(r.verdict)+'</span>'+(r.critical+r.high?' <span class="v fail">'+(r.critical?r.critical+'C ':'')+(r.high?r.high+'H':'')+'</span>':''):'<span class="v none">–</span>';
@@ -199,6 +215,7 @@ function details(p){
 function proj(p){
  return '<div class="top band"><div class="wrap"><div class="meta"><span class="pname">'+e(p.name)+'</span>'+st(p)+'<span>Snapshot '+e(dt(D.generated))+'</span></div>'+headline(p)+progress(p)+kpis(p)+'</div></div>'
  +forecast(p)
+ +ilog(p)
  +'<section class="band"><div class="wrap grid2"><div>'+rmap(p)+'</div><div>'+gate(p)+'</div></div></section>'
  +'<section class="band"><div class="wrap grid2"><div>'+gantt(p)+'</div><div>'+effortBars(p)+'</div></div></section>'
  +'<section class="band"><div class="wrap grid2"><div>'+iters(p)+'</div><div>'+output(p)+'</div></div></section>'
