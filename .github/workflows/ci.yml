@@ -1,0 +1,32 @@
+name: factory-ci
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: lts/* }
+      - name: Guides match commands, agents and subcommands
+        run: node bin/vaiva doc-check
+      - name: Guard syntax
+        run: bash -n .claude/hooks/guard.sh
+  migration:
+    # FR-057 AC-3: run the factory commands against a copy of the health-check project, so a
+    # workbench release cannot break existing projects (migration check).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: tervisekassa/health-check, path: health-check-copy, persist-credentials: false }
+      - name: Migration check on health-check
+        run: |
+          node bin/vaiva verify-trail --dir health-check-copy/.factory
+          node bin/vaiva check readiness --repo health-check-copy --profile typescript || true
+          node bin/vaiva check inventory --repo health-check-copy

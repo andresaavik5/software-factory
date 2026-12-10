@@ -1,0 +1,20 @@
+#!/usr/bin/env node
+// VAIVA developer kit CLI (CONTRACT section 23). No VAIVA credentials, no VAIVA services.
+import { capture, check, kitDoctor, pack } from "../lib/kit.mjs";
+import { out, parseArgs, UserError } from "../lib/util.mjs";
+
+const [cmd, ...argv] = process.argv.slice(2);
+const { flags } = parseArgs(argv);
+try {
+  if (cmd === "doctor") {
+    const d = kitDoctor();
+    out(d);
+    if (!d.ok) process.exitCode = 1;
+  } else if (cmd === "check") out(check(flags));
+  else if (cmd === "capture") out(capture(flags));
+  else if (cmd === "package") out(pack(flags));
+  else throw new UserError("usage: bin/vaiva-dev <doctor|check|capture|package> --repo <dir>");
+} catch (e) {
+  process.stderr.write(`vaiva-dev ${cmd ?? ""}: ${e?.message ?? String(e)}\n`);
+  process.exit(e instanceof UserError ? 2 : 1);
+}

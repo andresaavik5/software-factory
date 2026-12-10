@@ -1,0 +1,93 @@
+#!/usr/bin/env node
+// VAIVA engineer workbench CLI (CONTRACT sections 19-21). Node standard library only.
+import { analyze } from "../lib/checks/analyze.mjs";
+import { baseline, hollowCheck, inventory, nonHollow, verifyLock } from "../lib/checks/adoption.mjs";
+import { agreement, profile, ratings, validateOverview, verifyPackage } from "../lib/checks/misc.mjs";
+import { readiness } from "../lib/checks/readiness.mjs";
+import { docCheck } from "../lib/doccheck.mjs";
+import { doctor } from "../lib/doctor.mjs";
+import { claim, handover, login, release } from "../lib/panel.mjs";
+import { publish, resume } from "../lib/publish.mjs";
+import { recordAnswer, recordOwnerDecision, verifyTrail } from "../lib/records.mjs";
+import { render } from "../lib/render.mjs";
+import { sandbox } from "../lib/sandbox.mjs";
+import { need, out, parseArgs, ROOT, UserError } from "../lib/util.mjs";
+import { versionInfo } from "../lib/version.mjs";
+
+const CHECKS = {
+  analyze: (f) => (need(f, "repo"), analyze(f.repo)),
+  inventory,
+  baseline,
+  "hollow-check": hollowCheck,
+  "non-hollow": nonHollow,
+  readiness,
+  "verify-lock": verifyLock,
+  "validate-overview": validateOverview,
+  rating: ratings,
+  profile,
+  "verify-package": verifyPackage,
+  agreement,
+};
+
+const [cmd, ...argv] = process.argv.slice(2);
+const { flags, pos, rest } = parseArgs(argv);
+
+async function main() {
+  switch (cmd) {
+    case "version":
+      return out(versionInfo());
+    case "doctor": {
+      const d = await doctor({ accept: flags["accept-declaration"] === true });
+      if (flags.json) out(d);
+      else for (const c of d.checks) process.stdout.write(`${c.status.padEnd(4)} ${c.id}${c.hint ? ` - ${c.hint}` : ""}\n`);
+      if (!d.ok) process.exitCode = 1;
+      return;
+    }
+    case "check": {
+      const fn = CHECKS[pos[0]];
+      if (!fn) throw new UserError(`unknown check; use one of ${Object.keys(CHECKS).join(", ")}`);
+      return out(await fn(flags));
+    }
+    case "sandbox":
+      need(flags, "repo");
+      process.exitCode = sandbox(flags.repo, rest, { phase: flags.phase === "install" ? "install" : "run" });
+      return;
+    case "record-owner-decision":
+      return out(await recordOwnerDecision(flags));
+    case "record-answer":
+      return out(await recordAnswer(flags));
+    case "render":
+      return out(render(pos[0], flags));
+    case "publish":
+      return out(await publish(flags));
+    case "resume":
+      return out(await resume(pos[0], flags));
+    case "verify-trail": {
+      const r = verifyTrail(flags);
+      out(r);
+      if (!r.ok) process.exitCode = 1;
+      return;
+    }
+    case "doc-check": {
+      const r = docCheck(typeof flags.root === "string" ? flags.root : ROOT);
+      out(r);
+      if (!r.ok) process.exitCode = 1;
+      return;
+    }
+    case "login":
+      return out(login());
+    case "claim":
+      return out(await claim(pos[0]));
+    case "handover":
+      return out(await handover(pos[0], flags));
+    case "release":
+      return out(await release(pos[0]));
+    default:
+      throw new UserError("usage: bin/vaiva <version|doctor|check|sandbox|record-owner-decision|record-answer|render|publish|resume|verify-trail|doc-check|login|claim|handover|release>");
+  }
+}
+
+main().catch((e) => {
+  process.stderr.write(`vaiva ${cmd ?? ""}: ${e instanceof UserError ? e.message : (e?.message ?? String(e))}\n`);
+  process.exit(e instanceof UserError ? 2 : 1);
+});

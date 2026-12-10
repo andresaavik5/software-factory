@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "claudeCode": "2.1.0",
+  "modelId": "eu.anthropic.claude-opus-5-5-v1:0",
+  "images": {
+    "typescript": "registry.riigipilv.ee/vaiva/workbench-typescript:26@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "java-spring": "registry.riigipilv.ee/vaiva/workbench-java-spring:21@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  },
+  "scanners": { "gitleaks": "8.24.0", "semgrep": "1.120.0", "syft": "1.26.0", "trivy": "0.63.0" },
+  "note": "Image digests are placeholders until the first workbench image build publishes real ones; replace before release v1.4.0 is tagged."
+}

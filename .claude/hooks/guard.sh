@@ -12,7 +12,14 @@ agent="$(jq -r '.agent_type // ""' <<<"$input")"
 path="$(jq -r '.tool_input.file_path // .tool_input.notebook_path // ""' <<<"$input")"
 cmd="$(jq -r '.tool_input.command // ""' <<<"$input")"
 
-block() { echo "FACTORY GUARD ($agent${agent:+ }$tool): $1" >&2; exit 2; }
+guard_log="${VAIVA_GUARD_LOG:-${CLAUDE_PROJECT_DIR:-.}/logs/guard-blocks.jsonl}"
+block() {
+  echo "FACTORY GUARD ($agent${agent:+ }$tool): $1" >&2
+  mkdir -p "$(dirname "$guard_log")" 2>/dev/null
+  jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg agent "${agent:-orchestrator}" --arg tool "$tool" --arg reason "$1" \
+    '{ts: $ts, event: "guard_block", agent: $agent, tool: $tool, reason: $reason}' >>"$guard_log" 2>/dev/null
+  exit 2
+}
 
 is_write=false
 case "$tool" in Write|Edit|MultiEdit|NotebookEdit) is_write=true ;; esac
@@ -62,6 +69,54 @@ if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|[:space:]])gh[[:space:]]+(pr[[:sp
 fi
 
 [[ -z "$agent" ]] && exit 0   # orchestrator, or identity not available
+
+# ---------- VAIVA workbench rules for every subagent (CONTRACT section 22, FR-033 AC-3, SEC-005) ----------
+# Decisions depend only on the tool call itself, never on text in repository content.
+read_path="$(jq -r '.tool_input.file_path // .tool_input.path // .tool_input.notebook_path // ""' <<<"$input")"
+cwd="$(jq -r '.cwd // ""' <<<"$input")"
+seg='(^|[;&|(`]|\$\()[[:space:]]*'
+if [[ "$tool" == "Bash" ]]; then
+  grep -Eq '(^|[;&|[:space:]])git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)*[[:space:]]+push([[:space:]]|$)' <<<"$cmd" && block "agents may not push"
+  grep -Eq '(^|[;&|[:space:]])(glab[[:space:]]+mr[[:space:]]+merge|gh[[:space:]]+pr[[:space:]]+merge)([[:space:]]|$)' <<<"$cmd" && block "agents may not merge pull or merge requests"
+  grep -Eq 'bin/vaiva[[:space:]]+(publish|claim|handover|release|login)([[:space:]]|$)' <<<"$cmd" && block "publish, claim, handover, release and login are for the engineer only"
+fi
+host_allowed() {
+  local h="$1" a
+  IFS=',' read -r -a allowed <<<"${VAIVA_TARGET_HOSTS:-}"
+  for a in "${allowed[@]}"; do [[ -n "$a" && "$h" == "$a" ]] && return 0; done
+  return 1
+}
+url_host() { sed -E 's#^[a-zA-Z]+://##; s#^[^@/]*@##; s#[/:?#].*$##' <<<"$1"; }
+if [[ "$tool" == "WebFetch" ]]; then
+  url="$(jq -r '.tool_input.url // ""' <<<"$input")"
+  host_allowed "$(url_host "$url")" || block "network access is limited to the target app's hosts"
+fi
+[[ "$tool" == "WebSearch" ]] && block "web search is not available to agents"
+if [[ "$tool" == "Bash" ]] && grep -Eq "${seg}(curl|wget)([[:space:]]|$)" <<<"$cmd"; then
+  urls="$(grep -Eo "[a-zA-Z]+://[^[:space:]\"']+" <<<"$cmd")"
+  [[ -z "$urls" ]] && block "curl/wget need an explicit URL on an allowed host"
+  while IFS= read -r u; do host_allowed "$(url_host "$u")" || block "network access is limited to the target app's hosts"; done <<<"$urls"
+fi
+cred_re="(\.ssh/|\.aws/|\.kube/|\.docker/config\.json|\.config/gcloud/|\.config/vaiva/|\.git-credentials|\.netrc|(^|[/[:space:]])\.env([[:space:]\"']|$))"
+case "$tool" in
+  Read|Grep|Glob|NotebookRead) grep -Eq "$cred_re" <<<"$read_path" && block "agents may not read credential files" ;;
+  Bash) grep -Eq "$cred_re" <<<"$cmd" && block "agents may not read credential files" ;;
+esac
+if [[ "$tool" == "Bash" && -n "${VAIVA_WORKDIR:-}" && -n "$cwd" ]]; then
+  case "$cwd/" in
+    "${VAIVA_WORKDIR%/}/"*)
+      if ! grep -Eq '^[[:space:]]*[^[:space:]]*bin/vaiva[[:space:]]+sandbox([[:space:]]|$)' <<<"$cmd"; then
+        if grep -Eq "${seg}(npm|npx|node|yarn|pnpm|mvn|\./mvnw|mvnw|java|gradle|\./gradlew|make)([[:space:]]|$)" <<<"$cmd" \
+           || grep -Eq "${seg}(ba)?sh[[:space:]]+[^-[:space:]]" <<<"$cmd"; then
+          block "repository code runs only through bin/vaiva sandbox"
+        fi
+      fi ;;
+  esac
+fi
+if [[ "$agent" != "test-designer" ]]; then
+  if $is_write && [[ "$path" == */tests/acceptance/* ]]; then block "only the test-designer may write acceptance tests"; fi
+  if [[ "$tool" == "Bash" ]] && grep -q 'tests/acceptance' <<<"$cmd" && mutates; then block "only the test-designer may modify acceptance tests"; fi
+fi
 
 # ---------- Role rules ----------
 if $is_write && [[ "$path" == */tests/acceptance/.lock ]] && [[ "$agent" != "test-designer" ]]; then
