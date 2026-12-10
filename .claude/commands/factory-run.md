@@ -79,8 +79,9 @@ A human-friendly page for reviewing a project's requirements as the pipeline mov
 
 ### Models (speed vs. quality)
 Pipeline agents use the model and effort in their own `.claude/agents/*.md` frontmatter; never override
-them in the Agent call. Opus: requirements-analyst, test-designer, developer, security-reviewer,
-approval-gate (a mistake there costs a whole extra iteration). Sonnet: architecture-, code-, ux-, ui-reviewer.
+them in the Agent call. Opus: requirements-analyst, test-designer, developer, architecture-reviewer,
+security-reviewer, approval-gate (a mistake there costs a whole extra iteration). Sonnet: code-, ux-, ui-reviewer.
+Reviews run in parallel, so a smaller reviewer model saves tokens, not wall-clock time.
 For mechanical helper work outside the pipeline roles (searching files, checking hashes or file presence,
 summarising logs), spawn a general-purpose or Explore agent with `model: "haiku"`, or do it inline.
 
