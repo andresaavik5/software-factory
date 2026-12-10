@@ -68,12 +68,43 @@ if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|[:space:]])gh[[:space:]]+(pr[[:sp
   grep -Eq -- '--admin' <<<"$cmd" && block "admin merges bypass branch protection and are not allowed"
 fi
 
+# ---------- Repository code never runs on the host (CONTRACT sections 22 and 24, FR-033 AC-3, SEC-004, SEC-F-2) ----------
+# Applies to everyone, including the orchestrator (no agent_type), and independently of cwd: a command
+# is "in the working copy" when it runs inside VAIVA_WORKDIR or names a path inside it.
+if [[ "$tool" == "Bash" && -n "${VAIVA_WORKDIR:-}" ]]; then
+  wd="${VAIVA_WORKDIR%/}"
+  run_cwd="$(jq -r '.cwd // ""' <<<"$input")"
+  in_work=false
+  case "$run_cwd/" in "$wd/"*) in_work=true ;; esac
+  case "$cmd" in *"$wd"*) in_work=true ;; esac
+  # The sandbox entry point, alone (no chaining), is the only way to run repository code.
+  sandbox_only=false
+  if grep -Eq '^[[:space:]]*[^[:space:];&|]*bin/vaiva[[:space:]]+sandbox([[:space:]]|$)' <<<"$cmd" && ! grep -Eq '[;&|`]|\$\(' <<<"$cmd"; then
+    sandbox_only=true
+  fi
+  if $in_work && ! $sandbox_only; then
+    # A command position: start, after ; & | ( ` $( or a quote (sh -c '...'), optionally behind env / /usr/bin/env and VAR=value.
+    cpos='(^|[;&|(`"'"'"']|\$\()[[:space:]]*((/usr/bin/)?env([[:space:]]+-[^[:space:]]+)*([[:space:]]+[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*)*[[:space:]]+)?'
+    runners='(npm|npx|node|yarn|pnpm|corepack|mvn|\./mvnw|mvnw|java|gradle|\./gradlew|gradlew|make|python|python3|perl|ruby|php|deno|bun|go|tsx|ts-node)'
+    if grep -Eq "${cpos}${runners}([[:space:];&|)'\"]|$)" <<<"$cmd" \
+       || grep -Eq "${cpos}(ba|z|da)?sh[[:space:]]+[^-[:space:]]" <<<"$cmd" \
+       || grep -Eq "${cpos}\./[^[:space:]]" <<<"$cmd"; then
+      block "repository code runs only through bin/vaiva sandbox"
+    fi
+    # Host git in the working copy: only read-only subcommands, or with hooks and fsmonitor switched off.
+    if grep -Eq "${cpos}git([[:space:]]|$)" <<<"$cmd" \
+       && ! grep -Eq "${cpos}git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?(log|show|ls-files|ls-tree|rev-parse|cat-file|blame|rev-list|show-ref|for-each-ref)([[:space:]]|$)" <<<"$cmd" \
+       && ! { grep -q 'core.hooksPath=/dev/null' <<<"$cmd" && grep -q 'core.fsmonitor=false' <<<"$cmd"; }; then
+      block "git in the working copy must run with -c core.hooksPath=/dev/null -c core.fsmonitor=false (or be read-only)"
+    fi
+  fi
+fi
+
 [[ -z "$agent" ]] && exit 0   # orchestrator, or identity not available
 
 # ---------- VAIVA workbench rules for every subagent (CONTRACT section 22, FR-033 AC-3, SEC-005) ----------
 # Decisions depend only on the tool call itself, never on text in repository content.
 read_path="$(jq -r '.tool_input.file_path // .tool_input.path // .tool_input.notebook_path // ""' <<<"$input")"
-cwd="$(jq -r '.cwd // ""' <<<"$input")"
 seg='(^|[;&|(`]|\$\()[[:space:]]*'
 if [[ "$tool" == "Bash" ]]; then
   grep -Eq '(^|[;&|[:space:]])git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)*[[:space:]]+push([[:space:]]|$)' <<<"$cmd" && block "agents may not push"
@@ -102,17 +133,6 @@ case "$tool" in
   Read|Grep|Glob|NotebookRead) grep -Eq "$cred_re" <<<"$read_path" && block "agents may not read credential files" ;;
   Bash) grep -Eq "$cred_re" <<<"$cmd" && block "agents may not read credential files" ;;
 esac
-if [[ "$tool" == "Bash" && -n "${VAIVA_WORKDIR:-}" && -n "$cwd" ]]; then
-  case "$cwd/" in
-    "${VAIVA_WORKDIR%/}/"*)
-      if ! grep -Eq '^[[:space:]]*[^[:space:]]*bin/vaiva[[:space:]]+sandbox([[:space:]]|$)' <<<"$cmd"; then
-        if grep -Eq "${seg}(npm|npx|node|yarn|pnpm|mvn|\./mvnw|mvnw|java|gradle|\./gradlew|make)([[:space:]]|$)" <<<"$cmd" \
-           || grep -Eq "${seg}(ba)?sh[[:space:]]+[^-[:space:]]" <<<"$cmd"; then
-          block "repository code runs only through bin/vaiva sandbox"
-        fi
-      fi ;;
-  esac
-fi
 if [[ "$agent" != "test-designer" ]]; then
   if $is_write && [[ "$path" == */tests/acceptance/* ]]; then block "only the test-designer may write acceptance tests"; fi
   if [[ "$tool" == "Bash" ]] && grep -q 'tests/acceptance' <<<"$cmd" && mutates; then block "only the test-designer may modify acceptance tests"; fi

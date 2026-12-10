@@ -1,32 +1,110 @@
 name: factory-ci
+# SMB-SUP-4: every action is pinned by full commit SHA (tag in the comment); Renovate keeps them current.
 on:
-  push: { branches: [main] }
+  push: { branches: [main], tags: ["v*"] }
   pull_request:
 permissions:
   contents: read
+
 jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
-        with: { node-version: lts/* }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "26" }
       - name: Guides match commands, agents and subcommands
         run: node bin/vaiva doc-check
       - name: Guard syntax
         run: bash -n .claude/hooks/guard.sh
-  migration:
-    # FR-057 AC-3: run the factory commands against a copy of the health-check project, so a
-    # workbench release cannot break existing projects (migration check).
+      - name: Factory unit tests (sandbox .git, registry proxy, kit build)
+        run: node --test tests/unit/
+      - name: Kit plugin assembles from kit/manifest.json (ARCH-5)
+        run: node tools/build-kit/build.mjs --out dist/kit
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+      - name: Semgrep SAST (explicit rule packs, fails on findings)
+        run: pipx run semgrep==1.120.0 scan --metrics=off --error --config p/javascript --config p/nodejs --config p/owasp-top-ten --config p/secrets --config p/bash --config p/dockerfile --config p/github-actions bin lib tools images .claude/hooks .github
+
+  workbench-acceptance:
+    # The locked workbench acceptance tests live in the panel repository and run against this checkout.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { path: factory, persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { repository: "${{ vars.VAIVA_PANEL_REPO || 'andresaavik5/vaiva' }}", ref: "${{ vars.VAIVA_PANEL_REF || 'main' }}", path: panel, persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version-file: panel/.nvmrc }
+      - working-directory: panel
+        run: |
+          npm ci --ignore-scripts
+          shasum -a 256 -c tests/acceptance/.lock
+          npm run test:acceptance:workbench
+        env: { VAIVA_FACTORY_DIR: "${{ github.workspace }}/factory" }
+
+  migration:
+    # FR-057 AC-3: run the factory commands against a copy of the health-check project, so a
+    # workbench release cannot break existing projects (migration check). Outputs are asserted.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
-      - uses: actions/checkout@v4
-        with: { repository: tervisekassa/health-check, path: health-check-copy, persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { repository: "${{ vars.HEALTH_CHECK_REPO || 'andresaavik5/health-check' }}", path: health-check-copy, persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "26" }
       - name: Migration check on health-check
         run: |
-          node bin/vaiva verify-trail --dir health-check-copy/.factory
-          node bin/vaiva check readiness --repo health-check-copy --profile typescript || true
-          node bin/vaiva check inventory --repo health-check-copy
+          node bin/vaiva verify-trail --dir health-check-copy/.factory | tee trail.json
+          jq -e '.ok == true' trail.json
+          node bin/vaiva check readiness --repo health-check-copy --profile typescript > readiness.json
+          jq -e 'has("ok") and (.violations | type == "array")' readiness.json
+          node bin/vaiva check inventory --repo health-check-copy | jq -e 'type == "object"'
+
+  images:
+    # ARCH-2, SMB-SUP-1: build, scan, SBOM, sign the workbench images. A release tag is refused while
+    # any placeholder digest remains in a Dockerfile or lock file.
+    needs: [checks, workbench-acceptance]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      matrix: { profile: [typescript, java-spring] }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - name: Release gate - no placeholder digests
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          if grep -nE '@sha256:(0{64}|1{64}|2{64})' images/*/Dockerfile vaiva.lock.json kit/vaiva-dev.lock.json; then
+            echo "::error::placeholder digests remain; resolve them before tagging a release"; exit 1
+          fi
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: images/workbench-${{ matrix.profile }}
+          push: true
+          tags: ghcr.io/${{ github.repository }}/workbench-${{ matrix.profile }}:${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: { image-ref: "ghcr.io/${{ github.repository }}/workbench-${{ matrix.profile }}@${{ steps.build.outputs.digest }}", severity: "HIGH,CRITICAL", exit-code: "1" }
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with: { image: "ghcr.io/${{ github.repository }}/workbench-${{ matrix.profile }}@${{ steps.build.outputs.digest }}", format: cyclonedx-json, output-file: sbom.cdx.json }
+      - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+      - name: Sign image and attach SBOM
+        env: { IMG: "ghcr.io/${{ github.repository }}/workbench-${{ matrix.profile }}@${{ steps.build.outputs.digest }}" }
+        run: |
+          cosign sign --yes "$IMG"
+          cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "$IMG"
+      - name: Digest for the lock files
+        run: echo "workbench-${{ matrix.profile }} ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"

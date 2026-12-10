@@ -1,6 +1,6 @@
 # Factory CI: test → scan → build → SBOM → sign → attest.
-# SMB-SUP-4: Renovate (helpers:pinGitHubActionDigests) or `pinact run` replaces these tags
-# with commit SHAs on the first run. Do not merge to main until they are pinned.
+# SMB-SUP-4: every action is pinned by full commit SHA (tag in the comment); Renovate
+# (helpers:pinGitHubActionDigests) keeps them current.
 name: ci
 on:
   push: { branches: [main] }
@@ -13,10 +13,10 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0, persist-credentials: false }
-      - uses: actions/setup-node@v4
-        with: { node-version: lts/*, cache: npm }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm run typecheck
@@ -28,11 +28,11 @@ jobs:
           find tests/acceptance -type f ! -name .lock -print0 | sort -z | xargs -0 shasum -a 256 > /tmp/lock
           diff -u tests/acceptance/.lock /tmp/lock
       - run: npm audit --omit=dev --audit-level=high
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
       - name: Semgrep SAST
-        run: pipx run semgrep scan --config auto --metrics=off --error
-      - uses: aquasecurity/trivy-action@0.28.0
+        run: pipx run semgrep==1.120.0 scan --metrics=off --error --config p/owasp-top-ten --config p/secrets --config p/typescript --config p/nodejs --config p/java --config p/dockerfile --config p/github-actions
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with: { scan-type: fs, scanners: "vuln,misconfig,secret", severity: "HIGH,CRITICAL", exit-code: "1" }
 
   image:
@@ -45,29 +45,29 @@ jobs:
       id-token: write        # keyless cosign + provenance
       attestations: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
       - id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           push: true
           tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
           provenance: mode=max
           sbom: true
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with: { image-ref: "ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}", severity: "HIGH,CRITICAL", exit-code: "1" }
-      - uses: anchore/sbom-action@v0
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with: { image: "ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}", format: cyclonedx-json, output-file: sbom.cdx.json }
-      - uses: sigstore/cosign-installer@v3
+      - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
       - name: Sign image and attach SBOM
         run: |
           IMG="ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}"
           cosign sign --yes "$IMG"
           cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "$IMG"
-      - uses: actions/attest-build-provenance@v1
+      - uses: actions/attest-build-provenance@ef244123eb79f2f7a7e75d99086184180e6d0018 # v1.4.4
         with: { subject-name: "ghcr.io/${{ github.repository }}", subject-digest: "${{ steps.build.outputs.digest }}", push-to-registry: true }
       # Deployment is handled by the platform (see the factory's platform/ directory). CI only
       # publishes a signed, attested image. The platform pulls it and verifies the signature.

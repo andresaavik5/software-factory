@@ -13,3 +13,5 @@ projects/
 docs/factory-status.html
 # Generated requirements review pages (rebuilt by tools/requirements-review/build.mjs)
 docs/requirements-*.html
+# Kit plugin build output (tools/build-kit/build.mjs)
+dist/
