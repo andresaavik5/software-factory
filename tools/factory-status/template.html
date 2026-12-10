@@ -203,12 +203,12 @@ const an=a=>AG[a]||a;
 const itl=p=>{const s=p.story,n=s.iteration;return n>3?'iteration '+n+' ('+(s.extra||'extra round')+')':'iteration '+n+' of 3'};
 const nice=r=>r==='signed_off'?'Requirements signed off':r;
 function stepper(p){
- const s=p.story,idx=STAGES.indexOf(s.stage),ap=s.status==='approved';
- return '<div class="step6" role="img" aria-label="'+e('Pipeline stage: '+(LBL[s.stage]||s.stage)+' ('+(idx+1)+' of 6)')+'">'+STAGES.map((x,i)=>'<span class="'+(i===idx?'cur'+(s.waitingOnYou?' w':''):(i<idx||(ap&&x!=='release'))?'d':'')+'" title="'+e(LBL[x])+'">'+SHORT[i]+'</span>').join('')+'</div>';
+ const s=p.story,idx=STAGES.indexOf(s.stage),ap=s.status==='approved',dn=s.status==='done';
+ return '<div class="step6" role="img" aria-label="'+e('Pipeline stage: '+(LBL[s.stage]||s.stage)+' ('+(idx+1)+' of 6)')+'">'+STAGES.map((x,i)=>'<span class="'+(i===idx&&!dn?'cur'+(s.waitingOnYou?' w':''):(dn||i<idx||(ap&&x!=='release'))?'d':'')+'" title="'+e(LBL[x])+'">'+SHORT[i]+'</span>').join('')+'</div>';
 }
 const NA=p=>(p.story.actions||[]).length;
 const isWorking=p=>{const ex=p.story.lastExpected;return p.story.status==='in_progress'&&ex&&agoMin(ex.ts)<=ACTIVE_MIN};
-const sig=p=>NA(p)?'needs you':p.story.status==='approved'?'done':isWorking(p)?'working':'idle';
+const sig=p=>NA(p)?'needs you':(p.story.status==='approved'||p.story.status==='done')?'done':isWorking(p)?'working':'idle';
 function needsLine(p){
  const n=NA(p),s=p.story,ex=s.lastExpected;
  if(n)return '<p class="nl y">Needs you: yes ('+n+' action'+(n>1?'s':'')+')</p>';
@@ -221,6 +221,7 @@ function needsLine(p){
 function stateLine(p){
  const s=p.story,ex=s.lastExpected,d=DOING[s.stage]||LBL[s.stage]||s.stage;
  if(s.status==='awaiting_human')return {head:'Stopped for your decision',det:s.last?s.last.result:''};
+ if(s.status==='done')return {head:'Finished — work closed',det:s.last?s.last.result:''};
  if(s.status==='approved')return {head:'Approved by the gate'+(s.stage==='release'?'; release is next':''),det:s.lastDone?s.lastDone.result:''};
  if(isWorking(p))return {head:d+' — '+an(ex.agent)+' working',det:'Last activity '+ago(ex.ts)+' ('+tm(ex.ts)+')'};
  return {head:d+' — no recent agent activity',det:ex?'No '+an(ex.agent)+' activity for '+dur(agoMin(ex.ts))+' (last '+tm(ex.ts)+'); may be stalled or idle. Resume with /factory-run '+p.name+'.':'No agent activity recorded for this stage yet.'};
@@ -333,6 +334,7 @@ function kpis(p){
  ];
  const fc=p.forecast;if(fc){const L=fc.scenarios.find(x=>x.key===fc.likely);k.splice(1,0,[fc.waiting?'Waiting':'≈ '+at((L.lo+L.hi)/2),'Likely finish',fc.waiting?'paused until you decide':rng(L.lo,L.hi)+' left · '+e(L.label.toLowerCase())]);}
  else if(p.state.status==='approved')k.splice(1,0,['Done','Pipeline finished','approved; deployment next']);
+ else if(p.state.status==='done')k.splice(1,0,['Done','Work closed','no further stages']);
  return '<div class="kpis">'+k.map(x=>'<div class="kpi"><b>'+e(x[0])+'</b><span class="l">'+e(x[1])+'</span><span class="s">'+x[2]+'</span></div>').join('')+'</div>';
 }
 function rmap(p){

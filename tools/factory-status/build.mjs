@@ -286,6 +286,7 @@ function narrative(dir, state, req, decisions) {
     release: approved ? 'You: ' + (last?.stage === 'release' ? last.result.replace(/^awaiting\s*/i, '') : 'approve the PR merge to main') + '; then deploy' : 'Deploy',
   };
   let next = NEXT[state.stage] ?? '';
+  if (state.status === 'done') next = 'Nothing: work closed' + (last?.result ? ' (' + last.result + ')' : '');
   if (state.status === 'awaiting_human') next = 'Your decision; then ' + (({ requirements: 'requirements', tests: 'test design', development: 'development', review: 'reviews', approval: 'the gate', release: 'release' })[state.stage] ?? 'the pipeline') + ' continues';
   const activity = Math.max(0, ...hist.map((x) => x.t), ...decisions.filter((d) => d.ts && d.stage !== 'factory-config').map((d) => Date.parse(d.ts)), lastExpected ? Date.parse(lastExpected.ts) : 0);
   const rp = (() => { try { return JSON.parse(read(join(dir, 'requirements-page.json'))); } catch { return null; } })();
@@ -353,6 +354,7 @@ function project(name) {
   const idx = STAGES.indexOf(state.stage);
   const passRate = tests.latest && tests.latest.total ? tests.latest.pass / tests.latest.total : 0;
   const frac = (s, i) => {
+    if (state.status === 'done') return 1;
     if (s === 'release') return 0;
     if (i < idx || (state.status === 'approved' && s !== 'release')) return 1;
     if (i > idx) return 0;
@@ -380,7 +382,7 @@ function project(name) {
 
   // forecast: remaining time per stage and per scenario, from estimates.json typical durations
   const forecast = (() => {
-    if (state.status === 'approved' || !EST.stages) return null;
+    if (state.status === 'approved' || state.status === 'done' || !EST.stages) return null;
     const now = Date.now(), FLOW = ['requirements', 'tests', 'development', 'review', 'approval'];
     const ci = FLOW.indexOf(state.stage);
     if (ci < 0) return null;
