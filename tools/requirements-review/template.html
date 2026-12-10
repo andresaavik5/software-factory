@@ -156,6 +156,26 @@ ol.steps li:target{background:var(--fjbg);outline:2px solid var(--fj)}
 ol.steps .act,.txt .act{font-size:13px;color:var(--soft)}
 ol.steps .rqs,ol.steps .go{font-size:14px;color:var(--soft)}
 details.txt{margin-top:10px;font-size:15px}details.txt>summary{cursor:pointer;color:var(--fj);min-height:32px}
+/* at a glance */
+.fig.glance{padding:12px}
+.glance svg{font-family:inherit}
+.gl-narrow{display:none!important}
+@media(max-width:700px){.gl-wide{display:none!important}.gl-narrow{display:block!important;width:100%}.fig.glance{padding:4px;border:0}}
+.gg .gc{fill:var(--band);stroke:var(--line);stroke-width:1.5}
+.gg.user .gc{fill:var(--fjbg);stroke:var(--fj);stroke-width:2.5}
+.gg .gn{font-size:18px;font-weight:600;fill:var(--ink)}
+.gg .gd{font-size:13px;fill:var(--soft)}
+.gg .gt{fill:var(--bg);stroke:var(--line)}.gg .gtt{font-size:12px;font-weight:600;fill:var(--soft)}
+.gg.user .gt{fill:var(--fj);stroke:var(--fj)}.gg.user .gtt{fill:var(--bg)}
+.gi rect{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+.gi.user rect{stroke:var(--fj)}
+.gi .in{font-size:15px;font-weight:600;fill:var(--ink)}
+.gi .iw{font-size:12px;fill:var(--fj);font-weight:600}
+.gi .idsc{font-size:13px;fill:var(--soft)}
+.gr .grt{font-size:13px;font-weight:600;fill:var(--ink)}.gr .grl{font-size:13px;fill:var(--soft)}
+details.more{margin-top:20px;border:1px solid var(--line);border-radius:10px;padding:0 14px}
+details.more>summary{cursor:pointer;font-weight:600;padding:12px 0;min-height:44px;color:var(--fj)}
+.morebody{padding-bottom:14px}
 [hidden]{display:none!important}
 @media(max-width:860px){
  .layout{grid-template-columns:minmax(0,1fr);gap:0;padding-top:0}
@@ -380,11 +400,129 @@ function flowList(f){
  return '<ol class="steps">'+st.map(s=>{const go=[...s.next.map(t=>({to:t,label:''})),...s.branches].map(b=>(b.label?e(b.label)+' → ':'→ ')+'<a href="#fs-'+slug(f.id)+'-'+slug(b.to)+'">step '+num.get(b.to)+'</a>');
   return '<li id="fs-'+slug(f.id)+'-'+slug(s.id)+'"><div><strong>'+md(s.label)+'</strong>'+(s.decision?' <span class="pill">decision</span>':'')+(s.actor?' <span class="act">'+e(s.actor)+'</span>':'')+'</div>'+(s.detail?'<div>'+md(s.detail)+'</div>':'')+(s.reqs.length?'<div class="rqs">Requirements: '+reqLinks(s.reqs)+'</div>':'')+(go.length?'<div class="go">'+go.join(' · ')+'</div>':'<div class="go">End</div>')+'</li>'}).join('')+'</ol>';
 }
+// ---- "How it works at a glance": groups of items, a few labelled arrows. Two SVG layouts:
+// side by side (wide screens) and stacked (phones); CSS shows one. All text escaped.
+const isUserGroup=g=>g.user===true||/user[- ]?facing|users install|what users/i.test(g.tag+' '+g.name);
+function glanceModel(G){
+ const items=[],key=new Map();
+ G.groups.forEach((g,gi)=>g.items.forEach((it,ii)=>{const o={...it,gi,ii,k:'i'+gi+'_'+ii};items.push(o);const n=it.name.toLowerCase();if(!key.has(n))key.set(n,o)}));
+ const end=s=>{const n=String(s).toLowerCase();const it=key.get(n);if(it)return {type:'item',it,gi:it.gi};const gi=G.groups.findIndex(g=>g.id.toLowerCase()===n||g.name.toLowerCase()===n);return gi>=0?{type:'group',gi}:null};
+ const links=G.links.map(l=>({...l,a:end(l.from),b:end(l.to)})).filter(l=>l.a&&l.b);
+ for(const l of links)for(const [x,y] of [[l.a,l.b],[l.b,l.a]])if(x.type==='group'&&y.type==='item'&&isUserGroup(G.groups[x.gi]))y.it.user=true;
+ return {items,links};
+}
+const gname=(G,x)=>x.type==='item'?x.it.name:G.groups[x.gi].name;
+function glanceWide(G,M){
+ const n=G.groups.length,P=16,IW=n>2?230:280,IH0=0,PADX=16,HEAD0=20,RG=38,GAP=n>2?150:180;
+ const descN=Math.floor((IW-24)/6.7),nameN=Math.floor((IW-24)/8.4);
+ const iw=it=>({name:wrap(it.name,nameN,2),desc:wrap(it.desc,descN,3)});
+ const W=it=>iw(it);const IH=Math.max(64,...M.items.map(it=>{const w=W(it);return 14+w.name.length*19+(it.who?17:0)+w.desc.length*17+10}));
+ const GW=IW+PADX*2;
+ const heads=G.groups.map(g=>{const nm=wrap(g.name,Math.floor((GW-32)/9.6),2),ds=wrap(g.desc,Math.floor((GW-32)/6.7),3);return {nm,ds,h:HEAD0+nm.length*22+28+ds.length*17+14}});
+ const HH=Math.max(...heads.map(h=>h.h));
+ const rows=Math.max(...G.groups.map(g=>g.items.length));
+ const GH=HH+rows*IH+(rows-1)*RG+PADX;
+ // outer-side links (same group, not adjacent) need a margin for their labels
+ const outer=M.links.filter(l=>l.a.type==='item'&&l.b.type==='item'&&l.a.gi===l.b.gi&&Math.abs(l.a.it.ii-l.b.it.ii)>1);
+ const side=gi=>n>1&&gi===0?-1:1;
+ const lw=t=>Math.min(t.length,26)*6.1+10;
+ const mR=P+Math.max(0,...outer.filter(l=>side(l.a.gi)>0).map(l=>lw(l.label||'')+40)),mL=P+Math.max(0,...outer.filter(l=>side(l.a.gi)<0).map(l=>lw(l.label||'')+40));
+ const gx=gi=>mL+gi*(GW+GAP),VW=mL+n*GW+(n-1)*GAP+mR,VH=P*2+GH;
+ const rect=x=>x.type==='group'?{x:gx(x.gi),y:P,w:GW,h:GH}:{x:gx(x.it.gi)+PADX,y:P+HH+x.it.ii*(IH+RG),w:IW,h:IH};
+ let s='';
+ G.groups.forEach((g,gi)=>{const x=gx(gi),u=isUserGroup(g),h=heads[gi];
+  s+='<g class="gg'+(u?' user':'')+'"><rect class="gc" x="'+x+'" y="'+P+'" width="'+GW+'" height="'+GH+'" rx="18"/>'
+  +'<text class="gn">'+tspans(h.nm,x+18,P+HEAD0+16,22)+'</text>';
+  let ty=P+HEAD0+h.nm.length*22+8,tx=x+18;
+  const pills=[g.tag,u&&!/install/i.test(g.name)?'what users install':''].filter(Boolean);
+  for(const p of pills){const w=p.length*6.6+16;s+='<rect class="gt" x="'+tx+'" y="'+ty+'" width="'+w+'" height="20" rx="10"/><text class="gtt" x="'+(tx+w/2)+'" y="'+(ty+14)+'" text-anchor="middle">'+e(p)+'</text>';tx+=w+6}
+  s+='<text class="gd">'+tspans(h.ds,x+18,ty+20+17,17)+'</text></g>';
+ });
+ for(const it of M.items){const r=rect({type:'item',it}),w=W(it),u=it.user||isUserGroup(G.groups[it.gi]);let y=r.y+14+15;
+  s+='<g class="gi'+(u?' user':'')+'"><rect x="'+r.x+'" y="'+r.y+'" width="'+r.w+'" height="'+r.h+'" rx="10"/><text class="in">'+tspans(w.name,r.x+12,y,19)+'</text>';y+=(w.name.length-1)*19;
+  if(it.who){y+=17;s+='<text class="iw" x="'+(r.x+12)+'" y="'+y+'">'+e(it.who)+'</text>'}
+  if(w.desc.length){y+=19;s+='<text class="idsc">'+tspans(w.desc,r.x+12,y,17)+'</text>'}
+  s+='</g>'}
+ let edges='';const lbl=[];
+ for(const l of M.links){
+  const A=rect(l.a),B=rect(l.b);let d,mx,my,anchor=false;
+  const cyA=A.y+A.h/2,cyB=B.y+B.h/2,clampY=(r,y)=>Math.max(r.y+24,Math.min(r.y+r.h-24,y));
+  if(l.a.gi!==l.b.gi){
+   const ltr=A.x<B.x,y1=l.a.type==='group'?clampY(A,cyB):cyA,y2=l.b.type==='group'?clampY(B,cyA):cyB;
+   const x1=ltr?A.x+A.w:A.x,x2=ltr?B.x-3:B.x+B.w+3,c=(x2-x1)/2;
+   d='M'+x1+' '+y1+' C'+(x1+c)+' '+y1+' '+(x2-c)+' '+y2+' '+x2+' '+y2;mx=(x1+x2)/2;my=(y1+y2)/2;
+  }else if(l.a.type==='group'||l.b.type==='group'){
+   continue;
+  }else if(Math.abs(l.a.it.ii-l.b.it.ii)===1){
+   const down=l.b.it.ii>l.a.it.ii,x=A.x+A.w/2,y1=down?A.y+A.h:A.y,y2=down?B.y-3:B.y+B.h+3;
+   d='M'+x+' '+y1+' V'+y2;my=(y1+y2)/2;mx=x+8;anchor=true;
+  }else{
+   const sd=side(l.a.gi),x1=sd>0?A.x+A.w:A.x,x2=sd>0?B.x+B.w+3:B.x-3,o=sd*40;
+   d='M'+x1+' '+cyA+' C'+(x1+o)+' '+cyA+' '+(x2+o)+' '+cyB+' '+x2+' '+cyB;mx=x1+o*0.75;my=(cyA+cyB)/2;
+   if(l.label){const w=lw(l.label);mx=sd>0?x1+o*0.75+w/2+4:x1+o*0.75-w/2-4}
+  }
+  edges+='<path class="ed" d="'+d+'" marker-end="url(#ah-gl)"/>';
+  if(l.label)lbl.push([anchor?mx+(Math.min(l.label.length,34)*6.1+10)/2:mx,my,l.label,anchor?34:26]);
+ }
+ const put=placer(M.items.map(it=>rect({type:'item',it})));
+ const labels=lbl.map(x=>put(x[0],x[1],x[2],x[3])).join('');
+ return '<svg class="gl-wide" viewBox="0 0 '+VW+' '+VH+'" width="'+VW+'" role="img" aria-labelledby="glw-t glw-d"><title id="glw-t">How '+e(D.project)+' works at a glance</title><desc id="glw-d">'+e(glanceDesc(G,M))+'</desc>'+marker('ah-gl')+s+edges+labels+'</svg>';
+}
+function glanceNarrow(G,M){
+ const VW=340,P=6,PADX=10,GW=VW-2*P,IW=GW-2*PADX,RG=34;
+ const descN=Math.floor((IW-24)/6.7),nameN=Math.floor((IW-24)/8.4);
+ const adj=l=>l.a.type==='item'&&l.b.type==='item'&&l.a.gi===l.b.gi&&Math.abs(l.a.it.ii-l.b.it.ii)===1;
+ const rowsAfter=G.groups.map(()=>[]);
+ for(const l of M.links){if(adj(l))continue;if(l.a.gi===l.b.gi&&(l.a.type==='group'||l.b.type==='group'))continue;rowsAfter[Math.min(l.a.gi,l.b.gi)].push(l)}
+ let y=P,s='',edges='',lbl=[],rects=[];const pos=new Map();
+ G.groups.forEach((g,gi)=>{
+  const u=isUserGroup(g),nm=wrap(g.name,Math.floor((GW-28)/9.6),2),ds=wrap(g.desc,Math.floor((GW-28)/6.7),3);
+  const its=M.items.filter(m=>m.gi===gi).map(it=>({it,name:wrap(it.name,nameN,2),desc:wrap(it.desc,descN,3)}));
+  const hh=16+nm.length*22+28+ds.length*17+12;
+  const ih=its.map(x=>14+x.name.length*19+(x.it.who?17:0)+x.desc.length*17+10);
+  const gh=hh+ih.reduce((a,b)=>a+b,0)+Math.max(0,its.length-1)*RG+PADX;
+  s+='<g class="gg'+(u?' user':'')+'"><rect class="gc" x="'+P+'" y="'+y+'" width="'+GW+'" height="'+gh+'" rx="16"/><text class="gn">'+tspans(nm,P+14,y+16+16,22)+'</text>';
+  let ty=y+16+nm.length*22+4,tx=P+14;
+  for(const p of [g.tag,u&&!/install/i.test(g.name)?'what users install':''].filter(Boolean)){const w=p.length*6.6+16;s+='<rect class="gt" x="'+tx+'" y="'+ty+'" width="'+w+'" height="20" rx="10"/><text class="gtt" x="'+(tx+w/2)+'" y="'+(ty+14)+'" text-anchor="middle">'+e(p)+'</text>';tx+=w+6}
+  s+='<text class="gd">'+tspans(ds,P+14,ty+20+17,17)+'</text></g>';
+  let iy=y+hh;
+  its.forEach((x,i)=>{const r={x:P+PADX,y:iy,w:IW,h:ih[i]};pos.set(gi+'_'+i,r);rects.push(r);let yy=r.y+14+15;
+   s+='<g class="gi'+(u||x.it.user?' user':'')+'"><rect x="'+r.x+'" y="'+r.y+'" width="'+r.w+'" height="'+r.h+'" rx="10"/><text class="in">'+tspans(x.name,r.x+12,yy,19)+'</text>';yy+=(x.name.length-1)*19;
+   if(x.it.who){yy+=17;s+='<text class="iw" x="'+(r.x+12)+'" y="'+yy+'">'+e(x.it.who)+'</text>'}
+   if(x.desc.length){yy+=19;s+='<text class="idsc">'+tspans(x.desc,r.x+12,yy,17)+'</text>'}
+   s+='</g>';iy+=ih[i]+RG});
+  y+=gh;
+  // connections that are not a simple step down within the group: one row each, below the group
+  const rows=rowsAfter[gi];
+  if(rows.length){y+=10;for(const l of rows){const t1=wrap(gname(G,l.a)+' → '+gname(G,l.b),44,2),t2=l.label?wrap(l.label,48,1):[];
+    s+='<g class="gr"><path class="ed" d="M'+(P+12)+' '+(y+4)+' V'+(y+16+ (t1.length+t2.length-1)*16)+'" marker-end="url(#ah-gn)"/><text class="grt">'+tspans(t1,P+28,y+14,16)+'</text>'+(t2.length?'<text class="grl">'+tspans(t2,P+28,y+14+t1.length*16,16)+'</text>':'')+'</g>';
+    y+=(t1.length+t2.length)*16+14}}
+  y+=14;
+ });
+ for(const l of M.links){if(!adj(l))continue;const A=pos.get(l.a.gi+'_'+l.a.it.ii),B=pos.get(l.b.gi+'_'+l.b.it.ii),down=l.b.it.ii>l.a.it.ii,x=A.x+40;
+  const y1=down?A.y+A.h:A.y,y2=down?B.y-3:B.y+B.h+3;edges+='<path class="ed" d="M'+x+' '+y1+' V'+y2+'" marker-end="url(#ah-gn)"/>';
+  if(l.label){const w=Math.min(l.label.length,40)*6.1+10;lbl.push([x+8+w/2,(y1+y2)/2,l.label])}}
+ const put=placer(rects);
+ const VH=y-8;
+ return '<svg class="gl-narrow" viewBox="0 0 '+VW+' '+VH+'" role="img" aria-labelledby="gln-t gln-d"><title id="gln-t">How '+e(D.project)+' works at a glance</title><desc id="gln-d">'+e(glanceDesc(G,M))+'</desc>'+marker('ah-gn')+s+edges+lbl.map(x=>put(x[0],x[1],x[2],40)).join('')+'</svg>';
+}
+function glanceDesc(G,M){return G.groups.map(g=>g.name+': '+g.items.map(i=>i.name).join(', ')).join('. ')+'. '+M.links.length+' connections; the same content is listed as text below.'}
+function glanceHtml(G){
+ const M=glanceModel(G);
+ let h='<h3>How it works at a glance</h3>';
+ if(G.summary)h+='<div class="prose"><p>'+md(G.summary)+'</p></div>';
+ if(G.groups.length)h+='<div class="fig glance">'+glanceWide(G,M)+glanceNarrow(G,M)+'</div>';
+ h+='<details class="txt"><summary>At a glance as text</summary>'+G.groups.map(g=>'<p><strong>'+e(g.name)+'</strong>'+(g.tag?' <span class="act">'+e(g.tag)+'</span>':'')+(g.desc?': '+e(g.desc):'')+'</p><ul class="plain">'+g.items.map(i=>'<li><strong>'+e(i.name)+'</strong>'+(i.who?' <span class="act">('+e(i.who)+')</span>':'')+(i.desc?': '+e(i.desc):'')+'</li>').join('')+'</ul>').join('')
+  +(M.links.length?'<p><strong>Connections</strong></p><ul class="plain">'+M.links.map(l=>'<li>'+e(gname(G,l.a))+' → '+e(gname(G,l.b))+(l.label?': '+e(l.label):'')+'</li>').join('')+'</ul>':'')+'</details>';
+ return h;
+}
+
 function overviewHtml(){
  const O=D.overview;
  if(!O)return '<p class="empty">No overview yet. The requirements analyst can add <code>.factory/requirements/overview.json</code> (summary, components, links and flows) to show here how the app works.</p>';
  if(O.error)return '<p class="alert">'+e(O.error)+'</p>';
- let h='';
+ let h='',top='';
+ if(O.glance)top=glanceHtml(O.glance);
  if(O.summary)h+='<div class="prose"><p>'+md(O.summary)+'</p></div>';
  if(O.components.length){
   const used=[...new Set(O.components.map(c=>c.kind))];
@@ -393,8 +531,11 @@ function overviewHtml(){
   h+='<details class="txt"><summary>Components and connections as text</summary><ul class="plain">'+O.components.map(c=>{const ls=O.links.filter(l=>l.from===c.id).map(l=>'→ '+e(name.get(l.to))+(l.label?' ('+e(l.label)+')':''));return '<li><strong>'+e(c.name)+'</strong> <span class="act">'+e(KIND[c.kind][0])+'</span>'+(c.desc?': '+md(c.desc):'')+(c.reqs.length?' · '+reqLinks(c.reqs):'')+(ls.length?'<br>'+ls.join('; '):'')+'</li>'}).join('')+'</ul></details>';
  }
  O.flows.forEach((f,i)=>{h+='<h3 id="flow-'+slug(f.id)+'">Flow: '+e(f.title)+'</h3><div class="flow">'+flowSvg(f,i)+flowList(f)+'</div>'});
- if(!O.components.length&&!O.flows.length&&!O.summary)h+='<p class="empty">overview.json has no summary, components or flows.</p>';
- return h+'<p class="note" style="margin-top:12px">Source: <code>'+e(O.source)+'</code>. Select a step in a flowchart to jump to its details.</p>';
+ if(!O.glance&&!O.components.length&&!O.flows.length&&!O.summary)h+='<p class="empty">overview.json has no summary, components or flows.</p>';
+ const src='<p class="note" style="margin-top:12px">Source: <code>'+e(O.source)+'</code>. Select a step in a flowchart to jump to its details.</p>';
+ if(!top)return h+src;
+ const more=O.components.length||O.flows.length||O.summary;
+ return top+(more?'<details class="more"><summary>Detailed components and flows</summary><div class="morebody">'+h+'</div></details>':'')+src;
 }
 
 // ---- sections ----

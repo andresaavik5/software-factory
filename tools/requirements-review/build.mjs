@@ -239,7 +239,14 @@ function overview(path) {
     for (const s of steps) { s.next = s.next.filter((x) => sid.has(x)); s.branches = s.branches.filter((b) => sid.has(b.to)); }
     return { id: str(f?.id, 80) || `flow-${i + 1}`, title: str(f?.title, 160) || `Flow ${i + 1}`, steps };
   }).filter((f) => f.steps.length);
-  return { summary: str(o.summary, 4000), components, links, flows, source: path.startsWith(ROOT) ? path.slice(ROOT.length + 1) : 'overview.json (external path)' };
+  const G = o.glance && typeof o.glance === 'object' ? o.glance : null;
+  const glance = G ? {
+    summary: str(G.summary, 1500),
+    groups: arr(G.groups, 6).map((g, i) => ({ id: str(g?.id, 80) || `group-${i + 1}`, name: str(g?.name, 120) || `Group ${i + 1}`, tag: str(g?.tag, 40), desc: str(g?.desc, 300), user: g?.user === true,
+      items: arr(g?.items, 12).map((it) => ({ name: str(it?.name, 80), who: str(it?.who, 60), desc: str(it?.desc, 200) })).filter((it) => it.name) })),
+    links: arr(G.links, 30).map((l) => ({ from: str(l?.from, 120), to: str(l?.to, 120), label: str(l?.label, 60) })).filter((l) => l.from && l.to),
+  } : null;
+  return { glance, summary: str(o.summary, 4000), components, links, flows, source: path.startsWith(ROOT) ? path.slice(ROOT.length + 1) : 'overview.json (external path)' };
 }
 
 // ---- one project -------------------------------------------------------------------------------
