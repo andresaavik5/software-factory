@@ -204,14 +204,20 @@ function narrative(dir, state, req, decisions) {
   for (const x of hist) {
     const reopen = x.stage === 'requirements' && x.it > 0 && prev && prev.stage !== 'requirements';
     let cur = segs.at(-1);
-    if (!cur || reopen || (x.it !== cur.it && cur.kind !== 'setup') || (cur.kind === 'setup' && x.it !== 0)) {
-      cur = { kind: x.it === 0 ? 'setup' : reopen ? 'reqchange' : 'iteration', it: x.it, start: x.t, entries: [] };
+    const phase = x.stage === 'requirements' ? 'requirements' : 'tests';
+    if (!cur || reopen || (x.it !== cur.it && cur.kind !== 'setup') || (cur.kind === 'setup' && (x.it !== 0 || (phase === 'tests' && cur.phase !== 'tests')))) {
+      cur = { kind: x.it === 0 ? 'setup' : reopen ? 'reqchange' : 'iteration', phase: x.it === 0 ? phase : null, it: x.it, start: x.t, entries: [] };
       segs.push(cur);
     }
     cur.entries.push({ type: 'step', ts: x.ts, t: x.t, stage: x.stage, it: x.it, result: x.result });
     prev = x;
   }
   if (segs.length && created && created < segs[0].start) segs[0].start = created;
+  // the phase in progress may have no history entry yet (e.g. tests just started): add it empty
+  const curPhase = (state.iteration ?? 0) === 0 && ['requirements', 'tests'].includes(state.stage) ? (state.stage === 'requirements' ? 'requirements' : 'tests') : null;
+  if (curPhase && !(segs.at(-1)?.kind === 'setup' && segs.at(-1).phase === curPhase)) segs.push({ kind: 'setup', phase: curPhase, it: 0, start: hist.at(-1)?.t ?? created ?? Date.now(), entries: [] });
+  if (!segs.length) segs.push({ kind: 'setup', phase: 'requirements', it: 0, start: created ?? Date.now(), entries: [] });
+  segs.at(-1).current = true;
   for (const d of decisions) {
     if (d.actor !== 'human' || !d.ts) continue;
     const t = Date.parse(d.ts);
@@ -220,12 +226,12 @@ function narrative(dir, state, req, decisions) {
   }
   segs.forEach((s, i) => {
     s.entries.sort((a, b) => a.t - b.t);
-    s.end = segs[i + 1] ? segs[i + 1].start : (s.entries.at(-1)?.t ?? s.start);
+    s.end = segs[i + 1] ? segs[i + 1].start : state.status === 'in_progress' ? Date.now() : (s.entries.at(-1)?.t ?? s.start);
     const steps = s.entries.filter((e) => e.type === 'step');
     const verdict = [...steps].reverse().find((e) => /^(PASS|REWORK|ESCALATE)\b/.test(e.result));
     const signed = [...steps].reverse().find((e) => /SIGNED_OFF|signed_off/.test(e.result));
     const ver = (steps.map((e) => e.result.match(/\bv(\d+)\b/)).find(Boolean) || [])[1] ?? null;
-    if (s.kind === 'setup') s.label = 'Setup: requirements and acceptance tests';
+    if (s.kind === 'setup') s.label = s.phase === 'tests' ? 'Acceptance tests (before iteration 1)' : 'Requirements interview and sign-off';
     else if (s.kind === 'reqchange') s.label = 'Requirements reopened' + (signed ? ' → v' + (ver ?? '?') + ' signed off' : '') + ' (between iteration ' + s.it + ' and ' + (s.it + 1) + ')';
     else s.label = 'Iteration ' + s.it;
     s.version = ver;
@@ -255,8 +261,20 @@ function narrative(dir, state, req, decisions) {
   const lastDone = [...hist].reverse().find((x) => !isStart(x.result) && !/^awaiting\b/i.test(x.result)) ?? null;
   const approved = state.status === 'approved';
   const waitingOnYou = state.status === 'awaiting_human' || (state.stage === 'release' && approved) || /awaiting|waiting for (you|human)|human (merge|approval|sign)/i.test(last?.result || '');
-  const binding = (([...hist].reverse().find((x) => /binding:/i.test(x.result)) || {}).result || '').split(/binding:\s*/i)[1] || null;
+  const bindingRaw = (([...hist].reverse().find((x) => /binding:/i.test(x.result)) || {}).result || '').split(/binding:\s*/i)[1] || null;
+  const binding = bindingRaw;
   const it = state.iteration ?? 0;
+  // open actions for the human, most specific first
+  const actions = [];
+  if (state.status === 'awaiting_human') actions.push({ text: 'Decide: ' + (last?.result || 'the pipeline is waiting for your decision'), how: 'Answer in the Claude Code session (/factory-run ' + (state.project || '') + ')' });
+  if (state.stage === 'release' && approved) {
+    if (binding && /smoke/i.test(binding)) {
+      const port = (read(join(dir, '..', 'RUNBOOK.md')).match(/`PORT`\s*\|[^|\n]*default\s+(\d+)/) || [])[1];
+      actions.push({ text: 'Run the real-Google smoke test' + (port ? ' at http://localhost:' + port + '/admin' : ''), how: 'Follow RUNBOOK › "Real-Google smoke test before an auth release" and record date, image digest, who and pass/fail. Gate condition: ' + binding });
+    }
+    actions.push({ text: 'Merge PR iteration-' + it + ' → main' + (actions.length ? ' (after the smoke test passes)' : ''), how: 'GitHub flow: main changes only through a pull request you approve; deployment follows' });
+  }
+  if (!actions.length && waitingOnYou && last) actions.push({ text: last.result.replace(/^awaiting\s*/i, ''), how: '' });
   const later = segs.find((s) => s.kind === 'iteration' && s.it > 3);
   const extra = it > 3 ? (segs[segs.indexOf(later) - 1]?.kind === 'reqchange' ? 'extra round after requirements change' : 'extra round approved by you') : null;
   const NEXT = {
@@ -276,7 +294,7 @@ function narrative(dir, state, req, decisions) {
     stage: state.stage, status: state.status, iteration: it, extra,
     req: { status: req.status, version: req.version },
     reqPage: rp?.url && /^https:\/\//.test(rp.url) ? rp.url : null,
-    waitingOnYou, binding, next, last, lastDone,
+    waitingOnYou: waitingOnYou || actions.length > 0, actions, binding, next, last, lastDone,
     lastPipeline, lastExpected, lastOther, expected,
     activity: activity ? new Date(activity).toISOString() : null,
     segments: segs.map(({ start, end, ...s }) => ({ ...s, start: new Date(start).toISOString(), end: new Date(end).toISOString(), entries: s.entries.map(({ t, ...e }) => e) })),
