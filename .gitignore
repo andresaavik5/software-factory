@@ -11,3 +11,5 @@ projects/
 .DS_Store
 # Generated status snapshot (rebuilt by tools/factory-status/build.mjs)
 docs/factory-status.html
+# Generated requirements review pages (rebuilt by tools/requirements-review/build.mjs)
+docs/requirements-*.html

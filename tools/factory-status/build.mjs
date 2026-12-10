@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from '
 import { join, dirname, relative, extname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { homedir } from 'node:os';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(ROOT, 'docs', 'factory-status.html');
@@ -104,6 +105,61 @@ function effort(dir) {
   return { agents, timeline, totalCalls: ev.length, totalMinutes: agents.reduce((s, a) => s + a.minutes, 0) };
 }
 
+
+// ---- token usage from Claude Code session transcripts (timestamps and usage counts only) -------
+// Transcripts live in ~/.claude/projects/<repo path with / -> ->/<session>.jsonl and
+// <session>/subagents/agent-*.jsonl. Only assistant messages' timestamp and message.usage are read.
+const USAGE = (() => {
+  const base = join(homedir(), '.claude', 'projects', ROOT.replace(/[^A-Za-z0-9]/g, '-'));
+  const files = [];
+  if (isDir(base)) for (const f of readdirSync(base)) {
+    const p = join(base, f);
+    if (f.endsWith('.jsonl')) files.push(p);
+    else if (isDir(join(p, 'subagents'))) for (const g of readdirSync(join(p, 'subagents'))) if (g.endsWith('.jsonl')) files.push(join(p, 'subagents', g));
+  }
+  const ev = [], seen = new Set();
+  for (const f of files) for (const l of lines(f)) {
+    if (!l.includes('"usage"')) continue;
+    let m; try { m = JSON.parse(l); } catch { continue; }
+    const u = m?.message?.usage; if (!u || !m.timestamp) continue;
+    const id = m.message.id || m.uuid; if (id) { if (seen.has(id)) continue; seen.add(id); }
+    ev.push({ t: Date.parse(m.timestamp), cached: u.cache_read_input_tokens || 0, total: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0), out: u.output_tokens || 0 });
+  }
+  return ev;
+})();
+
+// Iteration windows from state.history: an iteration runs from its first history entry to the
+// first entry of the next iteration. Entries before iteration 1 form "setup" (requirements + tests).
+function iterationLog(dir, state, iterations) {
+  const h = (state.history || []).filter((x) => x.ts).map((x) => ({ ...x, t: Date.parse(x.ts), it: x.iteration ?? 0 })).sort((a, b) => a.t - b.t);
+  if (!h.length) return [];
+  const keys = [...new Set(h.map((x) => x.it))];
+  const audit = lines(join(dir, 'audit.jsonl')).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((e) => e && e.ts).map((e) => Date.parse(e.ts));
+  const active = (ts) => { let s = 0; for (let i = 1; i < ts.length; i++) { const g = ts[i] - ts[i - 1]; if (g <= 5 * 60e3) s += g; } return Math.round(s / 60e3); };
+  return keys.map((k, idx) => {
+    const start = h.find((x) => x.it === k).t;
+    const next = keys[idx + 1];
+    const done = next !== undefined || state.status === 'approved';
+    const end = next !== undefined ? h.find((x) => x.it === next).t : done ? h.at(-1).t : Date.now();
+    const inW = (t) => t >= start && t < end;
+    const tok = USAGE.filter((u) => inW(u.t));
+    const it = iterations.find((i) => i.n === k);
+    const p = join(dir, 'iterations', String(k));
+    const sum = (read(join(p, 'dev-report.md')).split(/^##\s+Summary of changes.*$/m)[1] || '').split(/^##\s/m)[0];
+    const changes = sum.split('\n').map((l) => l.match(/^[-*]\s+\*\*(.+?)\*\*/)).filter(Boolean).map((m) => m[1].replace(/[:.]\s*$/, '').replace(/`/g, '')).slice(0, 8);
+    const verdict = (read(join(p, 'approval.md')).trim().split('\n').reverse().join('\n').match(/VERDICT:\s*\**\s*(PASS|REWORK|ESCALATE)/) || [])[1] ?? null;
+    const gateRuns = h.filter((x) => x.it === k && x.stage === 'approval' && /^(PASS|REWORK|ESCALATE)/.test(x.result || '')).map((x) => x.result.match(/^\w+/)[0]);
+    const events = h.filter((x) => x.it === k).map((x) => x.result).filter(Boolean);
+    return {
+      n: k, label: k === 0 ? 'Setup (requirements and tests)' : 'Iteration ' + k, done,
+      start: new Date(start).toISOString(), end: done ? new Date(end).toISOString() : null,
+      wallMin: Math.round((end - start) / 60e3), activeMin: active(audit.filter(inW)),
+      tokens: tok.reduce((s, u) => s + u.total, 0), outTokens: tok.reduce((s, u) => s + u.out, 0), cachedTokens: tok.reduce((s, u) => s + u.cached, 0), calls: tok.length,
+      changes: changes.length ? changes : events.slice(0, 4), verdict, gateRuns, tests: it?.results ? { pass: it.results.cases.filter((c) => c.status === 'pass').length, total: it.results.cases.length } : null,
+    };
+  });
+}
+
 // ---- code size ---------------------------------------------------------------------------------
 function code(proj) {
   const count = (files) => ({ files: files.length, lines: files.reduce((s, f) => s + read(f).split('\n').filter((l) => l.trim()).length, 0) });
@@ -129,6 +185,121 @@ function findings(file) {
   }
   const verdict = (t.match(/Verdict:\s*\**\s*(pass|fail)/i) || [])[1]?.toLowerCase() ?? 'unknown';
   return { verdict, ...c };
+}
+
+// ---- narrative: current state, waiting-on, timeline segments ----------------------------------
+// Pipeline agents (the factory's own roles). The orchestrator and helper agents are reported
+// separately, because their tool calls are not stage work.
+const PIPELINE = ['requirements-analyst', 'test-designer', 'developer', 'approval-gate', ...KINDS.map((k) => `${k}-reviewer`)];
+const STAGE_AGENT = { requirements: ['requirements-analyst'], tests: ['test-designer'], development: ['developer'], review: KINDS.map((k) => `${k}-reviewer`), approval: ['approval-gate'] };
+const isStart = (r) => /^(started\b|gate re-run$)/i.test(r || '');
+function narrative(dir, state, req, decisions) {
+  const created = state.created ? Date.parse(state.created) : null;
+  const hist = (state.history || []).map((x) => ({ ts: x.ts || x.at, stage: x.stage, it: x.iteration ?? 0, result: x.result || x.status || '' }))
+    .filter((x) => x.ts).map((x) => ({ ...x, t: Date.parse(x.ts) })).sort((a, b) => a.t - b.t);
+
+  // segments: setup (iteration 0), each iteration, and a requirements change wherever requirements reopen later
+  const segs = [];
+  let prev = null;
+  for (const x of hist) {
+    const reopen = x.stage === 'requirements' && x.it > 0 && prev && prev.stage !== 'requirements';
+    let cur = segs.at(-1);
+    const phase = x.stage === 'requirements' ? 'requirements' : 'tests';
+    if (!cur || reopen || (x.it !== cur.it && cur.kind !== 'setup') || (cur.kind === 'setup' && (x.it !== 0 || (phase === 'tests' && cur.phase !== 'tests')))) {
+      cur = { kind: x.it === 0 ? 'setup' : reopen ? 'reqchange' : 'iteration', phase: x.it === 0 ? phase : null, it: x.it, start: x.t, entries: [] };
+      segs.push(cur);
+    }
+    cur.entries.push({ type: 'step', ts: x.ts, t: x.t, stage: x.stage, it: x.it, result: x.result });
+    prev = x;
+  }
+  if (segs.length && created && created < segs[0].start) segs[0].start = created;
+  // the phase in progress may have no history entry yet (e.g. tests just started): add it empty
+  const curPhase = (state.iteration ?? 0) === 0 && ['requirements', 'tests'].includes(state.stage) ? (state.stage === 'requirements' ? 'requirements' : 'tests') : null;
+  if (curPhase && !(segs.at(-1)?.kind === 'setup' && segs.at(-1).phase === curPhase)) segs.push({ kind: 'setup', phase: curPhase, it: 0, start: hist.at(-1)?.t ?? created ?? Date.now(), entries: [] });
+  if (!segs.length) segs.push({ kind: 'setup', phase: 'requirements', it: 0, start: created ?? Date.now(), entries: [] });
+  segs.at(-1).current = true;
+  for (const d of decisions) {
+    if (d.actor !== 'human' || !d.ts) continue;
+    const t = Date.parse(d.ts);
+    const sg = [...segs].reverse().find((s) => s.start <= t) ?? segs[0];
+    if (sg) sg.entries.push({ type: 'human', ts: d.ts, t, stage: d.stage, decision: d.decision, rationale: d.rationale, risk: d.risk });
+  }
+  segs.forEach((s, i) => {
+    s.entries.sort((a, b) => a.t - b.t);
+    s.end = segs[i + 1] ? segs[i + 1].start : state.status === 'in_progress' ? Date.now() : (s.entries.at(-1)?.t ?? s.start);
+    const steps = s.entries.filter((e) => e.type === 'step');
+    const verdict = [...steps].reverse().find((e) => /^(PASS|REWORK|ESCALATE)\b/.test(e.result));
+    const signed = [...steps].reverse().find((e) => /SIGNED_OFF|signed_off/.test(e.result));
+    const ver = (steps.map((e) => e.result.match(/\bv(\d+)\b/)).find(Boolean) || [])[1] ?? null;
+    if (s.kind === 'setup') s.label = s.phase === 'tests' ? 'Acceptance tests (before iteration 1)' : 'Requirements interview and sign-off';
+    else if (s.kind === 'reqchange') s.label = 'Requirements reopened' + (signed ? ' → v' + (ver ?? '?') + ' signed off' : '') + ' (between iteration ' + s.it + ' and ' + (s.it + 1) + ')';
+    else s.label = 'Iteration ' + s.it;
+    s.version = ver;
+    s.outcome = verdict ? verdict.result : s.kind !== 'iteration' ? ([...steps].reverse().find((e) => !isStart(e.result))?.result ?? null) : null;
+    s.verdict = verdict ? verdict.result.match(/^\w+/)[0] : null;
+    s.human = s.entries.filter((e) => e.type === 'human').length;
+    if (s.kind === 'iteration') {
+      const first = steps[0], p = segs[i - 1];
+      const detail = first && !/^started$/i.test(first.result) ? first.stage + ' ' + s.it + ' ' + first.result : '';
+      let why = '';
+      if (s.it === 1 && (!p || p.kind === 'setup')) why = 'First build against the locked acceptance tests';
+      else if (p?.kind === 'reqchange') why = 'Requirements changed (v' + (p.version ?? '?') + '): ' + (p.entries.find((e) => e.type === 'step')?.result ?? '');
+      else if (p?.outcome) why = 'Iteration ' + p.it + ' gate: ' + p.outcome;
+      s.why = [why, detail].filter(Boolean).join(' · ') || null;
+    }
+  });
+
+  // audit: who is working
+  const ev = lines(join(dir, 'audit.jsonl')).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((e) => e && e.ts);
+  const lastOf = (f) => { const e = [...ev].reverse().find(f); return e ? { agent: e.agent_type || 'unknown', ts: e.ts, tool: e.tool } : null; };
+  const lastPipeline = lastOf((e) => PIPELINE.includes(e.agent_type));
+  const expected = STAGE_AGENT[state.stage] ?? [];
+  const lastExpected = expected.length ? lastOf((e) => expected.includes(e.agent_type)) : null;
+  const lastOther = lastOf((e) => !PIPELINE.includes(e.agent_type));
+
+  const last = hist.at(-1) ?? null;
+  const lastDone = [...hist].reverse().find((x) => !isStart(x.result) && !/^awaiting\b/i.test(x.result)) ?? null;
+  const approved = state.status === 'approved';
+  const waitingOnYou = state.status === 'awaiting_human' || (state.stage === 'release' && approved) || /awaiting|waiting for (you|human)|human (merge|approval|sign)/i.test(last?.result || '');
+  const bindingRaw = (([...hist].reverse().find((x) => /binding:/i.test(x.result)) || {}).result || '').split(/binding:\s*/i)[1] || null;
+  const binding = bindingRaw;
+  const it = state.iteration ?? 0;
+  // open actions for the human, most specific first
+  const actions = [];
+  if (state.status === 'awaiting_human') actions.push({ text: 'Decide: ' + (last?.result || 'the pipeline is waiting for your decision'), how: 'Answer in the Claude Code session (/factory-run ' + (state.project || '') + ')' });
+  if (state.stage === 'release' && approved) {
+    if (binding && /smoke/i.test(binding)) {
+      const port = (read(join(dir, '..', 'RUNBOOK.md')).match(/`PORT`\s*\|[^|\n]*default\s+(\d+)/) || [])[1];
+      actions.push({ text: 'Run the real-Google smoke test' + (port ? ' at http://localhost:' + port + '/admin' : ''), how: 'Follow RUNBOOK › "Real-Google smoke test before an auth release" and record date, image digest, who and pass/fail. Gate condition: ' + binding });
+    }
+    actions.push({ text: 'Merge PR iteration-' + it + ' → main' + (actions.length ? ' (after the smoke test passes)' : ''), how: 'GitHub flow: main changes only through a pull request you approve; deployment follows' });
+  }
+  if (!actions.length && waitingOnYou && last) actions.push({ text: last.result.replace(/^awaiting\s*/i, ''), how: '' });
+  const later = segs.find((s) => s.kind === 'iteration' && s.it > 3);
+  const extra = it > 3 ? (segs[segs.indexOf(later) - 1]?.kind === 'reqchange' ? 'extra round after requirements change' : 'extra round approved by you') : null;
+  const NEXT = {
+    requirements: 'You sign off the requirements; then the test designer writes the acceptance tests',
+    tests: 'Tests are locked; then the developer builds iteration ' + (segs.some((s) => s.kind === 'iteration') ? (Math.max(...segs.filter((s) => s.kind === 'iteration').map((s) => s.it)) + 1) : 1),
+    development: 'All five independent reviews of iteration ' + it,
+    review: 'Approval gate verdict for iteration ' + it,
+    approval: 'Gate verdict: PASS goes to release, REWORK starts iteration ' + (it + 1),
+    release: approved ? 'You: ' + (last?.stage === 'release' ? last.result.replace(/^awaiting\s*/i, '') : 'approve the PR merge to main') + '; then deploy' : 'Deploy',
+  };
+  let next = NEXT[state.stage] ?? '';
+  if (state.status === 'done') next = 'Nothing: work closed' + (last?.result ? ' (' + last.result + ')' : '');
+  if (state.status === 'awaiting_human') next = 'Your decision; then ' + (({ requirements: 'requirements', tests: 'test design', development: 'development', review: 'reviews', approval: 'the gate', release: 'release' })[state.stage] ?? 'the pipeline') + ' continues';
+  const activity = Math.max(0, ...hist.map((x) => x.t), ...decisions.filter((d) => d.ts && d.stage !== 'factory-config').map((d) => Date.parse(d.ts)), lastExpected ? Date.parse(lastExpected.ts) : 0);
+  const rp = (() => { try { return JSON.parse(read(join(dir, 'requirements-page.json'))); } catch { return null; } })();
+
+  return {
+    stage: state.stage, status: state.status, iteration: it, extra,
+    req: { status: req.status, version: req.version },
+    reqPage: rp?.url && /^https:\/\//.test(rp.url) ? rp.url : null,
+    waitingOnYou: waitingOnYou || actions.length > 0, actions, binding, next, last, lastDone,
+    lastPipeline, lastExpected, lastOther, expected,
+    activity: activity ? new Date(activity).toISOString() : null,
+    segments: segs.map(({ start, end, ...s }) => ({ ...s, start: new Date(start).toISOString(), end: new Date(end).toISOString(), entries: s.entries.map(({ t, ...e }) => e) })),
+  };
 }
 
 // ---- one project -------------------------------------------------------------------------------
@@ -183,6 +354,7 @@ function project(name) {
   const idx = STAGES.indexOf(state.stage);
   const passRate = tests.latest && tests.latest.total ? tests.latest.pass / tests.latest.total : 0;
   const frac = (s, i) => {
+    if (state.status === 'done') return 1;
     if (s === 'release') return 0;
     if (i < idx || (state.status === 'approved' && s !== 'release')) return 1;
     if (i > idx) return 0;
@@ -210,7 +382,7 @@ function project(name) {
 
   // forecast: remaining time per stage and per scenario, from estimates.json typical durations
   const forecast = (() => {
-    if (state.status === 'approved' || !EST.stages) return null;
+    if (state.status === 'approved' || state.status === 'done' || !EST.stages) return null;
     const now = Date.now(), FLOW = ['requirements', 'tests', 'development', 'review', 'approval'];
     const ci = FLOW.indexOf(state.stage);
     if (ci < 0) return null;
@@ -236,10 +408,16 @@ function project(name) {
     return { rows, scenarios: sc, likely: likely.key, stageElapsed: Math.round(elapsed), waiting: state.status === 'awaiting_human' };
   })();
 
+  // ---- what is happening now, what happened, and why each round started ----------------------
+  const story = narrative(dir, state, req, decisions);
+  const log = iterationLog(dir, state, iterations);
+  for (const l of log) { const sg = story.segments.find((x) => x.kind === 'iteration' && x.it === l.n); if (sg) l.why = sg.why; }
+
   return {
-    forecast,
+    forecast, story,
     name, idea: read(join(dir, 'requirements', 'IDEA.md')).trim(), state, pct, parts, req: reqSum, items: req.items, tests, gate, open, reviewsDone,
     iterations: iterations.map((i) => ({ n: i.n, dev: i.dev, verdict: i.verdict, reviews: i.reviews, tests: tally(i.results) })),
+    log,
     effort: effort(dir), code: code(proj), chainOk, lockOk,
     decisions: { total: decisions.length, human: decisions.filter((d) => d.actor === 'human').length, risks: decisions.filter((d) => d.risk === 'high' || d.risk === 'critical').reverse(), recent: decisions.slice(-25).reverse() },
   };
