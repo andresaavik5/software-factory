@@ -77,4 +77,11 @@ A human-friendly page for reviewing a project's requirements as the pipeline mov
    version (and its `read` value, passed as `shared_live` when not `owner`), then `publish_files`.
 3. If publishing fails, say so in one line and carry on.
 
+### Models (speed vs. quality)
+Pipeline agents use the model and effort in their own `.claude/agents/*.md` frontmatter; never override
+them in the Agent call. Opus: requirements-analyst, test-designer, developer, security-reviewer,
+approval-gate (a mistake there costs a whole extra iteration). Sonnet: architecture-, code-, ux-, ui-reviewer.
+For mechanical helper work outside the pipeline roles (searching files, checking hashes or file presence,
+summarising logs), spawn a general-purpose or Explore agent with `model: "haiku"`, or do it inline.
+
 Never edit project code, tests or reviews yourself. If something blocks progress, escalate to me.
