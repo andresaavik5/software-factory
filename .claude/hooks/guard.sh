@@ -219,15 +219,18 @@ host_allowed() {
   return 1
 }
 url_host() { sed -E 's#^[a-zA-Z]+://##; s#^[^@/]*@##; s#[/:?#].*$##' <<<"$1"; }
-if [[ "$tool" == "WebFetch" ]]; then
-  url="$(jq -r '.tool_input.url // ""' <<<"$input")"
-  host_allowed "$(url_host "$url")" || block "network access is limited to the target app's hosts"
-fi
-[[ "$tool" == "WebSearch" ]] && block "web search is not available to agents"
-if [[ "$tool" == "Bash" ]] && grep -Eq "${seg}(curl|wget)([[:space:]]|$)" <<<"$cmd"; then
-  urls="$(grep -Eo "[a-zA-Z]+://[^[:space:]\"']+" <<<"$cmd")"
-  [[ -z "$urls" ]] && block "curl/wget need an explicit URL on an allowed host"
-  while IFS= read -r u; do host_allowed "$(url_host "$u")" || block "network access is limited to the target app's hosts"; done <<<"$urls"
+# Web rules apply only inside a VAIVA run (VAIVA_WORKDIR set); ordinary factory agents keep web access.
+if [[ -n "${VAIVA_WORKDIR:-}" ]]; then
+  if [[ "$tool" == "WebFetch" ]]; then
+    url="$(jq -r '.tool_input.url // ""' <<<"$input")"
+    host_allowed "$(url_host "$url")" || block "network access is limited to the target app's hosts"
+  fi
+  [[ "$tool" == "WebSearch" ]] && block "web search is not available to agents"
+  if [[ "$tool" == "Bash" ]] && grep -Eq "${seg}(curl|wget)([[:space:]]|$)" <<<"$cmd"; then
+    urls="$(grep -Eo "[a-zA-Z]+://[^[:space:]\"']+" <<<"$cmd")"
+    [[ -z "$urls" ]] && block "curl/wget need an explicit URL on an allowed host"
+    while IFS= read -r u; do host_allowed "$(url_host "$u")" || block "network access is limited to the target app's hosts"; done <<<"$urls"
+  fi
 fi
 cred_re="(\.ssh/|\.aws/|\.kube/|\.docker/config\.json|\.config/gcloud/|\.config/gh/|\.config/vaiva/|\.git-credentials|\.netrc|\.npmrc|(^|[/[:space:]])\.env([.][^/[:space:]]*)?([[:space:]\"']|$)|software-factory/[^/[:space:]]*\.env)"
 case "$tool" in
