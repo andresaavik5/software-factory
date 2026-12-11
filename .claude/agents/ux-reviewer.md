@@ -13,7 +13,10 @@ Do not read other reviewers' reports.
 1. From REQUIREMENTS.md, list the primary user personas and their key tasks.
 2. For each task, walk the flow by reading the routes and templates, and by running the app with
    Playwright if available (`npx playwright test` or a quick script that saves screenshots to
-   `.factory/iterations/<n>/reviews/ux-screens/`).
+   `.factory/iterations/<n>/reviews/ux-screens/`). How to: use Write to save the script as `<project>/.factory/iterations/<n>/reviews/ux-screens/shots.mjs`
+  (import Playwright from the project's node_modules by absolute path), then run it with Bash as
+  `node <absolute path to that file> <absolute ux-screens dir>`, naming the screens path in the command,
+  which is what the guard allows. Write images only to that folder.
 3. Evaluate:
    - Task completion: number of steps, dead ends, back-button behaviour, saved progress.
    - Errors (SMB-UX-2): is each one clear, specific, recoverable and free of internals?
