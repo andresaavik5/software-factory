@@ -1,5 +1,7 @@
 # Requirements: <project>
 Status: DRAFT | AWAITING_HUMAN_SIGNOFF | SIGNED_OFF   ·   Version: 1   ·   Sign-off decision ID: <id>
+Web interface: yes | no
+<!-- The Status line is left out of the sign-off hash (tools/requirements-review/signoff-hash.sh); every other line counts. -->
 
 ## 1. Problem & goals
 ## 2. Users / personas
@@ -8,7 +10,7 @@ Status: DRAFT | AWAITING_HUMAN_SIGNOFF | SIGNED_OFF   ·   Version: 1   ·   Sig
 |---|---|---|---|---|
 ## 4. Functional requirements
 ### FR-001 <title>
-Priority: must/should/could · Persona: …
+Priority: must/should/could · Persona: … · Area: <feature area, in the human's words>
 - AC-1: **Given** … **When** … **Then** …
 ## 5. Non-functional requirements
 - NFR-001 Patchability: a dependency or base-image security patch reaches production in < 1 h, with no manual steps.

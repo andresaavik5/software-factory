@@ -2,6 +2,8 @@
   "_note": "Typical stage durations in minutes (low, high), used for the dashboard forecast. Edit to recalibrate as projects finish.",
   "stages": {
     "requirements": [15, 45],
+    "prototype": [10, 25],
+    "requirements-review": [15, 60],
     "tests": [20, 45],
     "development": [110, 200],
     "review": [30, 45],

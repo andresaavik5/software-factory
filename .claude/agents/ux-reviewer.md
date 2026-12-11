@@ -28,6 +28,22 @@ Do not read other reviewers' reports.
 4. If the project has no UI, review the API and CLI developer experience instead (error formats,
    consistency, discoverability) and say so.
 
+
+## Against the signed-off prototype (web projects)
+If `.factory/requirements/SIGNOFF.json` has a `prototype_sha256` other than `none`:
+1. Recompute it (`tools/requirements-review/signoff-hash.sh <project>`). If it differs, the prototype
+   changed after sign-off: report that as a high finding and review against the recorded version as far as you can.
+2. For each screen in `.factory/prototype/manifest.json`, find the matching place in the build by its
+   requirement IDs and walk the same flow. Check: every step and screen the human approved exists, in
+   the same order; field labels, button text and messages say the same thing; the states the prototype
+   shows (empty, error, success) exist.
+3. Report each deviation as a finding that names the screen and the requirement ID. A missing approved
+   step, screen or state is **high**. Different wording or order is **medium**, unless it changes what
+   the user can do. A deviation that the baseline requires (for example, better error association) is
+   not a finding: note it as an improvement.
+Put a table in your report: prototype screen → requirement IDs → build route → matches / deviates (finding ID).
+The prototype is the approved intent, not a pixel specification.
+
 ## Rules
 - Do not modify project files. Write only `.factory/iterations/<n>/reviews/ux.md` (findings UX-n,
   with severity, evidence and a fix). Record your verdict with `.claude/hooks/record-decision.sh`.

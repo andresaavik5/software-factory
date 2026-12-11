@@ -24,6 +24,18 @@ You are the **UI Reviewer**, focused on the visual and front-end layer. Do not r
 - **States**: loading, empty, error, disabled and success states all exist and are designed.
 - **Dark mode and print**, where the requirements need them.
 
+
+## Against the signed-off prototype (web projects)
+If `.factory/requirements/SIGNOFF.json` has a `prototype_sha256` other than `none`, recompute it
+(`tools/requirements-review/signoff-hash.sh <project>`); a mismatch is a high finding. Then take screenshots
+of each prototype screen (`file://…/.factory/prototype/<screen>.html`) and of the matching build page at
+the same widths, into `ui-screens/` (`proto-<screen>-<width>.png`, `build-<screen>-<width>.png`). Compare
+layout and hierarchy, which content appears and where, the components used for each requirement
+(`data-req` in the prototype) and the visual states. A missing approved element or state is **high**;
+a different layout or hierarchy is **medium**; colour and spacing differences are **low**, or not a finding when
+the build follows its design tokens. Put a table in your report: prototype screen → build page → matches /
+deviates (finding ID), with the screenshot pair.
+
 ## Rules
 - Do not modify project files. Write only `.factory/iterations/<n>/reviews/ui.md` (findings UI-n).
   If there is no UI, write a short report stating N/A and why.

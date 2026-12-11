@@ -84,7 +84,7 @@ td code{white-space:nowrap}
 .tag{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--fjordbg);color:var(--fjord);white-space:nowrap}
 .tag.r{background:var(--redbg);color:var(--red)}
 footer{padding:28px max(5vw,16px);color:var(--soft);font-size:14px;background:var(--band)}
-@media(max-width:600px){.body{padding-left:0}.fig{height:820px}.meta{grid-template-columns:minmax(0,1fr)}.meta dt{margin-top:6px}table{font-size:14px}}
+@media(max-width:600px){.body{padding-left:0}.fig{height:900px}.meta{grid-template-columns:minmax(0,1fr)}.meta dt{margin-top:6px}table{font-size:14px}}
 @media(prefers-reduced-motion:reduce){summary .chev{transition:none}}
 </style>
 </head>
@@ -92,13 +92,13 @@ footer{padding:28px max(5vw,16px);color:var(--soft);font-size:14px;background:va
 <header class="band">
  <div class="wrap">
   <h1>How the Software Factory works</h1>
-  <p class="lead">You describe an idea. Nine specialised AI agents turn it into a tested, independently reviewed and fully traceable application, built to cost as little as possible to patch and keep secure. <b>You decide at two points:</b> signing off the requirements, and resolving anything the approval gate escalates.</p>
+  <p class="lead">You describe an idea. Ten specialised AI agents turn it into a tested, independently reviewed and fully traceable application, built to cost as little as possible to patch and keep secure. <b>You decide at two points:</b> reviewing, editing and signing off the requirements (with a clickable prototype for web apps), and resolving anything the approval gate escalates.</p>
   <figure>
-   <div class="fig" id="fig"><svg id="pipe" role="img" aria-label="Pipeline: idea, requirements, tests, development, then architecture, security, code, UX and UI reviews in parallel, approval gate, release. The gate sends rework back to development up to three times, or escalates to you."></svg></div>
-   <figcaption><span class="key"></span>Red marks where you take part. The five reviewers work in parallel and never see each other's reports. Rework always re-runs development and all five reviews, at most three rounds.</figcaption>
+   <div class="fig" id="fig"><svg id="pipe" role="img" aria-label="Pipeline: idea, requirements, a clickable prototype for web projects, your review and sign-off of both, tests, development, then architecture, security, code, UX and UI reviews in parallel, approval gate, release. The gate sends rework back to development up to three times, or escalates to you."></svg></div>
+   <figcaption><span class="key"></span>Red marks where you take part. You review the requirements and the prototype together, edit them in place as often as you like, and sign off before any test is written. The five reviewers work in parallel and never see each other's reports. Rework always re-runs development and all five reviews, at most three rounds.</figcaption>
   </figure>
   <div class="stats">
-   <div><b>9</b><span>specialised agents</span></div>
+   <div><b>10</b><span>specialised agents</span></div>
    <div><b>5</b><span>independent reviews per round</span></div>
    <div><b>3</b><span>rework rounds before you decide</span></div>
    <div><b>&lt;1 h</b><span>target for a patch to reach production</span></div>
@@ -115,43 +115,52 @@ footer{padding:28px max(5vw,16px);color:var(--soft);font-size:14px;background:va
  <div><h2>You steer, the agents do the work</h2><p class="intro">Every answer you give is recorded as a human decision, with your words, the options and the risk.</p></div>
  <ol class="you-list">
   <li><div class="no you">1</div><div><b>Describe the idea</b><span>One sentence is enough: <code>/factory-new name idea…</code></span></div></li>
-  <li><div class="no you">2</div><div><b>Answer questions and sign off the requirements</b><span>The analyst works out what it can and asks only what a human must decide, each with options and a recommended default.</span></div></li>
+  <li><div class="no you">2</div><div><b>Answer questions, review and sign off the requirements</b><span>The analyst works out what it can and asks only what a human must decide, each with options and a recommended default. Then you click through the prototype (web apps) and change the requirements directly on a review page, round after round, until you sign off.</span></div></li>
   <li><div class="no you">3</div><div><b>Resolve escalations</b><span>When the gate escalates, everything stops. You choose to fix, accept the risk, or cut scope.</span></div></li>
   <li><div class="no you">4</div><div><b>Choose the release platform</b><span>Not decided yet. Approved projects wait at the release contract until a platform is chosen.</span></div></li>
  </ol>
 </div></section>
 
 <section class="band" id="stages"><div class="wrap sec">
- <div><h2>Six stages, always in order</h2><p class="intro">No stage is skipped, and no agent does another agent's job. Open a stage for its inputs, outputs and limits.</p></div>
+ <div><h2>Eight stages, always in order</h2><p class="intro">No stage is skipped (the prototype is left out, with a logged reason, only when there is no web interface), and no agent does another agent's job. Open a stage for its inputs, outputs and limits.</p></div>
  <div>
-  <details><summary><span class="no">1</span><span class="t">Requirements</span><span class="s">The idea becomes testable requirements that you sign off.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
+  <details><summary><span class="no">1</span><span class="t">Requirements</span><span class="s">The idea becomes a testable draft, grouped by feature area.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
    <div class="body"><dl class="meta"><dt>Agent</dt><dd>requirements-analyst</dd><dt>Produces</dt><dd><code>REQUIREMENTS.md</code>, interview log, first ADRs</dd><dt>Can write</dt><dd><code>.factory/requirements</code>, <code>.factory/adr</code></dd></dl>
    <p>The analyst lists its assumptions with a confidence and impact rating, then asks only the questions that carry real risk. Each requirement gets numbered acceptance criteria in Given / When / Then form.</p>
-   <p>Any change to requirements later goes back to this stage, and then to tests again.</p></div></details>
-  <details><summary><span class="no">2</span><span class="t">Acceptance tests</span><span class="s">Tests are written before any code exists, then locked.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
+   <p>The analyst also records whether the project has a web interface, which decides whether the prototype stage runs.</p>
+   <p>Any change to requirements after sign-off goes back to this stage, then through the prototype and a new sign-off, and then to tests again.</p></div></details>
+  <details><summary><span class="no">2</span><span class="t">Prototype</span><span class="s">Web projects get clickable screens to review, before anything is built.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
+   <div class="body"><dl class="meta"><dt>Agent</dt><dd>prototyper</dd><dt>Produces</dt><dd>Static HTML and CSS screens, an index and <code>manifest.json</code></dd><dt>Can write</dt><dd><code>.factory/prototype</code> only, and nothing after sign-off</dd></dl>
+   <p>Plain HTML and CSS, with no JavaScript and nothing loaded from the internet. Every screen states which requirement IDs it shows, so each requirement links to its screens and back. Anything a screen needs that the requirements don't say is marked as an assumption and goes back to you as a question.</p>
+   <p>The prototype is a review aid, never code: the developer can't read or copy it. Projects without a web interface skip this stage, and the skip is logged.</p></div></details>
+  <details><summary><span class="no you">3</span><span class="t">Review and sign-off</span><span class="s">You edit the requirements in place until they are right, then sign off.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
+   <div class="body"><dl class="meta"><dt>Who</dt><dd>You, with the requirements-analyst (and the prototyper when screens change)</dd><dt>Produces</dt><dd><code>review.html</code>, saved edits, <code>SIGNOFF.json</code></dd><dt>Limits</dt><dd>No test is written until a matching sign-off exists</dd></dl>
+   <p>A local review page shows the requirements by feature area, with links to the prototype screens. Change any wording, comment, propose removing a requirement or add a missing one, then save. The analyst logs every edit as your decision, applies it, and the prototype is updated where screens are affected. Repeat as often as you like.</p>
+   <p>Your sign-off is recorded against a hash of the exact requirements and prototype. If either changes afterwards, the sign-off no longer counts and tests are locked out until you sign off again.</p></div></details>
+  <details><summary><span class="no">4</span><span class="t">Acceptance tests</span><span class="s">Tests are written before any code exists, then locked.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
    <div class="body"><dl class="meta"><dt>Agent</dt><dd>test-designer</dd><dt>Produces</dt><dd>Failing acceptance tests, <code>TRACEABILITY.md</code>, hash lock</dd><dt>Can write</dt><dd>The project, except <code>src/</code></dd></dl>
-   <p>Every acceptance criterion maps to at least one test. The tests must fail at first, which proves they test something. Their hash is locked so later tampering is detected.</p>
+   <p>It starts only after a sign-off whose hash still matches the requirements; the guard enforces this. For web projects it reads the signed-off prototype for screen names, labels and flow order, so the tests pin what you approved. Every acceptance criterion maps to at least one test. The tests must fail at first, which proves they test something. Their hash is locked so later tampering is detected.</p>
    <p>If a requirement can't be tested, the stage returns <span class="tag">BLOCKED</span> and the requirement goes back to the analyst.</p></div></details>
-  <details><summary><span class="no">3</span><span class="t">Development</span><span class="s">The developer builds until every locked test passes.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
-   <div class="body"><dl class="meta"><dt>Agent</dt><dd>developer</dd><dt>Produces</dt><dd>Code, unit tests, Dockerfile, <code>RUNBOOK.md</code>, ADRs, dev report</dd><dt>Can write</dt><dd>The project, except <code>tests/acceptance</code></dd></dl>
+  <details><summary><span class="no">5</span><span class="t">Development</span><span class="s">The developer builds until every locked test passes.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
+   <div class="body"><dl class="meta"><dt>Agent</dt><dd>developer</dd><dt>Produces</dt><dd>Code, unit tests, Dockerfile, <code>RUNBOOK.md</code>, ADRs, dev report</dd><dt>Can write</dt><dd>The project, except <code>tests/acceptance</code>; can't read the prototype</dd></dl>
    <p>It follows the default stack and the security baseline. Tests are never edited to make code pass. If the developer believes a test is wrong, it raises <span class="tag r">TEST_DISPUTE</span>, which goes to you.</p>
    <p>On rework it receives the gate's list and must address every item.</p></div></details>
-  <details><summary><span class="no">4</span><span class="t">Five independent reviews</span><span class="s">Architecture, security, code, UX and UI, in parallel and blind to each other.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
-   <div class="body"><p>Each reviewer gets the same neutral brief: the project, the iteration and the requirements. None sees another's report or the orchestrator's opinion. Each can write only its own report.</p>
+  <details><summary><span class="no">6</span><span class="t">Five independent reviews</span><span class="s">Architecture, security, code, UX and UI, in parallel and blind to each other.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
+   <div class="body"><p>Each reviewer gets the same neutral brief: the project, the iteration, the requirements, the sign-off and the signed-off prototype. None sees another's report or the orchestrator's opinion. Each can write only its own report.</p>
    <div class="scroll"><table><thead><tr><th>Reviewer</th><th>Looks at</th></tr></thead><tbody>
     <tr><td>Architecture</td><td>Simplicity, operability, patchability, fit to requirements</td></tr>
     <tr><td>Security</td><td>Full OWASP Top 10:2025 matrix, checks for AI-generated code ("vibe coding"), Cloudflare attack-class guides, threat model, supply chain, secrets, container hardening; runs scanners</td></tr>
     <tr><td>Code</td><td>Correctness, readability, test quality; re-checks the test hash</td></tr>
-    <tr><td>UX</td><td>User flows, task completion, error handling, accessible interaction, wording</td></tr>
-    <tr><td>UI</td><td>Visual consistency, responsiveness, contrast, front-end performance</td></tr>
+    <tr><td>UX</td><td>User flows, task completion, error handling, accessible interaction, wording; every flow and state checked against the signed-off prototype</td></tr>
+    <tr><td>UI</td><td>Visual consistency, responsiveness, contrast, front-end performance; screenshots of each prototype screen and the build side by side</td></tr>
    </tbody></table></div></div></details>
-  <details><summary><span class="no">5</span><span class="t">Approval gate</span><span class="s">The only agent that decides: pass, rework or escalate.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
+  <details><summary><span class="no">7</span><span class="t">Approval gate</span><span class="s">The only agent that decides: pass, rework or escalate.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
    <div class="body"><dl class="meta"><dt>Agent</dt><dd>approval-gate</dd><dt>Produces</dt><dd><code>approval.md</code> with a verdict</dd><dt>Can write</dt><dd>Its verdict only; it never fixes anything</dd></dl>
    <p>The gate re-runs the checks itself instead of trusting the reports, and checks that every earlier stage was done properly.</p>
    <ul><li><span class="tag">PASS</span> The project moves to release.</li>
    <li><span class="tag">REWORK</span> Back to development, then all five reviews again, then the gate. At most three rounds.</li>
    <li><span class="tag r">ESCALATE</span> All work stops and you decide. Critical issues always escalate.</li></ul></div></details>
-  <details><summary><span class="no">6</span><span class="t">Release</span><span class="s">A signed, verified image handed to the platform.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
+  <details><summary><span class="no">8</span><span class="t">Release</span><span class="s">A signed, verified image handed to the platform.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
    <div class="body"><p>Every approved project delivers the same release contract, so the platform can be chosen later without changing anything upstream:</p>
    <ul><li>An image referenced by digest, distroless and non-root</li><li>A cosign signature, an SBOM and build provenance</li><li><code>deploy/app.yaml</code>, a platform-neutral descriptor</li><li><code>RUNBOOK.md</code> and a PASS approval linked to its decision ID</li></ul>
    <p>The platform must refuse unsigned images, roll out patches automatically with rollback, rescan daily for new vulnerabilities and isolate each app. Options under consideration: self-hosted Kubernetes with GitOps, managed EU cloud containers, or a simple PaaS.</p></div></details>
@@ -162,7 +171,7 @@ footer{padding:28px max(5vw,16px);color:var(--soft);font-size:14px;background:va
  <div><h2>Safeguards are enforced, not just asked for</h2><p class="intro">Hooks run on every tool call, so role limits hold even when an agent gets something wrong.</p></div>
  <div class="plain">
   <details><summary><span class="t">Role guards</span><span class="s">An agent can't write outside its own area.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
-   <div class="body"><p><code>guard.sh</code> checks every write and shell command. The developer can't touch acceptance tests, reviewers and the gate can't change code, and nobody can rewrite the logs. If a guard blocks an agent, it was trying to do another agent's job.</p></div></details>
+   <div class="body"><p><code>guard.sh</code> checks every write and shell command. The developer can't touch acceptance tests or read the prototype, the prototyper writes only its own folder and nothing after sign-off, the test designer can't start until a matching sign-off exists, reviewers and the gate can't change code, and nobody can rewrite the logs. If a guard blocks an agent, it was trying to do another agent's job.</p></div></details>
   <details><summary><span class="t">Locked tests</span><span class="s">The test suite is hash-locked and checked three times.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
    <div class="body"><p>The code reviewer, the approval gate and CI each re-verify the hash, so changing a test to make code pass is caught even if a guard missed it.</p></div></details>
   <details><summary><span class="t">Independent reviews</span><span class="s">Reviewers never see each other's work first.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
@@ -170,7 +179,7 @@ footer{padding:28px max(5vw,16px);color:var(--soft);font-size:14px;background:va
   <details><summary><span class="t">One decision-maker</span><span class="s">Only the gate decides; the orchestrator can't override it.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
    <div class="body"><p>The orchestrator runs stages and passes messages. If iteration 3 still isn't a pass, the decision goes to you.</p></div></details>
   <details><summary><span class="t">Known limits</span><span class="s">Where the safeguards are weaker.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
-   <div class="body"><ul><li>Role guards rely on Claude Code telling hooks which agent is acting. If that's missing, write-blocking is weaker, but the hash lock still catches test tampering.</li><li>Shell-command guarding uses heuristics. It's a safety net, not a sandbox.</li><li>Agents are language models, which is why the gate re-runs checks and critical issues always reach a human.</li></ul></div></details>
+   <div class="body"><ul><li>Role guards rely on Claude Code telling hooks which agent is acting. If that's missing, write-blocking is weaker, but the hash lock still catches test tampering.</li><li>Shell-command guarding uses heuristics. It's a safety net, not a sandbox.</li><li>The developer's prototype block matches paths. A search over the whole project can still show prototype lines; the prototype holds no logic, so this is a style leak, not a security one.</li><li>Agents are language models, which is why the gate re-runs checks and critical issues always reach a human.</li></ul></div></details>
  </div>
 </div></section>
 
@@ -204,10 +213,14 @@ footer{padding:28px max(5vw,16px);color:var(--soft);font-size:14px;background:va
    <div class="body"><p>Every non-trivial choice is logged with its rationale, the alternatives and the risk. Each decision record is hash-chained to the one before it, so edits or deletions are detectable. Hooks log every tool call by agent.</p></div></details>
   <details><summary><span class="t">Folder layout</span><span class="s">Where to find each artefact in a project.</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
    <div class="body"><pre>projects/&lt;name&gt;/.factory/
-  state.json          current stage, iteration, status
+  state.json          current stage, iteration, status, web interface
   decisions.jsonl     every AI and human decision (append-only)
   audit.jsonl         every tool call (written by hooks)
   requirements/       REQUIREMENTS.md, interview log
+    review.html       the page where you edit the requirements
+    review-edits/     your saved edits (applied/ once logged)
+    SIGNOFF.json      sign-off: version, hashes, decision ID
+  prototype/          clickable screens + manifest.json
   adr/                architecture decision records
   iterations/&lt;n&gt;/
     dev-report.md
@@ -219,18 +232,18 @@ footer{padding:28px max(5vw,16px);color:var(--soft);font-size:14px;background:va
 <section class="band" id="cmds"><div class="wrap sec">
  <div><h2>Four commands run everything</h2><p class="intro">Type them in Claude Code from the factory folder.</p></div>
  <div class="scroll"><table><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
-  <tr><td><code>/factory-new &lt;name&gt; &lt;idea&gt;</code></td><td>Creates a project and starts the requirements interview</td></tr>
-  <tr><td><code>/factory-run &lt;name&gt;</code></td><td>Continues the pipeline from the current stage, looping on rework</td></tr>
+  <tr><td><code>/factory-new &lt;name&gt; &lt;idea&gt;</code></td><td>Creates a project, runs the requirements interview and drafts the requirements</td></tr>
+  <tr><td><code>/factory-run &lt;name&gt;</code></td><td>Continues the pipeline from the current stage: prototype, your review and sign-off, then tests onwards, looping on rework</td></tr>
   <tr><td><code>/factory-status &lt;name&gt;</code></td><td>Shows stage, iteration history and open decisions</td></tr>
   <tr><td><code>/factory-trace &lt;name&gt;</code></td><td>Renders the decision trail and checks log integrity</td></tr>
  </tbody></table></div>
 </div></section>
 
-<footer><div class="wrap">Example in progress: <b>health-check</b>, a URL status page, signed off on 9 December 2026 and now at stage 2, acceptance tests.</div></footer>
+<footer><div class="wrap">Example: <b>health-check</b>, a URL status page, went through four iterations and was closed as a proof of concept, with deployment skipped. It was built before the prototype and review stages were added.</div></footer>
 
 <script>
 {
-const st=[["Idea","you",1],["Requirements","analyst",0],["Tests","test designer",0],["Develop","developer",0],null,["Approval gate","gate",0],["Release","platform",0]];
+const st=[["Idea","you",1],["Requirements","analyst",0],["Prototype","web only",0],["Tests","test designer",0],["Develop","developer",0],null,["Approval gate","gate",0],["Release","platform",0]];
 const rv=["Architecture","Security","Code","UX","UI"];
 const svg=document.getElementById('pipe');
 const draw=()=>{
@@ -240,41 +253,42 @@ const draw=()=>{
  const L=(a,b,c,d,m,col=fj,dash='')=>{o+=`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${col}" stroke-width="1.5"${dash?` stroke-dasharray="${dash}"`:''}${m?` marker-end="url(#${m})"`:''}/>`};
  const node=(x,y,w,h,[n,s,you],i)=>{
   const c=you?rd:fj;
-  o+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="var(--node)" stroke="${c}" stroke-width="${i===5?2.5:1.5}"/>`;
+  o+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="var(--node)" stroke="${c}" stroke-width="${i===6?2.5:1.5}"/>`;
   o+=`<text x="${x+w/2}" y="${y+h/2-3}" text-anchor="middle" font-size="15" font-weight="600" fill="currentColor">${n}</text>`;
   o+=`<text x="${x+w/2}" y="${y+h/2+15}" text-anchor="middle" font-size="13" fill="var(--soft)">${s}</text>`;
  };
  const rbox=(x,y,w,h,t)=>{o+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="var(--fjordbg)" stroke="${fj}"/><text x="${x+w/2}" y="${y+h/2+5}" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">${t}</text>`};
  const pill=(x,y,w,t)=>{o+=`<rect x="${x}" y="${y}" width="${w}" height="30" rx="15" fill="var(--redbg)" stroke="${rd}"/><text x="${x+w/2}" y="${y+20}" text-anchor="middle" font-size="13" font-weight="600" fill="${rd}">${t}</text>`};
  if(W>=600){
-  const cy=170,h=62,top=cy-h/2,laneY=H-62,g=Math.max(12,W*.015),G=Math.max(34,W*.05),w=(W-4*g-2*G)/7;
-  const X=[0];for(let i=1;i<7;i++)X[i]=X[i-1]+w+(i===4||i===5?G:g);
+  const cy=170,h=62,top=cy-h/2,laneY=H-62,g=Math.max(12,W*.015),G=Math.max(34,W*.05),w=(W-5*g-2*G)/8;
+  const X=[0];for(let i=1;i<8;i++)X[i]=X[i-1]+w+(i===5||i===6?G:g);
   const cx=i=>X[i]+w/2,bh=30,bg=7,y0=cy-(5*bh+4*bg)/2,by=k=>y0+k*(bh+bg);
   o+=`<rect x="0" y="${laneY}" width="${W}" height="52" rx="8" fill="var(--redbg)" opacity=".55"/><text x="12" y="${laneY+31}" font-size="13" font-weight="600" fill="${rd}">You</text>`;
   st.forEach((s,i)=>{if(s)node(X[i],top,w,h,s,i)});
-  [0,1,2,5].forEach(i=>L(X[i]+w+1,cy,X[i+1]-2,cy,'ah'));
-  const sx=X[3]+w+G*.4,jx=X[5]-G*.4;
-  L(X[3]+w+1,cy,sx,cy);L(sx,by(0)+bh/2,sx,by(4)+bh/2);L(jx,by(0)+bh/2,jx,by(4)+bh/2);L(jx,cy,X[5]-2,cy,'ah');
-  rv.forEach((t,k)=>{const yc=by(k)+bh/2;L(sx,yc,X[4]-2,yc,'ah');L(X[4]+w,yc,jx,yc);rbox(X[4],by(k),w,bh,t)});
-  o+=`<text x="${cx(4)}" y="${by(4)+bh+20}" text-anchor="middle" font-size="13" fill="var(--soft)">in parallel, blind</text>`;
-  o+=`<path d="M${cx(5)} ${top} C${cx(5)} ${top-150} ${cx(3)} ${top-150} ${cx(3)} ${top-3}" fill="none" stroke="${fj}" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ah)"/>`;
-  o+=`<text x="${cx(4)}" y="16" text-anchor="middle" font-size="13" fill="${fj}" font-weight="600">Rework: re-runs all 5 reviews, up to 3 rounds</text>`;
-  const pw=Math.min(150,w+g);
-  L(cx(1),top+h,cx(1),laneY+8,'ar',rd,'4 3');pill(cx(1)-pw/2,laneY+11,pw,'Sign off');
-  L(cx(5),top+h,cx(5),laneY+8,'ar',rd);pill(cx(5)-pw/2,laneY+11,pw,'Escalation');
+  [0,1,2,3,6].forEach(i=>L(X[i]+w+1,cy,X[i+1]-2,cy,'ah'));
+  const sx=X[4]+w+G*.4,jx=X[6]-G*.4;
+  L(X[4]+w+1,cy,sx,cy);L(sx,by(0)+bh/2,sx,by(4)+bh/2);L(jx,by(0)+bh/2,jx,by(4)+bh/2);L(jx,cy,X[6]-2,cy,'ah');
+  rv.forEach((t,k)=>{const yc=by(k)+bh/2;L(sx,yc,X[5]-2,yc,'ah');L(X[5]+w,yc,jx,yc);rbox(X[5],by(k),w,bh,t)});
+  o+=`<text x="${cx(5)}" y="${by(4)+bh+20}" text-anchor="middle" font-size="13" fill="var(--soft)">in parallel, blind</text>`;
+  o+=`<path d="M${cx(6)} ${top} C${cx(6)} ${top-150} ${cx(4)} ${top-150} ${cx(4)} ${top-3}" fill="none" stroke="${fj}" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ah)"/>`;
+  o+=`<text x="${cx(5)}" y="16" text-anchor="middle" font-size="13" fill="${fj}" font-weight="600">Rework: re-runs all 5 reviews, up to 3 rounds</text>`;
+  const pw=Math.min(150,w+g),sw=Math.min(210,X[2]+w-X[1]),sc=(cx(1)+cx(2))/2;
+  L(cx(1),top+h,cx(1),laneY+8,'ar',rd,'4 3');L(cx(2),top+h,cx(2),laneY+8,'ar',rd,'4 3');pill(sc-sw/2,laneY+11,sw,'Review, edit, sign off');
+  L(cx(6),top+h,cx(6),laneY+8,'ar',rd);pill(cx(6)-pw/2,laneY+11,pw,'Escalation');
  }else{
-  const x=58,w=Math.min(200,W-150),h=52,bh=26,bg=5,RB=12+5*bh+4*bg+12,s=(H-6*h-RB-8)/6,px=x+w+14,pw=W-px-2;
-  const Y=[],HH=i=>i===4?RB:h;let y=4;for(let i=0;i<7;i++){Y[i]=y;y+=HH(i)+s}
-  const cy=i=>Y[i]+HH(i)/2,mx=x+w/2,bx=x+18,bw=w-36,by=k=>Y[4]+12+k*(bh+bg),lb=x+6,rb=x+w-6;
+  const x=58,w=Math.min(200,W-150),h=52,bh=26,bg=5,RB=12+5*bh+4*bg+12,s=(H-7*h-RB-8)/7,px=x+w+14,pw=W-px-2;
+  const Y=[],HH=i=>i===5?RB:h;let y=4;for(let i=0;i<8;i++){Y[i]=y;y+=HH(i)+s}
+  const cy=i=>Y[i]+HH(i)/2,mx=x+w/2,bx=x+18,bw=w-36,by=k=>Y[5]+12+k*(bh+bg),lb=x+6,rb=x+w-6;
   st.forEach((v,i)=>{if(v)node(x,Y[i],w,h,v,i)});
-  [0,1,2,5].forEach(i=>L(mx,Y[i]+h+1,mx,Y[i+1]-2,'ah'));
-  L(mx,Y[3]+h+1,mx,Y[4]+4);L(lb,Y[4]+4,mx,Y[4]+4);L(lb,Y[4]+4,lb,by(4)+bh/2);
-  L(rb,by(0)+bh/2,rb,Y[4]+RB-4);L(mx,Y[4]+RB-4,rb,Y[4]+RB-4);L(mx,Y[4]+RB-4,mx,Y[5]-2,'ah');
+  [0,1,2,3,6].forEach(i=>L(mx,Y[i]+h+1,mx,Y[i+1]-2,'ah'));
+  L(mx,Y[4]+h+1,mx,Y[5]+4);L(lb,Y[5]+4,mx,Y[5]+4);L(lb,Y[5]+4,lb,by(4)+bh/2);
+  L(rb,by(0)+bh/2,rb,Y[5]+RB-4);L(mx,Y[5]+RB-4,rb,Y[5]+RB-4);L(mx,Y[5]+RB-4,mx,Y[6]-2,'ah');
   rv.forEach((t,k)=>{const yc=by(k)+bh/2;L(lb,yc,bx-2,yc,'ah');L(bx+bw,yc,rb,yc);rbox(bx,by(k),bw,bh,t)});
-  o+=`<path d="M${x} ${cy(5)} C${x-46} ${cy(5)} ${x-46} ${cy(3)} ${x-3} ${cy(3)}" fill="none" stroke="${fj}" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ah)"/>`;
-  o+=`<text x="14" y="${cy(4)}" text-anchor="middle" font-size="13" font-weight="600" fill="${fj}" transform="rotate(-90 14 ${cy(4)})">Rework ≤ 3</text>`;
-  o+=`<text x="${px}" y="${cy(4)+5}" font-size="13" fill="var(--soft)">in parallel</text>`;
-  [[1,'Sign off'],[5,'Escalation']].forEach(([i,t])=>{L(x+w,cy(i),px-2,cy(i),'ar',rd);pill(px,cy(i)-15,pw,t)});
+  o+=`<path d="M${x} ${cy(6)} C${x-46} ${cy(6)} ${x-46} ${cy(4)} ${x-3} ${cy(4)}" fill="none" stroke="${fj}" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ah)"/>`;
+  o+=`<text x="14" y="${cy(5)}" text-anchor="middle" font-size="13" font-weight="600" fill="${fj}" transform="rotate(-90 14 ${cy(5)})">Rework ≤ 3</text>`;
+  o+=`<text x="${px}" y="${cy(5)+5}" font-size="13" fill="var(--soft)">in parallel</text>`;
+  const sm=(cy(1)+cy(2))/2;L(x+w,cy(1),px-2,sm,'ar',rd);L(x+w,cy(2),px-2,sm,'ar',rd);pill(px,sm-15,pw,'Sign off');
+  L(x+w,cy(6),px-2,cy(6),'ar',rd);pill(px,cy(6)-15,pw,'Escalation');
  }
  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=o;
 };

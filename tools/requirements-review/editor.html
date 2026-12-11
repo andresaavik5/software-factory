@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src '__SCRIPT_HASH__'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>Review requirements</title>
+<style>
+/* A local working page: edit the requirements in place, then save the edits for the analyst.
+   Nordic factory palette (white, birch, fjord blue, one lingonberry mark for "changed by you"). No external resources. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#11181b);--band:light-dark(#eeede8,#192226);--ink:light-dark(#17242a,#e4eaec);--soft:light-dark(#53636a,#9fb0b6);--line:light-dark(#d6d9d6,#2c393e);--fjord:light-dark(#2c5f74,#86b9cd);--fjordbg:light-dark(#e3edf0,#1c3038);--red:light-dark(#b3263a,#f08a98);--redbg:light-dark(#fbecee,#3a1d23)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:0 max(4vw,16px)}
+header{background:var(--band);padding:28px 0 20px;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(26px,3.6vw,38px);line-height:1.1;margin:0 0 8px;font-weight:600}
+.lead{color:var(--soft);margin:0;max-width:66ch}
+.facts{display:flex;flex-wrap:wrap;gap:6px 18px;margin:14px 0 0;padding:0;list-style:none;font-size:14px;color:var(--soft)}
+.facts b{color:var(--ink);font-weight:600}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.bar{background:var(--bg);border-bottom:1px solid var(--line)}
+@media(min-width:700px){.bar{position:sticky;top:0;z-index:5}}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding-block:10px}
+.count{font-weight:600;margin-right:auto}
+.count.on{color:var(--red)}
+button,.btn{font:inherit;font-size:15px;font-weight:500;color:var(--fjord);background:transparent;border:1px solid var(--fjord);border-radius:6px;min-height:40px;padding:0 14px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+button.primary{background:var(--fjord);color:var(--bg)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--fjord);outline-offset:2px}
+nav.areas{display:flex;flex-wrap:wrap;gap:6px 16px;padding:14px 0 0;font-size:15px}
+nav.areas a{color:var(--fjord)}
+main{padding-bottom:64px}
+h2{font-size:22px;margin:40px 0 4px;font-weight:600}
+.areanote{color:var(--soft);margin:0 0 12px;font-size:15px}
+.req{border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:12px 0}
+.req.changed{border-color:var(--red);box-shadow:inset 4px 0 0 var(--red)}
+.req.removing{background:var(--redbg)}
+.req.added{border-style:dashed;border-color:var(--red)}
+.top{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.id{font:600 14px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--fjord)}
+.meta{color:var(--soft);font-size:14px}
+textarea,input[type=text]{width:100%;font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:4px;padding:4px 6px;margin:0 -6px;resize:vertical;field-sizing:content;min-height:2.2em}
+textarea:hover,input[type=text]:hover{border-color:var(--line)}
+textarea:focus,input[type=text]:focus{border-color:var(--fjord);background:var(--fjordbg)}
+.title{font-weight:600;font-size:17px}
+.edited{border-color:var(--red)!important;background:var(--redbg)}
+.ac{display:grid;grid-template-columns:3.4em minmax(0,1fr);gap:0 8px;align-items:start;margin-top:2px}
+.ac .k{font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--soft);padding-top:8px}
+.screens{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px;font-size:14px}
+.screens a{color:var(--fjord)}
+.noscreen{color:var(--soft);font-size:14px;margin-top:8px}
+details.more{margin-top:8px;font-size:15px}
+details.more summary{cursor:pointer;color:var(--fjord);min-height:32px}
+.row{display:flex;gap:8px;align-items:center;margin-top:6px}
+label.small{font-size:14px;color:var(--soft);display:block;margin-top:6px}
+.status{padding:10px 14px;border-radius:6px;background:var(--fjordbg);margin:16px 0 0}
+.warn{background:var(--redbg)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line);padding:18px 0}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+ <h1 id="h1">Review requirements</h1>
+ <p class="lead">Change any wording directly in the page. Add a comment where you're unsure, propose removing what you don't need, or add a missing requirement in its area. Then press <b>Save edits</b> and tell Claude Code in the terminal that you saved them. Nothing leaves your computer.</p>
+ <ul class="facts" id="facts"></ul>
+ <nav class="areas" id="areas" aria-label="Feature areas"></nav>
+</div></header>
+<div class="bar"><div class="wrap">
+ <span class="count" id="count" role="status" aria-live="polite">No changes yet</span>
+ <a class="btn" id="proto" hidden>Open the prototype</a>
+ <button type="button" id="discard">Discard my changes</button>
+ <button type="button" class="primary" id="save">Save edits</button>
+</div></div>
+<main class="wrap" id="main"></main>
+<footer><div class="wrap" id="foot"></div></footer>
+<script type="application/json" id="data">/*__DATA__*/null</script>
+<script>
+(() => {
+const D = JSON.parse(document.getElementById('data').textContent);
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (v === false || v == null) continue; if (k === 'text') n.textContent = v; else if (k in n && typeof v !== 'string') n[k] = v; else n.setAttribute(k, v === true ? '' : v); }
+  for (const c of kids) if (c != null) n.append(c);
+  return n;
+};
+const KEY = 'factory-review:' + D.project + ':' + D.requirements_sha256;
+let store = {};
+try { store = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { store = {}; }
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* private mode: edits live until the tab closes */ } };
+store.fields ??= {}; store.comments ??= {}; store.remove ??= {}; store.added ??= [];
+
+document.title = 'Review requirements: ' + D.project;
+$('h1').textContent = 'Review requirements: ' + D.project;
+const fact = (label, value) => el('li', {}, label + ' ', el('b', { text: value }));
+$('facts').append(
+  fact('Version', D.version ? 'v' + D.version : 'draft'),
+  fact('Status', (D.status || 'DRAFT').replace(/_/g, ' ').toLowerCase()),
+  fact('Web interface', D.web === true ? 'yes' : D.web === false ? 'no' : 'not decided'),
+  fact('Prototype', D.prototype ? D.prototype.screens.length + ' screens' : D.web === false ? 'not needed' : 'not built yet'),
+  el('li', {}, 'Requirements hash ', el('code', { text: D.requirements_sha256.slice(0, 12) })),
+);
+if (D.status === 'SIGNED_OFF') $('main').before(el('div', { class: 'wrap' }, el('p', { class: 'status', text: 'These requirements are signed off. Edits you save now reopen them, and tests wait for a new sign-off.' })));
+
+const safeScreen = (f) => /^[\w.-]+\.html$/.test(f);
+if (D.prototype?.index) { const a = $('proto'); a.hidden = false; a.href = '../prototype/index.html'; }
+
+// one editable field: original text, stored edit, highlight when changed
+function field(key, original, label, opts = {}) {
+  const t = el(opts.single ? 'input' : 'textarea', { 'aria-label': label, class: opts.cls || '' });
+  if (opts.single) t.type = 'text';
+  t.value = store.fields[key] ?? original;
+  const mark = () => {
+    const changed = t.value.trim() !== original.trim();
+    t.classList.toggle('edited', changed);
+    if (changed) store.fields[key] = t.value; else delete store.fields[key];
+  };
+  t.addEventListener('input', () => { mark(); persist(); update(); });
+  mark();
+  return t;
+}
+
+const index = [];
+function card(r, area) {
+  const box = el('article', { class: 'req', id: 'req-' + r.id, 'aria-labelledby': 'h-' + r.id });
+  const head = el('div', { class: 'top' }, el('span', { class: 'id', id: 'h-' + r.id, text: r.id }), r.meta ? el('span', { class: 'meta', text: r.meta }) : null);
+  box.append(head);
+  if (r.title && r.title !== r.id) box.append(field(r.id + '|title', r.title, r.id + ' title', { single: true, cls: 'title' }));
+  if (r.body.length || !r.acs.length) box.append(field(r.id + '|text', r.body.join('\n'), r.id + ' description'));
+  for (const a of r.acs) box.append(el('div', { class: 'ac' }, el('span', { class: 'k', text: a.id }), field(r.id + '|ac|' + a.id, a.text, r.id + ' ' + a.id)));
+  const shots = (r.screens || []).filter((s) => safeScreen(s.file));
+  if (shots.length) box.append(el('div', { class: 'screens' }, el('span', { class: 'meta', text: 'In the prototype:' }), ...shots.map((s) => el('a', { href: '../prototype/' + s.file, text: s.title || s.file }))));
+  else if (D.prototype && r.group === 'FR') box.append(el('p', { class: 'noscreen', text: 'Not shown in the prototype.' }));
+  const more = el('details', { class: 'more' }, el('summary', { text: 'Comment or propose removing' }));
+  const ckey = r.id;
+  const c = el('textarea', { 'aria-label': 'Comment on ' + r.id, placeholder: 'What is unclear, missing or wrong?' });
+  c.value = store.comments[ckey] ?? '';
+  c.addEventListener('input', () => { if (c.value.trim()) store.comments[ckey] = c.value; else delete store.comments[ckey]; persist(); update(); });
+  const rm = el('input', { type: 'checkbox', id: 'rm-' + r.id });
+  rm.checked = !!store.remove[ckey];
+  rm.addEventListener('change', () => { if (rm.checked) store.remove[ckey] = true; else delete store.remove[ckey]; persist(); update(); });
+  more.append(el('label', { class: 'small', text: 'Comment' }), c, el('div', { class: 'row' }, rm, el('label', { for: 'rm-' + r.id, text: 'Propose removing ' + r.id })));
+  if (store.comments[ckey] || store.remove[ckey]) more.open = true;
+  box.append(more);
+  index.push({ r, box, area });
+  return box;
+}
+
+function addedCard(a, i) {
+  const box = el('article', { class: 'req added changed' });
+  const t = el('input', { type: 'text', class: 'title', 'aria-label': 'New requirement title', placeholder: 'Short title' });
+  const x = el('textarea', { 'aria-label': 'New requirement description', placeholder: 'What should the system do, for whom, and how would you check it?' });
+  t.value = a.title; x.value = a.text;
+  t.addEventListener('input', () => { a.title = t.value; persist(); update(); });
+  x.addEventListener('input', () => { a.text = x.value; persist(); update(); });
+  const del = el('button', { type: 'button', text: 'Remove this new requirement' });
+  del.addEventListener('click', () => { store.added.splice(i, 1); persist(); render(); });
+  box.append(el('div', { class: 'top' }, el('span', { class: 'id', text: 'New' }), el('span', { class: 'meta', text: 'Area: ' + a.area })), t, x, el('div', { class: 'row' }, del));
+  return box;
+}
+
+function render() {
+  const main = $('main'), nav = $('areas');
+  main.replaceChildren(); nav.replaceChildren(); index.length = 0;
+  D.areas.forEach((area, ai) => {
+    const id = 'area-' + ai;
+    nav.append(el('a', { href: '#' + id, text: area.name }));
+    const sec = el('section', { 'aria-labelledby': id });
+    sec.append(el('h2', { id, text: area.name }), el('p', { class: 'areanote', text: area.items.length + ' requirement' + (area.items.length === 1 ? '' : 's') }));
+    for (const r of area.items) sec.append(card(r, area.name));
+    store.added.forEach((a, i) => { if (a.area === area.name) sec.append(addedCard(a, i)); });
+    const add = el('button', { type: 'button', text: 'Add a requirement to ' + area.name });
+    add.addEventListener('click', () => { store.added.push({ area: area.name, title: '', text: '' }); persist(); render(); const last = [...sec.querySelectorAll('.added input')].at(-1); last?.focus(); });
+    sec.append(add);
+    main.append(sec);
+  });
+  if (!D.areas.length) main.append(el('p', { class: 'status warn', text: 'No requirements found in REQUIREMENTS.md yet.' }));
+  if (D.prototype?.notShown?.length) main.append(el('p', { class: 'areanote', text: 'Prototype index lists as not shown: ' + D.prototype.notShown.join(', ') }));
+  update();
+}
+
+function edits() {
+  const out = [];
+  const byId = new Map(index.map((x) => [x.r.id, x]));
+  for (const [key, after] of Object.entries(store.fields)) {
+    const [id, kind, ac] = key.split('|');
+    const x = byId.get(id);
+    if (!x) continue;
+    const before = kind === 'title' ? x.r.title : kind === 'text' ? x.r.body.join('\n') : (x.r.acs.find((a) => a.id === ac)?.text ?? '');
+    out.push({ id, kind: kind === 'ac' ? 'ac' : kind, ...(ac ? { ac } : {}), area: x.area, before, after: after.trim(), comment: (store.comments[id] || '').trim() || undefined });
+  }
+  for (const [id, c] of Object.entries(store.comments)) if (!out.some((e) => e.id === id)) out.push({ id, kind: 'comment', area: byId.get(id)?.area, comment: c.trim() });
+  for (const id of Object.keys(store.remove)) out.push({ id, kind: 'remove', area: byId.get(id)?.area, comment: (store.comments[id] || '').trim() || undefined });
+  for (const a of store.added) if (a.title.trim() || a.text.trim()) out.push({ id: null, kind: 'add', area: a.area, title: a.title.trim(), text: a.text.trim() });
+  return out;
+}
+
+function update() {
+  const e = edits();
+  for (const x of index) {
+    x.box.classList.toggle('changed', e.some((y) => y.id === x.r.id));
+    x.box.classList.toggle('removing', !!store.remove[x.r.id]);
+  }
+  const n = e.length;
+  $('count').textContent = n ? n + ' change' + (n === 1 ? '' : 's') + ' not yet given to the analyst' : 'No changes yet';
+  $('count').classList.toggle('on', n > 0);
+  $('save').disabled = n === 0;
+  $('discard').disabled = n === 0;
+}
+
+$('discard').addEventListener('click', () => {
+  if (!confirm('Discard all your changes on this page?')) return;
+  store = { fields: {}, comments: {}, remove: {}, added: [] }; persist(); render();
+});
+
+$('save').addEventListener('click', async () => {
+  const now = new Date();
+  const payload = { format: 'factory-review-edits/1', project: D.project, version: D.version, requirements_sha256: D.requirements_sha256, prototype_sha256: D.prototype_sha256, saved_at: now.toISOString(), edits: edits() };
+  const text = JSON.stringify(payload, null, 2) + '\n';
+  const stamp = now.toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+  const name = D.project + '-review-edits-v' + (D.version || '0') + '-' + stamp + '.json';
+  try {
+    if (window.showSaveFilePicker) {
+      const h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'Review edits', accept: { 'application/json': ['.json'] } }] });
+      const w = await h.createWritable(); await w.write(text); await w.close();
+    } else {
+      const a = el('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: name });
+      document.body.append(a); a.click(); a.remove();
+    }
+    $('count').textContent = 'Saved ' + payload.edits.length + ' change' + (payload.edits.length === 1 ? '' : 's') + ' as ' + name + '. Tell Claude Code in the terminal.';
+  } catch (err) {
+    if (err?.name !== 'AbortError') $('count').textContent = 'Could not save: ' + (err?.message || err);
+  }
+});
+
+$('foot').append(
+  'Best place to save: ', el('code', { text: D.edits_dir }), '. If your browser saves to Downloads instead, Claude Code will find the file there. ',
+  'Generated ' + new Date(D.generated).toLocaleString() + ' from REQUIREMENTS.md v' + (D.version || '?') + '. Your unsaved changes are kept in this browser until you save or discard them.'
+);
+render();
+})();
+</script>
+</body>
+</html>

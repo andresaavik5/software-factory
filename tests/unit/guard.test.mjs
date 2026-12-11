@@ -104,3 +104,48 @@ describe("read and network tools (rules now wired)", () => {
   test("Glob with a home credential pattern is blocked", () => assert.equal(guard({ tool: "Glob", input: { pattern: "~/.aws/*" } }), 2));
   test("WebSearch is blocked for agents", () => assert.equal(guard({ tool: "WebSearch", input: { query: "x" } }), 2));
 });
+
+describe("prototype stage and sign-off lock", () => {
+  const PROJ = join(mkdtempSync(join(tmpdir(), "guard-proj-")), "projects", "demo");
+  const REQ = join(PROJ, ".factory/requirements");
+  const PROTO = join(PROJ, ".factory/prototype");
+  mkdirSync(REQ, { recursive: true });
+  mkdirSync(PROTO, { recursive: true });
+  writeFileSync(join(REQ, "REQUIREMENTS.md"), "# Requirements: demo\nStatus: AWAITING_HUMAN_SIGNOFF · Version: 1\nWeb interface: yes\n");
+  const hash = () => spawnSync(join(ROOT, "tools/requirements-review/signoff-hash.sh"), ["--dir", PROJ], { encoding: "utf8" }).stdout.match(/requirements_sha256=(\w+)/)[1];
+  const write = (agent, file) => guard({ tool: "Write", agent, input: { file_path: file, content: "x" } });
+  const signoff = (h) => writeFileSync(join(REQ, "SIGNOFF.json"), JSON.stringify({ requirements_sha256: h }));
+  const unsign = () => spawnSync("rm", ["-f", join(REQ, "SIGNOFF.json")]);
+
+  test("prototyper writes inside .factory/prototype", () => { unsign(); assert.equal(write("prototyper", join(PROTO, "index.html")), 0); });
+  test("prototyper may not write elsewhere", () => {
+    assert.equal(write("prototyper", join(REQ, "REQUIREMENTS.md")), 2);
+    assert.equal(write("prototyper", join(PROJ, "src/app.ts")), 2);
+  });
+  test("prototyper shell writes must name the prototype folder", () => {
+    assert.equal(bash(`cp a.html ${PROJ}/src/`, OUTSIDE, "prototyper"), 2);
+    assert.equal(bash(`cp a.html ${PROTO}/b.html`, OUTSIDE, "prototyper"), 0);
+  });
+  test("the prototype is frozen after sign-off", () => { signoff(hash()); assert.equal(write("prototyper", join(PROTO, "index.html")), 2); unsign(); });
+  test("developer may not read, search or copy the prototype", () => {
+    assert.equal(guard({ tool: "Read", input: { file_path: join(PROTO, "index.html") } }), 2);
+    assert.equal(guard({ tool: "Grep", input: { pattern: "x", path: join(PROJ, ".factory/prototype") } }), 2);
+    assert.equal(guard({ tool: "Glob", input: { pattern: "*.html", path: PROTO } }), 2);
+    assert.equal(bash(`cp ${PROTO}/index.html ${PROJ}/src/`, OUTSIDE), 2);
+    assert.equal(bash("cat .factory/prototype/prototype.css", PROJ), 2);
+    assert.equal(write("developer", join(PROTO, "x.html")), 2);
+  });
+  test("developer still reads the requirements", () => assert.equal(guard({ tool: "Read", input: { file_path: join(REQ, "REQUIREMENTS.md") } }), 0));
+  test("test-designer is blocked without a sign-off", () => { unsign(); assert.equal(write("test-designer", join(PROJ, "tests/acceptance/a.test.ts")), 2); });
+  test("test-designer is blocked when the sign-off hash no longer matches", () => { signoff("0".repeat(64)); assert.equal(write("test-designer", join(PROJ, "tests/acceptance/a.test.ts")), 2); });
+  test("test-designer writes once the matching sign-off exists", () => { signoff(hash()); assert.equal(write("test-designer", join(PROJ, "tests/acceptance/a.test.ts")), 0); });
+  test("filling in the Status line keeps the sign-off valid", () => {
+    signoff(hash());
+    writeFileSync(join(REQ, "REQUIREMENTS.md"), "# Requirements: demo\nStatus: SIGNED_OFF · Version: 1 · Sign-off decision ID: ABCD1234\nWeb interface: yes\n");
+    assert.equal(write("test-designer", join(PROJ, "tests/acceptance/a.test.ts")), 0);
+  });
+  test("any other change to the requirements voids the sign-off", () => {
+    writeFileSync(join(REQ, "REQUIREMENTS.md"), "# Requirements: demo\nStatus: SIGNED_OFF · Version: 1\nWeb interface: no\n");
+    assert.equal(write("test-designer", join(PROJ, "tests/acceptance/a.test.ts")), 2);
+  });
+});

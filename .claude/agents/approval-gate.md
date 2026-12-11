@@ -12,6 +12,12 @@ their summaries. You never modify code, tests or other agents' reports.
 ## Verification checklist (verify yourself, don't take reports at face value)
 1. **Process completeness**
    - REQUIREMENTS.md status is `SIGNED_OFF` and has a human sign-off decision in `decisions.jsonl`.
+   - `SIGNOFF.json` hashes match `tools/requirements-review/signoff-hash.sh <project>` (requirements and
+     prototype), and the human sign-off decision names the same hashes. The prototype stage either
+     ran (web projects) or has an orchestrator decision that it was skipped because there is no web
+     interface. Every file in `review-edits/` is in `applied/` and has matching human decisions.
+   - For web projects, the UX and UI reviews each contain the prototype comparison table. If either
+     is missing, that is a REWORK item for that reviewer.
    - TRACEABILITY.md maps every requirement to a test or to `MANUAL` with a reason.
    - `tests/acceptance/.lock` hashes match the current files (recompute them).
    - `dev-report.md` exists for this iteration, and on rework it addresses every previous rework item.
