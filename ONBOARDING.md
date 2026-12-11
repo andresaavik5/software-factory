@@ -8,7 +8,11 @@ Plan about 2 hours. At the end `bin/vaiva doctor` passes and you have done the p
    Sign in with your personal SSO role (`aws sso login --profile vaiva-sso`) and use Bedrock in an EU
    region (`CLAUDE_CODE_USE_BEDROCK=1`, `AWS_REGION=eu-north-1`).
 3. Create a personal SSH signing key, configure git (`gpg.format ssh`, `user.signingkey`,
-   `commit.gpgsign true`) and add the key to GitLab as a signing key.
+   `commit.gpgsign true`) and add the key to GitLab as a signing key. Store your personal GitLab token
+   in a credential helper configured in your **global** git config (for example
+   `git config --global credential.helper osxkeychain`, then `git credential approve`). The workbench
+   ignores system and repository git config when it reads the token, so a helper that only Xcode's
+   system config names is not used.
 4. Check out the latest release tag of this repository. Sign in to the panel API with
    `bin/vaiva login` (pipe the access token in).
 5. Read the device declaration: no cluster or registry credentials on this device, VAIVA work only on

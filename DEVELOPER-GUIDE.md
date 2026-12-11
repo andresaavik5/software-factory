@@ -4,7 +4,11 @@ Developers can check an app before handing it to VAIVA. The kit needs no VAIVA c
 contacts no VAIVA service.
 
 ## Install (one command)
-    claude plugin marketplace add tervisekassa/vaiva-factory && claude plugin install vaiva-dev@vaiva
+    claude plugin marketplace add https://github.com/tervisekassa/vaiva-factory.git#kit-release && claude plugin install vaiva-dev@vaiva
+
+The `kit-release` branch holds the assembled kit (plugin, `bin/vaiva-dev`, rules and standards). The
+factory release job rebuilds and publishes it on every release tag, so `claude plugin marketplace
+update vaiva` picks up patches.
 
 ## Use
 - `bin/vaiva-dev doctor --json`: checks Claude Code, a rootless container runtime and the kit images.

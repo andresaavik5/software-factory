@@ -25,6 +25,9 @@ rule, shared by the workbench and the kit, so `rules/` must not be duplicated un
 ## Consequences: security & maintenance cost
 - New dependencies (direct/transitive): none · Maintainer health: n/a · Patch frequency: every kit
   release rebuilds from the manifest · Exit cost: low.
-- Open item: publishing the assembled marketplace for each tag (release step) is wired in CI only as
-  far as the build; the publication target (riigipilv Git or registry) awaits the platform decision
-  in ARCH-9.
+- Publication (iteration 3, ARCH-5): the release job runs `tools/build-kit/release.mjs`, which commits
+  the assembled tree to the `kit-release` branch (git plumbing, deterministic: an unchanged kit is not
+  re-committed), and pushes it. `DEVELOPER-GUIDE.md` installs from `<repo url>#kit-release`.
+  `tests/unit/kit-release.test.mjs` resolves the guide's command to that branch, clones it, installs the
+  plugin into a scratch directory and runs `doctor`. Needs validation on the first real release: that
+  the pinned Claude Code version accepts the `<git url>#<ref>` form of `plugin marketplace add`.

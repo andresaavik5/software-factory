@@ -69,42 +69,142 @@ if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|[:space:]])gh[[:space:]]+(pr[[:sp
 fi
 
 # ---------- Repository code never runs on the host (CONTRACT sections 22 and 24, FR-033 AC-3, SEC-004, SEC-F-2) ----------
-# Applies to everyone, including the orchestrator (no agent_type), and independently of cwd: a command
-# is "in the working copy" when it runs inside VAIVA_WORKDIR or names a path inside it.
-if [[ "$tool" == "Bash" && -n "${VAIVA_WORKDIR:-}" ]]; then
-  wd="${VAIVA_WORKDIR%/}"
+# Applies to everyone, including the orchestrator (no agent_type), and independently of cwd. In a VAIVA
+# run (VAIVA_WORKDIR set) every command that runs in the working copy or names it is matched against an
+# ALLOWLIST: the factory's own bin/vaiva alone (sandbox and the checks), read-only git with the safe
+# flags, and a short list of read-only tools. Everything else is refused. $VAIVA_WORKDIR, ~, `cd` and
+# relative paths are resolved before matching; unknown expansions count as "in the working copy".
+factory_root="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)"
+norm_path() { # norm_path <path> <base dir>: absolute, without . and .. (no symlink resolution)
+  local p="$1" x out=() r="" i
+  [[ "$p" == "~" || "$p" == "~/"* ]] && p="${HOME}${p#\~}"
+  [[ "$p" != /* ]] && p="$2/$p"
+  local IFS=/
+  for x in $p; do
+    case "$x" in
+      ""|.) ;;
+      ..) [[ ${#out[@]} -gt 0 ]] && unset "out[$((${#out[@]} - 1))]" ;;
+      *) out[${#out[@]}]="$x" ;;
+    esac
+  done
+  for i in "${out[@]}"; do r="$r/$i"; done
+  echo "${r:-/}"
+}
+phys_path() { # physical path of an existing file or directory (symlinks resolved), else the input
+  local p="$1"
+  if [[ -d "$p" ]]; then (cd "$p" 2>/dev/null && pwd -P) || echo "$p"
+  elif [[ -e "$p" ]]; then echo "$(cd "$(dirname "$p")" 2>/dev/null && pwd -P)/$(basename "$p")"
+  else echo "$p"; fi
+}
+if [[ -n "${VAIVA_WORKDIR:-}" ]]; then
+  wd="$(norm_path "${VAIVA_WORKDIR%/}" /)"
+  wd_phys="$(phys_path "$wd")"
+  under_wd() { case "$1/" in "$wd/"*|"$wd_phys/"*) return 0 ;; esac; local q; q="$(phys_path "$1")"; case "$q/" in "$wd/"*|"$wd_phys/"*) return 0 ;; esac; return 1; }
   run_cwd="$(jq -r '.cwd // ""' <<<"$input")"
-  in_work=false
-  case "$run_cwd/" in "$wd/"*) in_work=true ;; esac
-  case "$cmd" in *"$wd"*) in_work=true ;; esac
-  # The sandbox entry point, alone (no chaining), is the only way to run repository code.
-  sandbox_only=false
-  if grep -Eq '^[[:space:]]*[^[:space:];&|]*bin/vaiva[[:space:]]+sandbox([[:space:]]|$)' <<<"$cmd" && ! grep -Eq '[;&|`]|\$\(' <<<"$cmd"; then
-    sandbox_only=true
+  [[ -z "$run_cwd" ]] && run_cwd="$PWD"
+  run_cwd="$(norm_path "$run_cwd" /)"
+
+  # Agent file writes into the working copy's .git or .claude are refused (SEC-F-2, SEC-F-16).
+  if $is_write; then
+    wpath="$(norm_path "$path" "$run_cwd")"
+    case "$wpath/" in "$wd/.git/"*|"$wd/.claude/"*|"$wd_phys/.git/"*|"$wd_phys/.claude/"*)
+      block "the working copy's .git and .claude are not writable by agents" ;;
+    esac
   fi
-  if $in_work && ! $sandbox_only; then
-    # A command position: start, after ; & | ( ` $( or a quote (sh -c '...'), optionally behind env / /usr/bin/env and VAR=value.
-    cpos='(^|[;&|(`"'"'"']|\$\()[[:space:]]*((/usr/bin/)?env([[:space:]]+-[^[:space:]]+)*([[:space:]]+[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*)*[[:space:]]+)?'
-    runners='(npm|npx|node|yarn|pnpm|corepack|mvn|\./mvnw|mvnw|java|gradle|\./gradlew|gradlew|make|python|python3|perl|ruby|php|deno|bun|go|tsx|ts-node)'
-    if grep -Eq "${cpos}${runners}([[:space:];&|)'\"]|$)" <<<"$cmd" \
-       || grep -Eq "${cpos}(ba|z|da)?sh[[:space:]]+[^-[:space:]]" <<<"$cmd" \
-       || grep -Eq "${cpos}\./[^[:space:]]" <<<"$cmd"; then
-      block "repository code runs only through bin/vaiva sandbox"
+fi
+if [[ "$tool" == "Bash" && -n "${VAIVA_WORKDIR:-}" ]]; then
+  # Resolve the working directory variable, then decide whether the command touches the working copy.
+  ecmd="${cmd//\$\{VAIVA_WORKDIR\}/$wd}"
+  ecmd="${ecmd//\$VAIVA_WORKDIR/$wd}"
+  in_work=false
+  under_wd "$run_cwd" && in_work=true
+  # Command substitution, or any variable other than HOME/PWD, cannot be resolved here: fail closed.
+  if grep -Eq '`|\$\(|<\(|>\(' <<<"$ecmd" || grep -Eq '\$\{?[A-Za-z_]' <<<"$(sed -E 's/\$\{?(HOME|PWD|CLAUDE_PROJECT_DIR)\}?//g' <<<"$ecmd")"; then
+    in_work=true
+  fi
+  if ! $in_work; then
+    # Every path-like token, resolved against the cwd as it changes through `cd`.
+    cur="$run_cwd"
+    prev=""
+    set -f
+    for tok in $(tr "\"'(){};&|<>=,:" ' ' <<<"$ecmd"); do
+      tok="${tok//\$\{HOME\}/$HOME}"; tok="${tok//\$HOME/$HOME}"
+      tok="${tok//\$\{PWD\}/$run_cwd}"; tok="${tok//\$PWD/$run_cwd}"
+      tok="${tok//\$\{CLAUDE_PROJECT_DIR\}/${CLAUDE_PROJECT_DIR:-}}"; tok="${tok//\$CLAUDE_PROJECT_DIR/${CLAUDE_PROJECT_DIR:-}}"
+      case "$tok" in
+        -*|*://*) prev="$tok"; continue ;;
+      esac
+      p="$(norm_path "$tok" "$cur")"
+      if under_wd "$p"; then in_work=true; break; fi
+      [[ "$prev" == "cd" || "$prev" == "pushd" ]] && cur="$p"
+      prev="$tok"
+    done
+    set +f
+  fi
+
+  if $in_work; then
+    allowed=false
+    bin_re="^[[:space:]]*(node[[:space:]]+)?([^[:space:]]*bin/vaiva)[[:space:]]+([a-z-]+)([[:space:]]|$)"
+    if [[ "$ecmd" =~ $bin_re ]] && ! grep -Eq '[;&|`<>]|\$\(' <<<"$ecmd"; then
+      # The factory's own CLI, alone. A bin/vaiva inside the working copy is repository code.
+      vaiva_bin="$(norm_path "${BASH_REMATCH[2]}" "$run_cwd")"
+      [[ "$vaiva_bin" == "$factory_root/bin/vaiva" || "$(phys_path "$vaiva_bin")" == "$(phys_path "$factory_root/bin/vaiva")" ]] && allowed=true
     fi
-    # Host git in the working copy: only read-only subcommands, or with hooks and fsmonitor switched off.
-    if grep -Eq "${cpos}git([[:space:]]|$)" <<<"$cmd" \
-       && ! grep -Eq "${cpos}git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?(log|show|ls-files|ls-tree|rev-parse|cat-file|blame|rev-list|show-ref|for-each-ref)([[:space:]]|$)" <<<"$cmd" \
-       && ! { grep -q 'core.hooksPath=/dev/null' <<<"$cmd" && grep -q 'core.fsmonitor=false' <<<"$cmd"; }; then
-      block "git in the working copy must run with -c core.hooksPath=/dev/null -c core.fsmonitor=false (or be read-only)"
+    if ! $allowed; then
+      # No substitution, process substitution, here-docs or file redirection (other than /dev/null).
+      if grep -Eq '`|\$\(|<\(|>\(|<<' <<<"$ecmd" || grep -q '>' <<<"$cmd_clean"; then
+        block "in the working copy only read-only commands are allowed; repository code runs only through bin/vaiva sandbox"
+      fi
+      readonly_re='^(ls|cat|head|tail|wc|grep|rg|jq|pwd|cd|find|stat|file|diff|sort|uniq|echo|true|test|basename|dirname|realpath|cmp|shasum|sha256sum)$'
+      safe_c_re='^(core\.hooksPath=/dev/null|core\.fsmonitor=false|protocol\.ext\.allow=never|core\.untrackedCache=false|core\.pager=cat)$'
+      git_ro_re='^(log|show|ls-files|ls-tree|rev-parse|cat-file|blame|rev-list|show-ref|for-each-ref|status|diff)$'
+      while IFS= read -r segment; do
+        read -r -a w <<<"$segment"
+        [[ ${#w[@]} -eq 0 ]] && continue
+        c0="${w[0]}"
+        if [[ "$c0" == "git" ]]; then
+          i=1; hooks_off=false; fsmon_off=false
+          while [[ $i -lt ${#w[@]} ]]; do
+            case "${w[$i]}" in
+              -c) i=$((i + 1)); v="${w[$i]:-}"
+                  [[ "$v" =~ $safe_c_re ]] || block "git in the working copy may only set the safe -c options (got: $v)"
+                  [[ "$v" == "core.hooksPath=/dev/null" ]] && hooks_off=true
+                  [[ "$v" == "core.fsmonitor=false" ]] && fsmon_off=true ;;
+              -C) i=$((i + 1)) ;;
+              --no-pager) ;;
+              -*) block "git in the working copy: option ${w[$i]} is not allowed" ;;
+              *) break ;;
+            esac
+            i=$((i + 1))
+          done
+          sub="${w[$i]:-}"
+          [[ "$sub" =~ $git_ro_re ]] || block "git in the working copy is limited to read-only subcommands (got: ${sub:-none})"
+          { $hooks_off && $fsmon_off; } || block "git in the working copy must run with -c core.hooksPath=/dev/null -c core.fsmonitor=false"
+          grep -Eq -- '(^|[[:space:]])--(output|ext-diff|textconv)' <<<"$segment" && block "git in the working copy: no external diff, textconv or output files"
+          continue
+        fi
+        [[ "$c0" =~ $readonly_re ]] || block "repository code runs only through bin/vaiva sandbox; in the working copy only read-only commands are allowed (got: $c0)"
+        if [[ "$c0" == "find" ]] && grep -Eq -- '(^|[[:space:]])-(exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)([[:space:]]|$)' <<<"$segment"; then
+          block "find in the working copy may not execute, delete or write"
+        fi
+        if [[ "$c0" == "rg" ]] && grep -Eq -- '(^|[[:space:]])--pre([[:space:]=]|$)' <<<"$segment"; then
+          block "rg --pre runs a program; not allowed in the working copy"
+        fi
+        if [[ "$c0" == "sort" ]] && grep -Eq -- '(^|[[:space:]])(-o|--output)' <<<"$segment"; then
+          block "sort may not write files in the working copy"
+        fi
+      done < <(awk '{ gsub(/&&|\|\||[;&|]/, "\n"); print }' <<<"$ecmd")
     fi
   fi
 fi
+
 
 [[ -z "$agent" ]] && exit 0   # orchestrator, or identity not available
 
 # ---------- VAIVA workbench rules for every subagent (CONTRACT section 22, FR-033 AC-3, SEC-005) ----------
 # Decisions depend only on the tool call itself, never on text in repository content.
-read_path="$(jq -r '.tool_input.file_path // .tool_input.path // .tool_input.notebook_path // ""' <<<"$input")"
+# Read, Grep, Glob and NotebookRead: the path, and for Glob also the pattern (a glob can name a home dot-dir).
+read_path="$(jq -r '[.tool_input.file_path, .tool_input.path, .tool_input.notebook_path, (if .tool_name == "Glob" then .tool_input.pattern else null end)] | map(select(. != null)) | join(" ")' <<<"$input")"
 seg='(^|[;&|(`]|\$\()[[:space:]]*'
 if [[ "$tool" == "Bash" ]]; then
   grep -Eq '(^|[;&|[:space:]])git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)*[[:space:]]+push([[:space:]]|$)' <<<"$cmd" && block "agents may not push"

@@ -39,7 +39,11 @@ async function main() {
     case "doctor": {
       const d = await doctor({ accept: flags["accept-declaration"] === true });
       if (flags.json) out(d);
-      else for (const c of d.checks) process.stdout.write(`${c.status.padEnd(4)} ${c.id}${c.hint ? ` - ${c.hint}` : ""}\n`);
+      else {
+        for (const c of d.checks) process.stdout.write(`${c.status.padEnd(4)} ${c.id}${c.hint ? ` - ${c.hint}` : ""}\n`);
+        // ARCH-3: patch releases (for example new image digests) are tagged by CI; say when this checkout is behind.
+        if (d.newerRelease) process.stdout.write(`warn release-current - ${d.newerRelease} is available (this is ${versionInfo().version}): git fetch --tags && git checkout ${d.newerRelease}\n`);
+      }
       if (!d.ok) process.exitCode = 1;
       return;
     }

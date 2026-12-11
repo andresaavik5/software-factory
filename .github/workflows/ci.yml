@@ -25,7 +25,7 @@ jobs:
       - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
       - name: Semgrep SAST (explicit rule packs, fails on findings)
-        run: pipx run semgrep==1.120.0 scan --metrics=off --error --config p/javascript --config p/nodejs --config p/owasp-top-ten --config p/secrets --config p/bash --config p/dockerfile --config p/github-actions bin lib tools images .claude/hooks .github
+        run: pipx run semgrep==1.188.0 scan --metrics=off --error --config p/javascript --config p/nodejs --config p/owasp-top-ten --config p/secrets --config .semgrep/bash.yml --config p/dockerfile --config p/github-actions bin lib tools images .claude/hooks .github
 
   workbench-acceptance:
     # The locked workbench acceptance tests live in the panel repository and run against this checkout.
@@ -64,47 +64,157 @@ jobs:
           node bin/vaiva check inventory --repo health-check-copy | jq -e 'type == "object"'
 
   images:
-    # ARCH-2, SMB-SUP-1: build, scan, SBOM, sign the workbench images. A release tag is refused while
-    # any placeholder digest remains in a Dockerfile or lock file.
+    # ARCH-2/ARCH-3, SMB-SUP-1, SMB-DEP-4, ADR-F-003: build, scan, SBOM and sign the workbench images in
+    # the one authoritative registry (registry.riigipilv.ee/vaiva, the registry the locks reference), then
+    # hand the digests to lock-writeback. Runs on main only; a merged write-back does not rebuild.
     needs: [checks, workbench-acceptance]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'chore(lock)')
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
       id-token: write
-      attestations: write
     strategy:
-      matrix: { profile: [typescript, java-spring] }
+      matrix:
+        include:
+          - { profile: typescript, tag: "26" }
+          - { profile: java-spring, tag: "21" }
+    env:
+      IMAGE: registry.riigipilv.ee/vaiva/workbench-${{ matrix.profile }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
-      - name: Release gate - no placeholder digests
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Base images must be digest-pinned (placeholders waived until GitLab, decision 4BA148DF)
         run: |
-          if grep -nE '@sha256:(0{64}|1{64}|2{64})' images/*/Dockerfile vaiva.lock.json kit/vaiva-dev.lock.json; then
-            echo "::error::placeholder digests remain; resolve them before tagging a release"; exit 1
+          if grep -nE '@sha256:([0-9a-f])\1{63}' images/workbench-${{ matrix.profile }}/Dockerfile; then
+            echo "::warning::placeholder base digest; Renovate resolves it on GitLab. Image build skipped."; echo "SKIP=1" >> "$GITHUB_ENV"
           fi
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        if: env.SKIP != '1'
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+        if: env.SKIP != '1'
+        with: { registry: registry.riigipilv.ee, username: "${{ secrets.RIIGIPILV_REGISTRY_USER }}", password: "${{ secrets.RIIGIPILV_REGISTRY_PASSWORD }}" }
       - id: build
+        if: env.SKIP != '1'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: images/workbench-${{ matrix.profile }}
           push: true
-          tags: ghcr.io/${{ github.repository }}/workbench-${{ matrix.profile }}:${{ github.sha }}
+          tags: ${{ env.IMAGE }}:${{ matrix.tag }},${{ env.IMAGE }}:${{ github.sha }}
           provenance: mode=max
           sbom: true
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with: { image-ref: "ghcr.io/${{ github.repository }}/workbench-${{ matrix.profile }}@${{ steps.build.outputs.digest }}", severity: "HIGH,CRITICAL", exit-code: "1" }
+        if: env.SKIP != '1'
+        with: { image-ref: "${{ env.IMAGE }}@${{ steps.build.outputs.digest }}", severity: "HIGH,CRITICAL", exit-code: "1" }
       - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with: { image: "ghcr.io/${{ github.repository }}/workbench-${{ matrix.profile }}@${{ steps.build.outputs.digest }}", format: cyclonedx-json, output-file: sbom.cdx.json }
+        if: env.SKIP != '1'
+        with: { image: "${{ env.IMAGE }}@${{ steps.build.outputs.digest }}", format: cyclonedx-json, output-file: sbom.cdx.json }
       - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+        if: env.SKIP != '1'
       - name: Sign image and attach SBOM
-        env: { IMG: "ghcr.io/${{ github.repository }}/workbench-${{ matrix.profile }}@${{ steps.build.outputs.digest }}" }
+        if: env.SKIP != '1'
+        env: { REF: "${{ env.IMAGE }}@${{ steps.build.outputs.digest }}" }
         run: |
-          cosign sign --yes "$IMG"
-          cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "$IMG"
-      - name: Digest for the lock files
-        run: echo "workbench-${{ matrix.profile }} ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          cosign sign --yes "$REF"
+          cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "$REF"
+          mkdir -p digest && echo "${{ steps.build.outputs.digest }}" > "digest/${{ matrix.profile }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: env.SKIP != '1'
+        with: { name: "digest-${{ matrix.profile }}", path: digest/, retention-days: 1 }
+
+  lock-writeback:
+    # ARCH-3: write the signed digests back to vaiva.lock.json and kit/vaiva-dev.lock.json on a branch,
+    # open a PR and enable auto-merge; branch protection merges it when CI is green. The bot token (a
+    # GitHub App installation token with contents + pull-requests write) is needed so the PR runs CI.
+    needs: [images]
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { token: "${{ secrets.FACTORY_BOT_TOKEN }}" }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { pattern: "digest-*", path: digest, merge-multiple: true }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "26" }
+      - name: Write back, commit, PR with auto-merge
+        env: { GH_TOKEN: "${{ secrets.FACTORY_BOT_TOKEN }}" }
+        run: |
+          args=""
+          for p in typescript java-spring; do [ -f "digest/$p" ] && args="$args --$p $(cat "digest/$p")"; done
+          [ -n "$args" ] || { echo "no new digests"; exit 0; }
+          node tools/lock-writeback/writeback.mjs $args
+          git diff --quiet && { echo "locks already current"; exit 0; }
+          branch="ci/lock-digests-${GITHUB_SHA::12}"
+          git config user.name "vaiva-factory-bot"; git config user.email "vaiva-factory-bot@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "chore(lock): workbench image digests from ${GITHUB_SHA::12}"
+          git push origin "$branch"
+          gh pr create --title "chore(lock): workbench image digests from ${GITHUB_SHA::12}" --body "Signed, scanned images built by factory CI run ${GITHUB_RUN_ID}." --head "$branch" --base main
+          gh pr merge --auto --squash "$branch"
+
+  tag-patch:
+    # ARCH-3: a merged digest write-back is a patch release. The tag push starts the release job.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'chore(lock)')
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { token: "${{ secrets.FACTORY_BOT_TOKEN }}", fetch-depth: 0 }
+      - name: Tag the next patch version
+        run: |
+          last="$(git tag --list 'v*.*.*' --sort=-v:refname | head -n1)"
+          IFS=. read -r maj min pat <<<"${last#v}"
+          next="v${maj:-0}.${min:-0}.$(( ${pat:-0} + 1 ))"
+          git tag "$next" "$GITHUB_SHA"
+          git push origin "refs/tags/$next"
+
+  release:
+    # On a release tag: no placeholder may remain, every locked workbench image must carry a valid
+    # signature from this repository's CI, and the assembled kit is published to the kit-release branch
+    # (the DEVELOPER-GUIDE install source, ARCH-5).
+    needs: [checks, workbench-acceptance]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { token: "${{ secrets.FACTORY_BOT_TOKEN }}", fetch-depth: 0 }
+      - name: Release gate - no placeholder digests (decision 4BA148DF keeps this refusal)
+        run: |
+          if grep -nE '@sha256:([0-9a-f])\1{63}' images/*/Dockerfile vaiva.lock.json kit/vaiva-dev.lock.json; then
+            echo "::error::placeholder digests remain; resolve them before tagging a release"; exit 1
+          fi
+      - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+      - name: Locked workbench images are signed by this repository's CI
+        run: |
+          for ref in $(jq -r '.images | to_entries[] | select(.key != "proxy") | .value' vaiva.lock.json); do
+            cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/" "$ref" > /dev/null
+          done
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "26" }
+      - name: Publish the assembled kit to kit-release
+        run: |
+          git config user.name "vaiva-factory-bot"; git config user.email "vaiva-factory-bot@users.noreply.github.com"
+          git fetch origin kit-release:kit-release || true
+          node tools/build-kit/release.mjs --repo . --branch kit-release --message "vaiva-dev kit for ${GITHUB_REF_NAME}"
+          git push origin kit-release
+
+  sandbox-smoke:
+    # ARCH-4: a real rootless-podman run of both profiles, install phase included (registry proxy).
+    # Skipped while the lock still holds placeholder digests (decision 4BA148DF).
+    needs: [checks]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "26" }
+      - name: Install phase and run phase for both profiles
+        env: { VAIVA_CONTAINER_RUNTIME: podman }
+        run: |
+          if grep -qE '@sha256:([0-9a-f])\1{63}' vaiva.lock.json; then echo "::notice::placeholder digests; smoke test skipped"; exit 0; fi
+          mkdir -p /tmp/ts && echo '{"name":"s","version":"1.0.0","dependencies":{"ms":"2.1.3"}}' > /tmp/ts/package.json
+          node bin/vaiva sandbox --repo /tmp/ts --phase install -- npm install --ignore-scripts
+          node bin/vaiva sandbox --repo /tmp/ts -- node -e "require('ms')"
+          mkdir -p /tmp/jv && printf '<project><modelVersion>4.0.0</modelVersion><groupId>s</groupId><artifactId>s</artifactId><version>1</version></project>' > /tmp/jv/pom.xml
+          node bin/vaiva sandbox --repo /tmp/jv --phase install -- mvn -B -q dependency:go-offline
