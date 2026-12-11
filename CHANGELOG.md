@@ -1,6 +1,12 @@
 # Changelog
 
 ## [Unreleased]
+- Factory pipeline: a `prototyper` agent (static HTML/CSS prototype for web projects, screens tagged with
+  requirement IDs) and a requirements review loop. The human edits a local `review.html` in place, every
+  saved edit is logged as a human decision, and sign-off is recorded against a hash of the requirements and
+  the prototype (`SIGNOFF.json`). New stages `prototype` and `requirements-review`; the guard blocks the
+  test-designer until a matching sign-off exists, keeps the developer out of `.factory/prototype/` and freezes
+  the prototype after sign-off. The UX and UI reviews compare the build with the signed-off prototype (ADR-F-004).
 - Guard: registered for every tool. In a VAIVA run the working copy is an allowlist, and agents may not
   write the working copy's `.git` or `.claude` (SEC-F-2).
 - `publish` checks the working copy's `.git` before preflight. The credential helper and doctor git calls

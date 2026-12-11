@@ -247,8 +247,27 @@ if $is_write && [[ "$path" == */tests/acceptance/.lock ]] && [[ "$agent" != "tes
   block "only test-designer may write the acceptance-test lock"
 fi
 
+# Project root of a path under projects/<name>/ (empty if the path is elsewhere).
+project_of() { sed -nE 's#^(.*/projects/[a-z0-9][a-z0-9-]*)(/.*)?$#\1#p' <<<"$1"; }
+# A sign-off is valid while SIGNOFF.json's requirements hash matches REQUIREMENTS.md now.
+signoff_valid() {
+  local pdir="$1" want have
+  [[ -f "$pdir/.factory/requirements/SIGNOFF.json" ]] || return 1
+  want="$(jq -r '.requirements_sha256 // ""' "$pdir/.factory/requirements/SIGNOFF.json" 2>/dev/null)"
+  have="$("$factory_root/tools/requirements-review/signoff-hash.sh" --dir "$pdir" 2>/dev/null | sed -n 's/^requirements_sha256=//p')"
+  [[ -n "$want" && "$want" == "$have" ]]
+}
+proto_re='\.factory/+prototype([/[:space:]"'"'"']|$)'
+
 case "$agent" in
   developer)
+    # The prototype is a throwaway review aid: the developer builds from the requirements and the
+    # locked tests, and may not read, search or copy .factory/prototype/.
+    case "$tool" in
+      Read|Grep|Glob|NotebookRead) grep -Eq "$proto_re" <<<"$read_path " && block "developer may not read or copy the prototype; build from REQUIREMENTS.md and the acceptance tests" ;;
+      Bash) grep -Eq "$proto_re" <<<"$cmd " && block "developer may not read or copy the prototype; build from REQUIREMENTS.md and the acceptance tests" ;;
+    esac
+    if $is_write && [[ "$path" == */.factory/prototype/* ]]; then block "only the prototyper may write the prototype"; fi
     if $is_write && [[ "$path" == */tests/acceptance/* ]]; then
       block "developer may not modify acceptance tests. Report TEST_DISPUTE instead."
     fi
@@ -285,6 +304,24 @@ case "$agent" in
   test-designer)
     if $is_write && [[ "$path" == */projects/*/src/* ]]; then
       block "test-designer may not write implementation code"
+    fi
+    if $is_write && [[ "$path" == */.factory/prototype/* ]]; then block "only the prototyper may write the prototype"; fi
+    # Tests wait for the human's sign-off on exactly these requirements.
+    pdir="$(project_of "$path")"
+    if $is_write && [[ -n "$pdir" ]] && ! signoff_valid "$pdir"; then
+      block "no valid requirements sign-off: .factory/requirements/SIGNOFF.json is missing or its hash no longer matches REQUIREMENTS.md. Return BLOCKED so the orchestrator goes back to the requirements review"
+    fi
+    ;;
+  prototyper)
+    if $is_write && [[ "$path" != */.factory/prototype/* ]]; then
+      block "prototyper may only write under .factory/prototype/"
+    fi
+    if [[ "$tool" == "Bash" ]] && mutates && ! grep -Eq "$proto_re|record-decision\.sh" <<<"$cmd "; then
+      block "prototyper shell commands that write must target .factory/prototype/ (name that path in the command)"
+    fi
+    pdir="$(project_of "$path")"
+    if $is_write && [[ -n "$pdir" && -f "$pdir/.factory/requirements/SIGNOFF.json" ]]; then
+      block "the prototype is frozen after sign-off; it changes only when the requirements reopen"
     fi
     ;;
 esac

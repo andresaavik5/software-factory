@@ -26,9 +26,11 @@ const walk = (d, out = []) => {
 };
 const KINDS = ['architecture', 'security', 'code', 'ux', 'ui'];
 const EST = (() => { try { return JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'estimates.json'), 'utf8')); } catch { return {}; } })();
-const STAGES = ['requirements', 'tests', 'development', 'review', 'approval', 'release'];
-const WEIGHTS = { requirements: 10, tests: 15, development: 45, review: 10, approval: 10, release: 10 };
-const PHASE = { 'requirements-analyst': 'Requirements', 'test-designer': 'Tests', developer: 'Development', 'approval-gate': 'Approval' };
+const STAGES = ['requirements', 'prototype', 'requirements-review', 'tests', 'development', 'review', 'approval', 'release'];
+const WEIGHTS = { requirements: 6, prototype: 4, 'requirements-review': 4, tests: 12, development: 44, review: 10, approval: 10, release: 10 };
+// stages before the first iteration that belong to the requirements phase (interview, prototype, review loop and sign-off)
+const REQ_STAGES = ['requirements', 'prototype', 'requirements-review'];
+const PHASE = { 'requirements-analyst': 'Requirements', prototyper: 'Prototype', 'test-designer': 'Tests', developer: 'Development', 'approval-gate': 'Approval' };
 for (const k of KINDS) PHASE[`${k}-reviewer`] = 'Reviews';
 
 // ---- requirements: FR acceptance criteria + SEC/NFR items --------------------------------------
@@ -190,8 +192,8 @@ function findings(file) {
 // ---- narrative: current state, waiting-on, timeline segments ----------------------------------
 // Pipeline agents (the factory's own roles). The orchestrator and helper agents are reported
 // separately, because their tool calls are not stage work.
-const PIPELINE = ['requirements-analyst', 'test-designer', 'developer', 'approval-gate', ...KINDS.map((k) => `${k}-reviewer`)];
-const STAGE_AGENT = { requirements: ['requirements-analyst'], tests: ['test-designer'], development: ['developer'], review: KINDS.map((k) => `${k}-reviewer`), approval: ['approval-gate'] };
+const PIPELINE = ['requirements-analyst', 'prototyper', 'test-designer', 'developer', 'approval-gate', ...KINDS.map((k) => `${k}-reviewer`)];
+const STAGE_AGENT = { requirements: ['requirements-analyst'], prototype: ['prototyper'], 'requirements-review': ['requirements-analyst', 'prototyper'], tests: ['test-designer'], development: ['developer'], review: KINDS.map((k) => `${k}-reviewer`), approval: ['approval-gate'] };
 const isStart = (r) => /^(started\b|gate re-run$)/i.test(r || '');
 function narrative(dir, state, req, decisions) {
   const created = state.created ? Date.parse(state.created) : null;
@@ -202,9 +204,9 @@ function narrative(dir, state, req, decisions) {
   const segs = [];
   let prev = null;
   for (const x of hist) {
-    const reopen = x.stage === 'requirements' && x.it > 0 && prev && prev.stage !== 'requirements';
+    const reopen = x.stage === 'requirements' && x.it > 0 && prev && !REQ_STAGES.includes(prev.stage);
     let cur = segs.at(-1);
-    const phase = x.stage === 'requirements' ? 'requirements' : 'tests';
+    const phase = REQ_STAGES.includes(x.stage) ? 'requirements' : 'tests';
     if (!cur || reopen || (x.it !== cur.it && cur.kind !== 'setup') || (cur.kind === 'setup' && (x.it !== 0 || (phase === 'tests' && cur.phase !== 'tests')))) {
       cur = { kind: x.it === 0 ? 'setup' : reopen ? 'reqchange' : 'iteration', phase: x.it === 0 ? phase : null, it: x.it, start: x.t, entries: [] };
       segs.push(cur);
@@ -214,7 +216,7 @@ function narrative(dir, state, req, decisions) {
   }
   if (segs.length && created && created < segs[0].start) segs[0].start = created;
   // the phase in progress may have no history entry yet (e.g. tests just started): add it empty
-  const curPhase = (state.iteration ?? 0) === 0 && ['requirements', 'tests'].includes(state.stage) ? (state.stage === 'requirements' ? 'requirements' : 'tests') : null;
+  const curPhase = (state.iteration ?? 0) === 0 && [...REQ_STAGES, 'tests'].includes(state.stage) ? (REQ_STAGES.includes(state.stage) ? 'requirements' : 'tests') : null;
   if (curPhase && !(segs.at(-1)?.kind === 'setup' && segs.at(-1).phase === curPhase)) segs.push({ kind: 'setup', phase: curPhase, it: 0, start: hist.at(-1)?.t ?? created ?? Date.now(), entries: [] });
   if (!segs.length) segs.push({ kind: 'setup', phase: 'requirements', it: 0, start: created ?? Date.now(), entries: [] });
   segs.at(-1).current = true;
@@ -231,7 +233,7 @@ function narrative(dir, state, req, decisions) {
     const verdict = [...steps].reverse().find((e) => /^(PASS|REWORK|ESCALATE)\b/.test(e.result));
     const signed = [...steps].reverse().find((e) => /SIGNED_OFF|signed_off/.test(e.result));
     const ver = (steps.map((e) => e.result.match(/\bv(\d+)\b/)).find(Boolean) || [])[1] ?? null;
-    if (s.kind === 'setup') s.label = s.phase === 'tests' ? 'Acceptance tests (before iteration 1)' : 'Requirements interview and sign-off';
+    if (s.kind === 'setup') s.label = s.phase === 'tests' ? 'Acceptance tests (before iteration 1)' : 'Requirements, prototype, review and sign-off';
     else if (s.kind === 'reqchange') s.label = 'Requirements reopened' + (signed ? ' → v' + (ver ?? '?') + ' signed off' : '') + ' (between iteration ' + s.it + ' and ' + (s.it + 1) + ')';
     else s.label = 'Iteration ' + s.it;
     s.version = ver;
@@ -260,13 +262,14 @@ function narrative(dir, state, req, decisions) {
   const last = hist.at(-1) ?? null;
   const lastDone = [...hist].reverse().find((x) => !isStart(x.result) && !/^awaiting\b/i.test(x.result)) ?? null;
   const approved = state.status === 'approved';
-  const waitingOnYou = state.status === 'awaiting_human' || (state.stage === 'release' && approved) || /awaiting|waiting for (you|human)|human (merge|approval|sign)/i.test(last?.result || '');
+  const waitingOnYou = state.status === 'awaiting_human' || (state.stage === 'requirements-review' && state.status === 'in_progress') || (state.stage === 'release' && approved) || /awaiting|waiting for (you|human)|human (merge|approval|sign)/i.test(last?.result || '');
   const bindingRaw = (([...hist].reverse().find((x) => /binding:/i.test(x.result)) || {}).result || '').split(/binding:\s*/i)[1] || null;
   const binding = bindingRaw;
   const it = state.iteration ?? 0;
   // open actions for the human, most specific first
   const actions = [];
   if (state.status === 'awaiting_human') actions.push({ text: 'Decide: ' + (last?.result || 'the pipeline is waiting for your decision'), how: 'Answer in the Claude Code session (/factory-run ' + (state.project || '') + ')' });
+  if (state.stage === 'requirements-review' && state.status === 'in_progress') actions.push({ text: 'Review the requirements' + (state.web ? ' and the prototype' : '') + ', edit them in place, then sign off', how: 'Open .factory/requirements/review.html; answer in the Claude Code session (/factory-run ' + (state.project || '') + ')' });
   if (state.stage === 'release' && approved) {
     if (binding && /smoke/i.test(binding)) {
       const port = (read(join(dir, '..', 'RUNBOOK.md')).match(/`PORT`\s*\|[^|\n]*default\s+(\d+)/) || [])[1];
@@ -278,7 +281,9 @@ function narrative(dir, state, req, decisions) {
   const later = segs.find((s) => s.kind === 'iteration' && s.it > 3);
   const extra = it > 3 ? (segs[segs.indexOf(later) - 1]?.kind === 'reqchange' ? 'extra round after requirements change' : 'extra round approved by you') : null;
   const NEXT = {
-    requirements: 'You sign off the requirements; then the test designer writes the acceptance tests',
+    requirements: state.web === false ? 'No web interface, so no prototype: you review the requirements and sign off' : 'A clickable prototype; then you review the requirements and sign off',
+    prototype: 'You review the requirements and the prototype, edit them in place and sign off',
+    'requirements-review': 'You sign off; then the test designer writes the acceptance tests',
     tests: 'Tests are locked; then the developer builds iteration ' + (segs.some((s) => s.kind === 'iteration') ? (Math.max(...segs.filter((s) => s.kind === 'iteration').map((s) => s.it)) + 1) : 1),
     development: 'All five independent reviews of iteration ' + it,
     review: 'Approval gate verdict for iteration ' + it,
@@ -287,7 +292,7 @@ function narrative(dir, state, req, decisions) {
   };
   let next = NEXT[state.stage] ?? '';
   if (state.status === 'done') next = 'Nothing: work closed' + (last?.result ? ' (' + last.result + ')' : '');
-  if (state.status === 'awaiting_human') next = 'Your decision; then ' + (({ requirements: 'requirements', tests: 'test design', development: 'development', review: 'reviews', approval: 'the gate', release: 'release' })[state.stage] ?? 'the pipeline') + ' continues';
+  if (state.status === 'awaiting_human') next = 'Your decision; then ' + (({ requirements: 'requirements', prototype: 'the prototype', 'requirements-review': 'the requirements review', tests: 'test design', development: 'development', review: 'reviews', approval: 'the gate', release: 'release' })[state.stage] ?? 'the pipeline') + ' continues';
   const activity = Math.max(0, ...hist.map((x) => x.t), ...decisions.filter((d) => d.ts && d.stage !== 'factory-config').map((d) => Date.parse(d.ts)), lastExpected ? Date.parse(lastExpected.ts) : 0);
   const rp = (() => { try { return JSON.parse(read(join(dir, 'requirements-page.json'))); } catch { return null; } })();
 
@@ -383,7 +388,7 @@ function project(name) {
   // forecast: remaining time per stage and per scenario, from estimates.json typical durations
   const forecast = (() => {
     if (state.status === 'approved' || state.status === 'done' || !EST.stages) return null;
-    const now = Date.now(), FLOW = ['requirements', 'tests', 'development', 'review', 'approval'];
+    const now = Date.now(), FLOW = ['requirements', 'prototype', 'requirements-review', 'tests', 'development', 'review', 'approval'];
     const ci = FLOW.indexOf(state.stage);
     if (ci < 0) return null;
     const h = (state.history || []).filter((x) => x.stage === state.stage && (x.iteration ?? 0) === (state.iteration ?? 0) && x.ts).at(-1);

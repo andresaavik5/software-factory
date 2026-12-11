@@ -30,7 +30,10 @@ decision (`gh pr merge` / `glab mr merge` are blocked for agents by `.claude/hoo
 
 ## Factory pipeline commands
 `/factory-new`, `/factory-run`, `/factory-status` and `/factory-trace` run the generic factory
-pipeline (see CLAUDE.md).
+pipeline (see CLAUDE.md). Before tests, a web project gets a static prototype from the `prototyper` agent
+and the human reviews and edits the requirements in place on a local page
+(`node tools/requirements-review/editor.mjs <project>`) until they sign off; tests are locked out until a
+sign-off whose hash matches REQUIREMENTS.md exists. VAIVA runs don't use the prototyper: the app already exists.
 
 ## Other workbench commands
 - `bin/vaiva version` and `bin/vaiva doctor` (preflight), `bin/vaiva handover` and `bin/vaiva release`

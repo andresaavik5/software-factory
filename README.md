@@ -20,9 +20,11 @@ approved and traceable application. It is optimised for **low long-term patch an
 ## Pipeline
 | # | Agent | Produces | Can write |
 |---|---|---|---|
-| 1 | requirements-analyst | REQUIREMENTS.md, interview log (with human sign-off) | `.factory/requirements`, `.factory/adr` |
-| 2 | test-designer | Failing acceptance tests + TRACEABILITY.md + hash lock | project except `src/` |
-| 3 | developer | Implementation, unit tests, Dockerfile, RUNBOOK, ADRs | project except `tests/acceptance` |
+| 1 | requirements-analyst | REQUIREMENTS.md draft (with `Web interface: yes/no`), interview log | `.factory/requirements`, `.factory/adr` |
+| 1b | prototyper (web projects only; otherwise skipped and logged) | Static HTML/CSS prototype, each screen tagged with requirement IDs | `.factory/prototype` only, until sign-off |
+| 1c | requirements review (human + requirements-analyst) | `review.html` edited in place; every saved edit logged as a human decision; sign-off against the requirements and prototype hash (`SIGNOFF.json`) | `.factory/requirements` |
+| 2 | test-designer (blocked until a matching sign-off exists) | Failing acceptance tests + TRACEABILITY.md + hash lock | project except `src/` |
+| 3 | developer | Implementation, unit tests, Dockerfile, RUNBOOK, ADRs | project except `tests/acceptance` and `.factory/prototype` (no reading either) |
 | 4 | architecture / security / code / ux / ui reviewers (in parallel, independent) | One report each | their own report only |
 | 5 | approval-gate | PASS / REWORK / ESCALATE | `approval.md` only |
 | 6 | platform | Signed release ([platform/README.md](platform/README.md)) | (pending) |
@@ -37,7 +39,9 @@ iteration) stops the pipeline and asks you in the terminal. Your answer is recor
 - Per-iteration dev report, five reviews and the approval verdict. `/factory-trace` produces a readable TRACE.md.
 
 ## Enforcement (not just instructions)
-`.claude/hooks/guard.sh` blocks out-of-role writes: the developer can't touch acceptance tests,
+`.claude/hooks/guard.sh` blocks out-of-role writes: the developer can't touch acceptance tests or read the prototype,
+the prototyper writes only its own folder (and nothing after sign-off), the test-designer can't write until the
+requirements sign-off hash matches,
 reviewers and the gate can't change code, and nobody can rewrite the logs. The acceptance tests are
 hash-locked and re-verified by the code reviewer, the approval gate and CI.
 
@@ -50,4 +54,7 @@ hash-locked and re-verified by the code reviewer, the approval gate and CI.
   independent re-verification still catch test tampering, but role write-blocking is weaker. Check with
   `jq 'select(.agent_type!="orchestrator")' logs/audit.jsonl` after your first run.
 - Shell-command guarding uses heuristics. It is a safety net, not a sandbox.
+- The developer's prototype block matches paths that name `.factory/prototype`. A search over the whole
+  project root (for example `Grep` with no path) can still return prototype lines. The prototype is static
+  HTML with no logic, so this is a style leak, not a security one.
 - Agents are LLMs. The gate re-runs the checks itself instead of trusting reports, and critical issues always go to a human.

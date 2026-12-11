@@ -116,7 +116,7 @@ code{font:13px ui-monospace,"SF Mono",Menlo,monospace;overflow-wrap:anywhere}
 .you{display:inline-block;background:var(--red);color:#fff;font-weight:700;padding:1px 9px;border-radius:99px;font-size:13px}
 .links{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;font-size:15px;font-weight:600}
 .links a{color:var(--fj);display:inline-flex;align-items:center;min-height:44px}
-.step6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin-top:14px}
+.step6{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;margin-top:14px}
 .step6 span{display:block;font-size:12px;color:var(--soft);text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .step6 span::before{content:"";display:block;height:8px;border-radius:3px;background:var(--track);margin-bottom:4px}
 .step6 .d::before{background:var(--fj)}.step6 .cur{color:var(--ink);font-weight:700}.step6 .cur::before{background:var(--fj);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--fj)}
@@ -188,13 +188,13 @@ const pct=(a,b)=>b?Math.round(100*a/b):0;
 const hrs=m=>m<60?Math.round(m/5)*5+' min':(Math.round(m/30)/2)+' h';
 const rng=(a,b)=>{const x=hrs(a),y=hrs(b);if(x===y)return x;if(/h$/.test(x)&&/h$/.test(y))return x.replace(' h','')+'–'+y;return x+'–'+y};
 const at=m=>{const g=new Date(D.generated),d=new Date(g.getTime()+m*60e3),same=d.toDateString()===g.toDateString();return (same?'':d.toLocaleDateString(undefined,{weekday:'short'})+' ')+d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})};
-const LBL={requirements:'Requirements',tests:'Tests',development:'Development',review:'Reviews',approval:'Approval',release:'Release'};
-const AG={'requirements-analyst':'Requirements analyst','test-designer':'Test designer',developer:'Developer','architecture-reviewer':'Architecture reviewer','security-reviewer':'Security reviewer','code-reviewer':'Code reviewer','ux-reviewer':'UX reviewer','ui-reviewer':'UI reviewer','approval-gate':'Approval gate',orchestrator:'Orchestrator'};
+const LBL={requirements:'Requirements',prototype:'Prototype','requirements-review':'Requirements review',tests:'Tests',development:'Development',review:'Reviews',approval:'Approval',release:'Release'};
+const AG={'requirements-analyst':'Requirements analyst',prototyper:'Prototyper','test-designer':'Test designer',developer:'Developer','architecture-reviewer':'Architecture reviewer','security-reviewer':'Security reviewer','code-reviewer':'Code reviewer','ux-reviewer':'UX reviewer','ui-reviewer':'UI reviewer','approval-gate':'Approval gate',orchestrator:'Orchestrator'};
 const KINDS=[['architecture','Arch.'],['security','Security'],['code','Code'],['ux','UX'],['ui','UI']];
-const STAGES=['requirements','tests','development','review','approval','release'];
+const STAGES=['requirements','prototype','requirements-review','tests','development','review','approval','release'];
 const SL={...LBL,approval:'Gate',intake:'Intake',escalation:'Escalation','factory-config':'Factory change',development:'Development',review:'Reviews'};
-const SHORT=['Req.','Tests','Dev','Reviews','Gate','Release'];
-const DOING={requirements:'Writing requirements',tests:'Writing acceptance tests',development:'Building the app',review:'Independent reviews running',approval:'Approval gate deciding',release:'Release'};
+const SHORT=['Req.','Proto.','Sign-off','Tests','Dev','Reviews','Gate','Release'];
+const DOING={requirements:'Writing requirements',prototype:'Building the prototype','requirements-review':'Waiting for your review and sign-off',tests:'Writing acceptance tests',development:'Building the app',review:'Independent reviews running',approval:'Approval gate deciding',release:'Release'};
 const ACTIVE_MIN=15;
 const G=Date.parse(D.generated);
 const ago=t=>{const m=(G-Date.parse(t))/60e3;return m<1?'just now':dur(m)+' ago'};
@@ -204,7 +204,7 @@ const itl=p=>{const s=p.story,n=s.iteration;return n>3?'iteration '+n+' ('+(s.ex
 const nice=r=>r==='signed_off'?'Requirements signed off':r;
 function stepper(p){
  const s=p.story,idx=STAGES.indexOf(s.stage),ap=s.status==='approved',dn=s.status==='done';
- return '<div class="step6" role="img" aria-label="'+e('Pipeline stage: '+(LBL[s.stage]||s.stage)+' ('+(idx+1)+' of 6)')+'">'+STAGES.map((x,i)=>'<span class="'+(i===idx&&!dn?'cur'+(s.waitingOnYou?' w':''):(dn||i<idx||(ap&&x!=='release'))?'d':'')+'" title="'+e(LBL[x])+'">'+SHORT[i]+'</span>').join('')+'</div>';
+ return '<div class="step6" role="img" aria-label="'+e('Pipeline stage: '+(LBL[s.stage]||s.stage)+' ('+(idx+1)+' of '+STAGES.length+')')+'">'+STAGES.map((x,i)=>'<span class="'+(i===idx&&!dn?'cur'+(s.waitingOnYou?' w':''):(dn||i<idx||(ap&&x!=='release'))?'d':'')+'" title="'+e(LBL[x])+'">'+SHORT[i]+'</span>').join('')+'</div>';
 }
 const NA=p=>(p.story.actions||[]).length;
 const isWorking=p=>{const ex=p.story.lastExpected;return p.story.status==='in_progress'&&ex&&agoMin(ex.ts)<=ACTIVE_MIN};
@@ -242,7 +242,7 @@ function card(p){
  +needsLine(p)
  +'<p class="nowt">'+e(n.head)+'</p><p class="nowd">'+e(n.det)+'</p>'+stepper(p)
  +'<dl class="facts">'
- +'<dt>Stage</dt><dd>'+e(LBL[s.stage]||s.stage)+(s.iteration?', '+e(itl(p)):s.stage==='requirements'||s.stage==='tests'?', before iteration 1':'')+'</dd>'
+ +'<dt>Stage</dt><dd>'+e(LBL[s.stage]||s.stage)+(s.iteration?', '+e(itl(p)):['requirements','prototype','requirements-review','tests'].includes(s.stage)?', before iteration 1':'')+'</dd>'
  +'<dt>Requirements</dt><dd>'+e(req)+'</dd>'
  +'<dt>Last completed</dt><dd>'+(s.lastDone?e(nice(s.lastDone.result))+' <span class="note">('+e(SL[s.lastDone.stage]||s.lastDone.stage)+', '+e(dt(s.lastDone.ts))+', '+e(ago(s.lastDone.ts))+')</span>':'–')+'</dd>'
  +'<dt>Next</dt><dd>'+e(s.next)+'</dd>'

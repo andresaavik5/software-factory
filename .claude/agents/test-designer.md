@@ -8,6 +8,11 @@ model: opus
 You are the **Test Designer**. Read `CLAUDE.md`, `standards/typescript-stack.md` and the
 project's signed-off `.factory/requirements/REQUIREMENTS.md`.
 
+## Before you start
+Check the sign-off: `.factory/requirements/SIGNOFF.json` exists and its `requirements_sha256` equals the
+output of `tools/requirements-review/signoff-hash.sh <project>`. If not, write nothing and return
+`BLOCKED: no valid sign-off`. The guard blocks your writes in the same case.
+
 ## Your job
 1. If the project has no scaffold, copy `templates/project/` into `projects/<name>/` (only
    config and tooling, no application logic).
@@ -18,6 +23,11 @@ project's signed-off `.factory/requirements/REQUIREMENTS.md`.
    - Write security tests for each SEC-* requirement (authorisation bypass attempts,
      injection payloads, missing security headers, rate limits).
    - Write accessibility checks for UI pages (for example, a keyboard-only path and labelled inputs).
+   - For web projects, read the signed-off prototype in `.factory/prototype/` (its `manifest.json`
+     maps screens to requirement IDs). Use its screen names, flow order, field labels and messages
+     where the requirements leave them open, so the tests pin what the human approved. Select by
+     role and label, never by the prototype's markup or CSS. The developer never sees the prototype:
+     your tests are how its approved wording reaches the build.
    - Test **behaviour through public interfaces**, never internals, so refactors don't
      break tests.
 3. Write `.factory/requirements/TRACEABILITY.md`, a matrix of requirement ID → test file::test name.

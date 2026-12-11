@@ -1,5 +1,5 @@
 ---
-description: Advance a factory project through tests → dev → reviews → approval, looping on rework
+description: Advance a factory project through prototype → requirements review and sign-off → tests → dev → reviews → approval, looping on rework
 argument-hint: <project-name>
 ---
 
@@ -9,9 +9,50 @@ After **every** stage transition, update state.json (`stage`, `iteration`, `stat
 `{stage, iteration, result, ts}` to `history`) and record an orchestrator decision with
 `.claude/hooks/record-decision.sh`.
 
+Stages, in order: `requirements` → `prototype` → `requirements-review` → `tests` → `development` →
+`review` → `approval` → `release`.
+
+### Stage `requirements`
+Run the interview loop from `/factory-new` step 5 until the analyst returns `READY_FOR_REVIEW: web=<yes|no>`.
+Set `web` (true/false) in state.json, then stage=`prototype`.
+
+### Stage `prototype`
+- If `web` is false: do not spawn the prototyper. Record
+  `record-decision.sh <name> orchestrator prototype "Prototype skipped" "No web interface (REQUIREMENTS.md: Web interface: no)" "build a prototype anyway" low`,
+  append `{stage: "prototype", result: "skipped: no web interface"}` to history and set stage=`requirements-review`.
+- Otherwise spawn `prototyper` with the project path (and, when requirements changed, "update mode: changed
+  <IDs>"). On `BLOCKED`, show me why and go back to `requirements`. On `PROTOTYPE_READY`, pass any
+  assumptions it lists to the analyst as questions (interview loop), then set stage=`requirements-review`.
+
+### Stage `requirements-review` (loop until I sign off)
+1. Have the analyst rebuild the page (`node tools/requirements-review/editor.mjs <name>`; the analyst runs it
+   at the end of each of its turns, so rebuild yourself only if the prototype changed since).
+2. Show me: the page as a clickable `file://` path to `.factory/requirements/review.html`, the prototype
+   `.factory/prototype/index.html` (web projects), the version and the first 12 characters of the
+   requirements hash (`tools/requirements-review/signoff-hash.sh <name>`). Say that I edit in place, press
+   **Save edits**, and save the file into `.factory/requirements/review-edits/` (give the absolute path).
+3. Ask me with **AskUserQuestion**: **Sign off v<n> (hash <12 chars>)** · **I saved edits, apply them** ·
+   **Change something in words** · **Stop here for now**.
+4. **Edits saved**: look for new `*-review-edits-*.json` files in `review-edits/`. If there are none, look in
+   `~/Downloads` for `<name>-review-edits-*.json` newer than the page. Show me the file name and its number
+   of edits, and move it into `review-edits/` (read and move only; never open other Downloads files). Spawn the
+   analyst: "Apply the review edits in .factory/requirements/review-edits/". On `EDITS_APPLIED`, if web is true
+   and any changed, added or removed ID is a must/should FR, or appears in `prototype/manifest.json`, spawn the
+   prototyper in update mode with those IDs. If the analyst returns `QUESTIONS:`, run the interview loop.
+   Then go back to step 1. Record each round as a history entry (`result: "review round <k>: <n> edits"`).
+5. **In words**: pass my words to the analyst as a requirements change, then continue as in step 4.
+6. **Sign-off**: spawn the analyst with "Record the sign-off. The human's words: <my words verbatim>". On
+   `SIGNED_OFF: v<n> requirements_sha256=<h> …`, verify it yourself: re-run `signoff-hash.sh`, check that it
+   matches `SIGNOFF.json`, and that `decisions.jsonl` has the human sign-off record with that hash. If it doesn't
+   match, say so and repeat the sign-off. Then set stage=`tests`.
+
 ### Stage `tests`
+**Precondition:** `SIGNOFF.json` exists and `signoff-hash.sh` gives the same `requirements_sha256`. If not, do
+not spawn the test-designer: tell me the sign-off is missing or stale and return to `requirements-review`.
+The guard enforces the same lock.
 Spawn `test-designer`. If it returns `BLOCKED`, show me which requirements are blocked and go back to
-requirements (re-run the analyst on those items). On `TESTS_READY`, set iteration=1 and stage=`development`.
+requirements (re-run the analyst on those items; the analyst archives the sign-off, so the change goes
+through `prototype` and `requirements-review` again). On `TESTS_READY`, set iteration=1 and stage=`development`.
 
 ### Stage `development`
 On the project repo, switch to branch `iteration-<n>` (create it from `main` if new:
@@ -25,7 +66,8 @@ and, if n>1, the path to `.factory/iterations/<n-1>/approval.md` and an instruct
 Spawn **all five** reviewers **in parallel in a single message**: `architecture-reviewer`,
 `security-reviewer`, `code-reviewer`, `ux-reviewer`, `ui-reviewer`.
 Give each the **identical neutral brief**: "Review project projects/<name>, iteration <n>.
-Requirements: .factory/requirements/REQUIREMENTS.md. Write your report to
+Requirements: .factory/requirements/REQUIREMENTS.md. Sign-off: .factory/requirements/SIGNOFF.json.
+Signed-off prototype: .factory/prototype/ (or: none, no web interface). Write your report to
 .factory/iterations/<n>/reviews/<kind>.md. Test database: the admin URL with credentials is in
 ~/.config/software-factory/test-db-url; use it only at runtime, e.g.
 TEST_DATABASE_ADMIN_URL="$(cat ~/.config/software-factory/test-db-url)" ..., and never print, log,
@@ -69,7 +111,8 @@ Right after each state.json update and decision record, refresh the status page:
 3. If publishing fails, say so in one line and carry on; never block the pipeline on the status page.
 
 ### Requirements review page (every project, after every stage transition)
-A human-friendly page for reviewing a project's requirements as the pipeline moves on.
+A human-friendly, read-only page for following a project's requirements as the pipeline moves on (published).
+It is not the editable `review.html` of stage `requirements-review`, which stays local.
 1. Run `node tools/requirements-review/build.mjs <name>` (writes `docs/requirements-<name>.html`).
 2. Publish it as its own artifact. The slug is stored in `projects/<name>/.factory/requirements-page.json`
    (`{"slug": "...", "url": "..."}`); if that file doesn't exist, create the artifact with `publish_files`
@@ -80,7 +123,8 @@ A human-friendly page for reviewing a project's requirements as the pipeline mov
 ### Models (speed vs. quality)
 Pipeline agents use the model and effort in their own `.claude/agents/*.md` frontmatter; never override
 them in the Agent call. Opus: requirements-analyst, test-designer, developer, architecture-reviewer,
-security-reviewer, approval-gate (a mistake there costs a whole extra iteration). Sonnet: code-, ux-, ui-reviewer.
+security-reviewer, approval-gate (a mistake there costs a whole extra iteration). Sonnet: prototyper (the human
+reviews its output before anything depends on it), code-, ux-, ui-reviewer.
 Reviews run in parallel, so a smaller reviewer model saves tokens, not wall-clock time.
 For mechanical helper work outside the pipeline roles (searching files, checking hashes or file presence,
 summarising logs), spawn a general-purpose or Explore agent with `model: "haiku"`, or do it inline.
