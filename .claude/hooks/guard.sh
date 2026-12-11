@@ -10,6 +10,7 @@ input="$(cat)"
 tool="$(jq -r '.tool_name // ""' <<<"$input")"
 agent="$(jq -r '.agent_type // ""' <<<"$input")"
 path="$(jq -r '.tool_input.file_path // .tool_input.notebook_path // ""' <<<"$input")"
+read_path="$(jq -r '.tool_input.file_path // .tool_input.path // .tool_input.pattern // ""' <<<"$input")"
 cmd="$(jq -r '.tool_input.command // ""' <<<"$input")"
 
 guard_log="${VAIVA_GUARD_LOG:-${CLAUDE_PROJECT_DIR:-.}/logs/guard-blocks.jsonl}"
@@ -228,7 +229,7 @@ if [[ "$tool" == "Bash" ]] && grep -Eq "${seg}(curl|wget)([[:space:]]|$)" <<<"$c
   [[ -z "$urls" ]] && block "curl/wget need an explicit URL on an allowed host"
   while IFS= read -r u; do host_allowed "$(url_host "$u")" || block "network access is limited to the target app's hosts"; done <<<"$urls"
 fi
-cred_re="(\.ssh/|\.aws/|\.kube/|\.docker/config\.json|\.config/gcloud/|\.config/vaiva/|\.git-credentials|\.netrc|(^|[/[:space:]])\.env([[:space:]\"']|$))"
+cred_re="(\.ssh/|\.aws/|\.kube/|\.docker/config\.json|\.config/gcloud/|\.config/gh/|\.config/vaiva/|\.git-credentials|\.netrc|\.npmrc|(^|[/[:space:]])\.env([.][^/[:space:]]*)?([[:space:]\"']|$)|software-factory/[^/[:space:]]*\.env)"
 case "$tool" in
   Read|Grep|Glob|NotebookRead) grep -Eq "$cred_re" <<<"$read_path" && block "agents may not read credential files" ;;
   Bash) grep -Eq "$cred_re" <<<"$cmd" && block "agents may not read credential files" ;;
@@ -259,10 +260,10 @@ case "$agent" in
     kind="${agent%-reviewer}"
     own="\.factory/iterations/[0-9]+/reviews/${kind}(\.md|-screens/)"
     if $is_write && ! [[ "$path" =~ $own ]]; then
-      block "$agent may only write .factory/iterations/<n>/reviews/${kind}.md"
+      block "$agent may only write .factory/iterations/<n>/reviews/${kind}.md and files under reviews/${kind}-screens/ (put screenshot scripts and images there)"
     fi
     if [[ "$tool" == "Bash" ]] && mutates && ! grep -Eq "$own|record-decision\.sh" <<<"$cmd"; then
-      block "$agent is read-only on the project (no mutating shell commands)"
+      block "$agent is read-only on the project; shell commands that write must target .factory/iterations/<n>/reviews/${kind}-screens/ (name that path in the command)"
     fi
     ;;
   approval-gate)
