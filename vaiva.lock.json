@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "claudeCode": "2.1.0",
+  "modelId": "eu.anthropic.claude-opus-5-5-v1:0",
+  "images": {
+    "typescript": "registry.riigipilv.ee/vaiva/workbench-typescript:26@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "java-spring": "registry.riigipilv.ee/vaiva/workbench-java-spring:21@sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "proxy": "gcr.io/distroless/nodejs26-debian13:nonroot@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "scanners": { "gitleaks": "8.24.0", "semgrep": "1.188.0", "syft": "1.26.0", "trivy": "0.63.0" },
+  "note": "Image digests are placeholders until the repositories move to GitLab (human decision 4BA148DF): factory CI writes the workbench digests back and Renovate resolves the proxy digest. CI refuses to tag a release while any placeholder remains."
+}

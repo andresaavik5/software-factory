@@ -1,0 +1,111 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:best-practices",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": [
+      "security"
+    ],
+    "schedule": [
+      "at any time"
+    ]
+  },
+  "osvVulnerabilityAlerts": true,
+  "minimumReleaseAge": "3 days",
+  "packageRules": [
+    {
+      "matchUpdateTypes": [
+        "patch",
+        "minor",
+        "digest",
+        "pin"
+      ],
+      "automerge": true,
+      "automergeType": "branch"
+    },
+    {
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "automerge": false,
+      "labels": [
+        "major-upgrade",
+        "needs-review"
+      ]
+    },
+    {
+      "matchDepNames": [
+        "semgrep"
+      ],
+      "groupName": "semgrep"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Claude Code version pinned in the workbench lock",
+      "managerFilePatterns": [
+        "/^vaiva\\.lock\\.json$/"
+      ],
+      "matchStrings": [
+        "\"claudeCode\":\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "@anthropic-ai/claude-code",
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "Scanner versions pinned in the workbench lock",
+      "managerFilePatterns": [
+        "/^vaiva\\.lock\\.json$/"
+      ],
+      "matchStrings": [
+        "\"gitleaks\":\\s*\"(?<currentValue>[^\"]+)\"",
+        "\"trivy\":\\s*\"(?<currentValue>[^\"]+)\"",
+        "\"syft\":\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "{{#if (containsString matchString 'gitleaks')}}gitleaks/gitleaks{{else if (containsString matchString 'trivy')}}aquasecurity/trivy{{else}}anchore/syft{{/if}}",
+      "extractVersionTemplate": "^v?(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Semgrep version pinned in the workbench lock",
+      "managerFilePatterns": [
+        "/^vaiva\\.lock\\.json$/"
+      ],
+      "matchStrings": [
+        "\"semgrep\":\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "semgrep",
+      "datasourceTemplate": "pypi"
+    },
+    {
+      "customType": "regex",
+      "description": "Install-proxy image digest in the workbench lock (ARCH-4). Workbench images are NOT managed here: factory CI builds them and writes their digests back (ADR-F-003), so there is one writer per digest.",
+      "managerFilePatterns": [
+        "/^vaiva\\.lock\\.json$/"
+      ],
+      "matchStrings": [
+        "\"proxy\":\\s*\"(?<depName>[^:\"]+):(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Semgrep pinned in CI workflows (kept equal to the lock's scanners.semgrep)",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.ya?ml$/",
+        "/^templates/project/\\.github/workflows/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "semgrep==(?<currentValue>[0-9.]+)"
+      ],
+      "depNameTemplate": "semgrep",
+      "datasourceTemplate": "pypi"
+    }
+  ]
+}

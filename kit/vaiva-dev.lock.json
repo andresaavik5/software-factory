@@ -1,0 +1,8 @@
+{
+  "version": "1.2.0",
+  "rulesVersion": "1.0.0",
+  "images": {
+    "typescript": "registry.riigipilv.ee/vaiva/workbench-typescript:26@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "java-spring": "registry.riigipilv.ee/vaiva/workbench-java-spring:21@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  }
+}

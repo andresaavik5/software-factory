@@ -1,0 +1,26 @@
+# Local bash rules for the factory hooks (SEC-F-19): the registry has no p/bash pack (HTTP 404), so the
+# few shell checks that matter for .claude/hooks live here, versioned with the code they check.
+rules:
+  - id: bash-eval-of-variable
+    languages: [bash]
+    severity: ERROR
+    message: eval of a variable runs attacker-controlled text as code; parse it instead.
+    pattern-either:
+      - pattern: eval "$$X"
+      - pattern: eval $$X
+  - id: bash-pipe-download-to-shell
+    languages: [bash]
+    severity: ERROR
+    message: piping a download into a shell executes unverified remote code.
+    pattern-either:
+      - pattern: curl ... | sh
+      - pattern: curl ... | bash
+      - pattern: wget ... | sh
+      - pattern: wget ... | bash
+  - id: bash-source-from-variable
+    languages: [bash]
+    severity: WARNING
+    message: sourcing a path taken from a variable runs whatever file it names.
+    pattern-either:
+      - pattern: source "$$X"
+      - pattern: . "$$X"

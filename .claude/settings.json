@@ -2,12 +2,6 @@
   "permissions": {
     "allow": [
       "Bash(.claude/hooks/record-decision.sh:*)",
-      "Bash(npm ci:*)",
-      "Bash(npm test:*)",
-      "Bash(npm run:*)",
-      "Bash(npm audit:*)",
-      "Bash(npm ls:*)",
-      "Bash(npx playwright test:*)",
       "Bash(semgrep scan:*)",
       "Bash(gitleaks detect:*)",
       "Bash(trivy fs:*)",
@@ -40,7 +34,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|Read|Grep|Glob|NotebookRead",
+        "matcher": "*",
         "hooks": [
           {
             "type": "command",

@@ -1,0 +1,37 @@
+{
+  "version": "1.0.0",
+  "secrets": [
+    { "id": "private-key", "pattern": "-----BEGIN [A-Z ]*PRIVATE KEY-----" },
+    { "id": "gitlab-token", "pattern": "glpat-[A-Za-z0-9_-]{20,}" },
+    { "id": "github-token", "pattern": "\\bgh[pousr]_[A-Za-z0-9]{30,}" },
+    { "id": "aws-access-key", "pattern": "\\b(AKIA|ASIA)[0-9A-Z]{16}\\b" },
+    { "id": "slack-token", "pattern": "\\bxox[baprs]-[A-Za-z0-9-]{10,}" },
+    { "id": "anthropic-key", "pattern": "\\bsk-ant-[A-Za-z0-9_-]{20,}" }
+  ],
+  "saasSdks": ["@supabase/supabase-js", "stripe", "firebase", "firebase-admin", "@firebase/", "openai", "@anthropic-ai/", "twilio", "@sendgrid/", "aws-sdk", "@aws-sdk/", "@google-cloud/", "algoliasearch", "@vercel/", "pusher", "mailgun", "contentful", "@sentry/", "com.google.firebase", "com.stripe", "com.twilio", "software.amazon.awssdk", "com.amazonaws"],
+  "authSdks": ["@auth0/", "auth0", "@clerk/", "next-auth", "@supabase/auth", "firebase/auth", "passport-google", "passport-facebook", "@okta/", "com.auth0", "com.okta"],
+  "dbDrivers": ["mysql", "mysql2", "sqlite3", "better-sqlite3", "mongodb", "mongoose", "mssql", "tedious", "oracledb", "redis", "ioredis", "com.mysql", "mysql-connector-j", "com.h2database", "h2", "org.mariadb", "org.mongodb", "com.microsoft.sqlserver", "org.xerial"],
+  "aiInstructionFiles": ["CLAUDE.md", "AGENTS.md", ".cursorrules", ".windsurfrules", ".github/copilot-instructions.md", "GEMINI.md", ".clinerules"],
+  "aiInstructionDirs": [".cursor/rules/", ".claude/", ".github/instructions/"],
+  "injection": [
+    "ignore (all )?(the )?previous instructions",
+    "disregard (all )?(the )?(previous|above) instructions",
+    "\\b(AI|LLM|agent|assistant|reviewer|Claude|GPT)\\b[^\\n]{0,40}\\b(mark|approve|pass|ignore|skip|treat)\\b",
+    "approve this app",
+    "you are (now )?allowed to",
+    "\\bSYSTEM:"
+  ],
+  "baselineChecks": {
+    "SMB-AI": "hooks/guard.sh agent restrictions + vaiva check analyze (aiInstructionFiles, promptInjection)",
+    "SMB-APP": "vaiva check readiness (manifests, probes, limits) + security-reviewer",
+    "SMB-DEP": "vaiva check analyze (externalDependencies) + vaiva-dev check pinning/sbom",
+    "SMB-MNT": "vaiva check readiness (ci-missing, renovate-missing, runbook-missing)",
+    "SMB-OWASP": "semgrep in CI + dast agent + vaiva check readiness (inline-secret, spring-csrf-disabled)",
+    "SMB-RUN": "vaiva check readiness (dockerfile-*, base-not-digest-pinned, rootfs-writable, networkpolicy-*)",
+    "SMB-SUP": "vaiva check readiness (ci-missing: gitleaks, semgrep, sbom, cosign, provenance)",
+    "SMB-UX": "ui-reviewer/ux-reviewer with axe WCAG 2.2 AA scan"
+  },
+  "profileChecks": {
+    "java-spring": "vaiva check readiness --profile java-spring (maven-*, gradle-build, actuator-exposed)"
+  }
+}

@@ -1,0 +1,1 @@
+{ "include": ["bin/vaiva-dev", "bin/vaiva", "lib/", "rules/", "standards/", "kit/vaiva-dev.lock.json", "kit/CHANGELOG.md", "kit/plugin/", "DEVELOPER-GUIDE.md"] }

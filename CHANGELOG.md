@@ -1,0 +1,21 @@
+# Changelog
+
+## [Unreleased]
+- Guard: registered for every tool. In a VAIVA run the working copy is an allowlist, and agents may not
+  write the working copy's `.git` or `.claude` (SEC-F-2).
+- `publish` checks the working copy's `.git` before preflight. The credential helper and doctor git calls
+  never read repository or system config (SEC-F-16).
+- Install proxy: a fixed `images.proxy` image for every profile (ARCH-4). It enforces that the TLS SNI
+  matches the CONNECT host and refuses ECH. IPv4-mapped IPv6 is classified in every notation (SEC-F-3, CODE-4).
+- CI:
+  - one registry, `registry.riigipilv.ee/vaiva`, with digest write-back, auto-merge, patch tags and the
+    kit published to `kit-release` (ADR-F-003, ADR-F-002);
+  - semgrep 1.188.0 with local bash rules instead of the missing `p/bash` (SEC-F-19).
+- `doctor` warns when a newer release tag exists. Runtime EOL and upgrade plan: `docs/UPGRADES.md`.
+- Check rules changed: no
+
+## [1.4.0]
+- VAIVA engineer workbench: `bin/vaiva` (doctor, checks, sandbox, records, pages, publish, resume,
+  verify-trail, doc-check), VAIVA agents and `/vaiva-*` commands, guard rules for agents.
+- Developer kit 1.2.0 (`bin/vaiva-dev`) built from the same `rules/`.
+- Check rules changed: yes
