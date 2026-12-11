@@ -10,6 +10,7 @@ input="$(cat)"
 tool="$(jq -r '.tool_name // ""' <<<"$input")"
 agent="$(jq -r '.agent_type // ""' <<<"$input")"
 path="$(jq -r '.tool_input.file_path // .tool_input.notebook_path // ""' <<<"$input")"
+read_path="$(jq -r '.tool_input.file_path // .tool_input.path // .tool_input.pattern // ""' <<<"$input")"
 cmd="$(jq -r '.tool_input.command // ""' <<<"$input")"
 
 block() { echo "FACTORY GUARD ($agent${agent:+ }$tool): $1" >&2; exit 2; }
@@ -63,6 +64,13 @@ fi
 
 [[ -z "$agent" ]] && exit 0   # orchestrator, or identity not available
 
+# ---------- Credential files: no agent reads them (the test DB URL file is used only via $(cat ...) at runtime) ----------
+cred_re="(\.ssh/|\.aws/|\.kube/|\.docker/config\.json|\.config/gcloud/|\.config/gh/|\.git-credentials|\.netrc|\.npmrc|(^|[/[:space:]])\.env([.][^/[:space:]]*)?([[:space:]\"']|$)|software-factory/[^/[:space:]]*\.env)"
+case "$tool" in
+  Read|Grep|Glob|NotebookRead) grep -Eq "$cred_re" <<<"$read_path" && block "agents may not read credential files" ;;
+  Bash) grep -Eq "$cred_re" <<<"$cmd" && block "agents may not read credential files" ;;
+esac
+
 # ---------- Role rules ----------
 if $is_write && [[ "$path" == */tests/acceptance/.lock ]] && [[ "$agent" != "test-designer" ]]; then
   block "only test-designer may write the acceptance-test lock"
@@ -84,10 +92,10 @@ case "$agent" in
     kind="${agent%-reviewer}"
     own="\.factory/iterations/[0-9]+/reviews/${kind}(\.md|-screens/)"
     if $is_write && ! [[ "$path" =~ $own ]]; then
-      block "$agent may only write .factory/iterations/<n>/reviews/${kind}.md"
+      block "$agent may only write .factory/iterations/<n>/reviews/${kind}.md and files under reviews/${kind}-screens/ (put screenshot scripts and images there)"
     fi
     if [[ "$tool" == "Bash" ]] && mutates && ! grep -Eq "$own|record-decision\.sh" <<<"$cmd"; then
-      block "$agent is read-only on the project (no mutating shell commands)"
+      block "$agent is read-only on the project; shell commands that write must target .factory/iterations/<n>/reviews/${kind}-screens/ (name that path in the command)"
     fi
     ;;
   approval-gate)
