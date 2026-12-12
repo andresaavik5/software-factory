@@ -26,7 +26,7 @@ export const AGENTS = ['requirements-analyst', 'prototyper', 'test-designer', 'd
 export const COMMANDS = ['factory-new', 'factory-run', 'factory-status', 'factory-trace'];
 // Shared files, copied to the same relative path in the plugin. Not the VAIVA workbench (bin/, lib/, kit/, rules/).
 const SHARED = ['CLAUDE.md', '.claude/hooks/', 'tools/workspace.mjs', 'tools/requirements-review/', 'tools/factory-status/', 'templates/', 'standards/', 'platform/README.md'];
-// The maintainer's status-page artifact; plugin users keep their own in the workspace (substitutions.json).
+// The maintainer's old status-page artifact record; publishing is opted in outside the workspace (publish-target.mjs).
 const NOT_SHIPPED = new Set(['tools/factory-status/artifact.json']);
 const SOURCE = 'tools/build-plugin/plugin';
 

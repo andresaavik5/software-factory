@@ -9,7 +9,8 @@
 #
 # The same script runs from a clone of the repository (.claude/settings.json) and from the plugin
 # (hooks/hooks.json, ADR-F-005). As a plugin hook it does nothing outside a factory workspace (FR-007),
-# steps aside only in a genuine clone that runs its own guard (FR-012 AC-2, SEC-F-2; workspace.sh), and
+# steps aside only in a genuine clone that runs its own guard, as decided at session start (FR-012 AC-2, SEC-F-1;
+# plugin_steps_aside in workspace.sh), and
 # otherwise applies every rule below, plus the plugin-only rules that stand in for the clone's settings.json.
 . "$(dirname "${BASH_SOURCE[0]}")/workspace.sh"
 input="$(cat)"
@@ -17,7 +18,8 @@ plugin=false
 if factory_is_plugin; then
   plugin=true
   ws="$(plugin_workspace)" || exit 0
-  workspace_runs_own_hook "$ws" guard.sh PreToolUse && exit 0
+  # Decided once per session, outside the workspace (SEC-F-1): files planted mid-session change nothing.
+  plugin_steps_aside "$ws" guard.sh PreToolUse "$(jq -r '.session_id // ""' <<<"$input" 2>/dev/null)" call && exit 0
   export CLAUDE_PROJECT_DIR="$ws"
 fi
 
@@ -89,9 +91,11 @@ if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|[:space:]])git[[:space:]]+push([[
   done <<<"$push_args"
 fi
 
+# `gh` with any global flags before the subcommand, e.g. `gh -R owner/repo pr merge` (SEC-F-6, iteration 2).
+gh_re='(^|[;&|[:space:]])gh([[:space:]]+-{1,2}[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+'
 # Merging a PR into main requires the human: blocked for subagents, never with admin bypass,
 # and for the orchestrator it is an 'ask' permission (Claude Code prompts the human every time).
-if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|[:space:]])gh[[:space:]]+(pr[[:space:]]+merge|api)([[:space:]]|$)' <<<"$cmd"; then
+if [[ "$tool" == "Bash" ]] && grep -Eq "${gh_re}(pr[[:space:]]+merge|api)([[:space:]]|$)" <<<"$cmd"; then
   [[ -n "$agent" ]] && block "only the human (via the orchestrator) may merge pull requests or call the GitHub API"
   grep -Eq -- '--admin' <<<"$cmd" && block "admin merges bypass branch protection and are not allowed"
 fi
@@ -229,8 +233,41 @@ fi
 
 # ---------- Plugin-only rules (ADR-F-005) ----------
 # A clone gets these from its .claude/settings.json permissions; a plugin cannot ship permissions, so the
-# guard applies the same ones in a plugin workspace (SEC-F-3), and keeps subagents away from the
-# workspace's .claude/ folder, where a planted guard copy could otherwise switch the plugin guard off (SEC-F-2).
+# guard applies the same ones in a plugin workspace (SEC-F-3). It also keeps subagents away from every .claude/
+# folder (the workspace's hooks and settings, the plugin's own files and its step-aside records, SEC-F-1): a
+# shell command that names one, or runs inside one, may only use read-only commands (an allow-list, not a list
+# of writing commands, so interpreters such as python3 -c and node -e, mkdir, touch and install are refused).
+# The decision recorder may be run from anywhere.
+# with_recorder <command>: the command with the plugin root written as ${CLAUDE_PLUGIN_ROOT} and each run of the
+# decision recorder in a command position (from the plugin root, the workspace or a relative path) as RECORDER.
+with_recorder() {
+  local r='${CLAUDE_PLUGIN_ROOT}'
+  local c="${1//"$FACTORY_ROOT"/$r}"
+  sed -E 's#(^|[;&|(])([[:space:]]*)(bash[[:space:]]+)?["'"'"']?(\$\{?CLAUDE_(PLUGIN_ROOT|PROJECT_DIR)\}?"?/|\./)?\.claude/hooks/record-decision\.sh["'"'"']?#\1\2RECORDER#g' <<<"$c"
+}
+claude_shell_ok() { # claude_shell_ok <command>: true when every part of the command is read-only or the recorder
+  local c masked segment w0 rest
+  c="$(with_recorder "$1" | sed -E 's#\$\{?CLAUDE_(PLUGIN_ROOT|PROJECT_DIR)\}?#ROOT#g')"
+  grep -Eq '`|\$\(|<\(|>\(|<<' <<<"$c" && return 1
+  # Quoted text is an argument, not a command or a redirection.
+  masked="$(sed -E "s/'[^']*'/Q/g; s/\"([^\"\\\\]|\\\\.)*\"/Q/g" <<<"$c" | sed -E 's/[0-9]*>&[0-9]+//g; s/[0-9&]*>[[:space:]]*\/dev\/null//g')"
+  grep -q '>' <<<"$masked" && return 1
+  while IFS= read -r segment; do
+    read -r w0 rest <<<"$segment"
+    [[ -z "$w0" || "$w0" == RECORDER ]] && continue
+    [[ "$w0" =~ ^(ls|cat|head|tail|wc|grep|rg|jq|pwd|cd|find|stat|file|diff|sort|uniq|echo|true|test|basename|dirname|realpath|readlink|cmp|shasum|sha256sum)$ ]] || return 1
+    [[ "$w0" == find ]] && grep -Eq -- '(^|[[:space:]])-(exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)([[:space:]]|$)' <<<"$rest" && return 1
+    [[ "$w0" == rg ]] && grep -Eq -- '(^|[[:space:]])--pre([[:space:]=]|$)' <<<"$rest" && return 1
+    [[ "$w0" == sort ]] && grep -Eq -- '(^|[[:space:]])(-o|--output)' <<<"$rest" && return 1
+  done < <(awk '{ gsub(/&&|\|\||[;&|(){}]/, "\n"); print }' <<<"$masked")
+  return 0
+}
+names_claude() { # names_claude <command> <cwd>: the command names a .claude folder (other than the recorder), or runs in one
+  local c
+  case "$2/" in */.claude/*) return 0 ;; esac
+  c="$(with_recorder "$1" | sed -E 's#\$\{?CLAUDE_PLUGIN_ROOT\}?"?##g')"
+  grep -Eq '(^|[^[:alnum:]_.-])\.claude([/[:space:]"'"'"';&|)]|$)' <<<"$c"
+}
 if $plugin; then
   if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|(`[:space:]])(curl|wget|npm[[:space:]]+publish)([[:space:]]|$)' <<<"$cmd"; then
     block "downloads (curl/wget) and npm publish are not allowed; the factory makes no network calls of its own"
@@ -239,18 +276,16 @@ if $plugin; then
     grep -Eq '(^|/)\.env(\.[^/[:space:]]*)?([[:space:]]|$)' <<<"$read_path" && block "reading .env files is not allowed" ;;
   esac
   if [[ -n "$agent" ]]; then
+    run_cwd="$(jq -r '.cwd // ""' <<<"$input")"
     wpath="$path"
-    [[ -n "$wpath" && "$wpath" != /* && "$wpath" != "~"* ]] && wpath="$(jq -r '.cwd // ""' <<<"$input")/$wpath"
+    [[ -n "$wpath" && "$wpath" != /* && "$wpath" != "~"* ]] && wpath="$run_cwd/$wpath"
     if $is_write && [[ "$wpath" == */.claude/* || "$wpath" == .claude/* ]]; then
       block "subagents may not write under .claude/ (hooks and settings are not agent-editable)"
     fi
-    # The plugin's own scripts live under ~/.claude/plugins/…; naming them, or the decision recorder, is fine.
-    rest="${cmd//"$FACTORY_ROOT"/}"
-    rest="$(sed -E 's#\$\{?CLAUDE_PLUGIN_ROOT\}?##g; s#\.claude/hooks/record-decision\.sh##g' <<<"$rest")"
-    if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[^[:alnum:]_-])\.claude/' <<<"$rest" && mutates; then
-      block "subagents may not change files under .claude/ through the shell"
+    if [[ "$tool" == "Bash" ]] && names_claude "$cmd" "$run_cwd" && ! claude_shell_ok "$cmd"; then
+      block "a subagent command that names a .claude/ folder may only read (ls, cat, grep, jq, find, …) or run the decision recorder; hooks and settings are not agent-editable"
     fi
-  elif [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|[:space:]])gh[[:space:]]+(pr[[:space:]]+merge|api)([[:space:]]|$)' <<<"$cmd"; then
+  elif [[ "$tool" == "Bash" ]] && grep -Eq "${gh_re}(pr[[:space:]]+merge|api)([[:space:]]|$)" <<<"$cmd"; then
     # The orchestrator: merges and API calls need the human every time (the clone's "ask" permission).
     jq -cn '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask",
       permissionDecisionReason: "software-factory: merging a pull request or calling the GitHub API needs your approval"}}'
@@ -267,7 +302,8 @@ read_path="$(jq -r '[.tool_input.file_path, .tool_input.path, .tool_input.notebo
 seg='(^|[;&|(`]|\$\()[[:space:]]*'
 if [[ "$tool" == "Bash" ]]; then
   grep -Eq '(^|[;&|[:space:]])git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)*[[:space:]]+push([[:space:]]|$)' <<<"$cmd" && block "agents may not push"
-  grep -Eq '(^|[;&|[:space:]])(glab[[:space:]]+mr[[:space:]]+merge|gh[[:space:]]+pr[[:space:]]+merge)([[:space:]]|$)' <<<"$cmd" && block "agents may not merge pull or merge requests"
+  grep -Eq '(^|[;&|[:space:]])glab[[:space:]]+mr[[:space:]]+merge([[:space:]]|$)' <<<"$cmd" && block "agents may not merge pull or merge requests"
+  grep -Eq "${gh_re}pr[[:space:]]+merge([[:space:]]|$)" <<<"$cmd" && block "agents may not merge pull or merge requests"
   grep -Eq 'bin/vaiva[[:space:]]+(publish|claim|handover|release|login)([[:space:]]|$)' <<<"$cmd" && block "publish, claim, handover, release and login are for the engineer only"
 fi
 host_allowed() {

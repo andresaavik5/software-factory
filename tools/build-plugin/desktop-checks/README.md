@@ -5,6 +5,12 @@ Code version (`claudeCode` in `vaiva.lock.json`) only when this folder holds a p
 that version. A release on an unchanged Claude Code version needs nothing here. The first release needs a
 record too, because there is no earlier version to compare with.
 
+The same gate runs before a merge, so `main` always stays releasable: the CI `checks` job runs
+`node tools/build-plugin/desktop-gate.mjs --published <checkout of plugin-release>` on every pull
+request and on Renovate's `renovate/**` branches. Renovate never auto-merges a Claude Code bump; it opens a
+weekly pull request labelled `needs-desktop-check`, which fails its checks until this folder holds the record.
+Run the check on that branch and commit the record to it.
+
 To run the check, open an empty local folder in the Code tab of Claude Desktop with the release candidate
 installed. Build it with `node tools/build-plugin/build.mjs --out dist/plugin` and add `dist/plugin` as a
 local marketplace. Run `/factory-new smoke <idea>`, then ask Claude to rewrite

@@ -78,9 +78,11 @@ letters, digits and hyphens. If another plugin has a command with the same name,
 for example `/software-factory:factory-run shopping-list`.
 
 Data stays on your machine: the factory sends nothing anywhere itself. Publishing the status page or
-the requirements page as a Claude artifact is opt-in: `/factory-run` publishes a page only when its
-artifact file already exists (`docs/factory-status-artifact.json` in your folder, or
-`projects/<name>/.factory/requirements-page.json`). To opt in, create that file with the content `{}`.
+the requirements page as a Claude artifact is opt-in, and only you can opt in: ask Claude, for example
+"publish the requirements page of shopping-list". It confirms with you, records your answer as a decision
+and stores the opt-in in your own settings (`~/.config/software-factory/publish.json`), not in the
+folder, so files in a cloned repository can never switch publishing on. Claude publishes only to an
+artifact you own.
 
 Model traffic follows your own Claude configuration. Recommended: use an EU-region endpoint for the model (for example Amazon
 Bedrock in an `eu-*` region or Google Vertex AI in a `europe-*` region), as the factory does by default.

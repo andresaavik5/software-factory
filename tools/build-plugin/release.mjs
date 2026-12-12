@@ -62,6 +62,29 @@ export function desktopCheckProblem(root, version) {
   return null;
 }
 
+/**
+ * The Claude Code version a published release tree supports, or null when there is no release. `read(path)`
+ * returns the text of a file in that tree, or '' when it does not exist.
+ */
+export function publishedClaudeCode(read) {
+  const m = read('.claude-plugin/marketplace.json');
+  if (!m) return null;
+  const entry = JSON.parse(m).plugins.find((p) => p.name === 'software-factory');
+  const src = String(entry?.source ?? './software-factory').replace(/^\.\//, '').replace(/\/$/, '');
+  return read(`${src}/${CC_FILE}`).trim() || null;
+}
+
+/**
+ * FR-009 AC-3/AC-4, ARCH-1: why `root` cannot be released, or null. Only a change of the supported Claude Code
+ * version (`claudeCode` in vaiva.lock.json) against the published release needs a passed Desktop check record;
+ * an unchanged version never does. Used by the release job and, before a merge, by the CI `checks` job, so a
+ * Claude Code bump without a record fails its pull request and never reaches main.
+ */
+export function desktopGateProblem(root, publishedCC) {
+  const cc = supportedClaudeCode(root);
+  return cc === publishedCC ? null : desktopCheckProblem(root, cc);
+}
+
 export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = false } = {}) {
   const work = mkdtempSync(join(tmpdir(), 'plugin-release-'));
   const index = join(work, 'index');
@@ -88,10 +111,8 @@ export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = fal
     let publishedCC = null;
     if (parent) {
       const market = JSON.parse(g(['show', `${parent}:.claude-plugin/marketplace.json`]));
-      const entry = market.plugins.find((p) => p.name === 'software-factory');
-      published = entry?.version ?? null;
-      const src = String(entry?.source ?? './software-factory').replace(/^\.\//, '').replace(/\/$/, '');
-      publishedCC = tryG(['show', `${parent}:${src}/${CC_FILE}`]) || null;
+      published = market.plugins.find((p) => p.name === 'software-factory')?.version ?? null;
+      publishedCC = publishedClaudeCode((f) => tryG(['show', `${parent}:${f}`]));
     }
     let version = baseVersion(published, sourceVersion());
     let tree = treeFor(version);
@@ -100,12 +121,10 @@ export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = fal
       version = bumpPatch(published);
       tree = treeFor(version);
     }
-    // FR-009 AC-3/AC-4: a new supported Claude Code version needs a passed Desktop check; an unchanged one does not.
-    const cc = supportedClaudeCode();
-    if (cc !== publishedCC) {
-      const problem = desktopCheckProblem(ROOT, cc);
-      if (problem) throw new Error(`release blocked, nothing published: ${problem}`);
-    }
+    // FR-009 AC-3/AC-4: a new supported Claude Code version needs a passed Desktop check; an unchanged one does
+    // not. The CI checks job runs the same gate on every pull request (desktop-gate.mjs); this is defence in depth.
+    const problem = desktopGateProblem(ROOT, publishedCC);
+    if (problem) throw new Error(`release blocked, nothing published: ${problem}`);
     // FR-011 AC-3: tags are immutable. Check before anything is written, so a collision publishes nothing.
     const tag = `${TAG_PREFIX}${version}`;
     if (tryG(['rev-parse', '-q', '--verify', `refs/tags/${tag}`])) {

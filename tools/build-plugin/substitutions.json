@@ -2,7 +2,6 @@
   { "from": ".claude/hooks/", "to": "${CLAUDE_PLUGIN_ROOT}/.claude/hooks/" },
   { "from": ".claude/commands/", "to": "${CLAUDE_PLUGIN_ROOT}/commands/" },
   { "from": ".claude/agents/", "to": "${CLAUDE_PLUGIN_ROOT}/agents/" },
-  { "from": "tools/factory-status/artifact.json", "to": "${CLAUDE_PROJECT_DIR}/docs/factory-status-artifact.json" },
   { "from": "tools/factory-status/", "to": "${CLAUDE_PLUGIN_ROOT}/tools/factory-status/" },
   { "from": "tools/requirements-review/", "to": "${CLAUDE_PLUGIN_ROOT}/tools/requirements-review/" },
   { "from": "templates/", "to": "${CLAUDE_PLUGIN_ROOT}/templates/" },

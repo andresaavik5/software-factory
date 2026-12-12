@@ -17,8 +17,20 @@
   workspace; the plugin guard steps aside only for a byte-identical, registered clone guard; subagents may not
   change `.claude/`; the clone's permissions (ask before merge or GitHub API; no curl, wget, npm publish or
   `.env` reads) apply in plugin workspaces; the recorder walks up to the project and never starts an orphan
-  chain inside a workspace; a SessionStart hook exports the workspace paths. Publishing pages from
-  `/factory-run` is opt-in (only when the artifact file exists).
+  chain inside a workspace; a SessionStart hook exports the workspace paths.
+- Plugin hardening (iteration 3): the plugin guard and audit hook decide once per session, at SessionStart,
+  whether to step aside for a clone, and only for the exact canonical registration of byte-identical hooks;
+  a subagent shell command that names a `.claude/` folder may only read (or run the recorder). The recorder
+  refuses an unknown project name in a workspace instead of starting a new trail. Publishing pages from
+  `/factory-run` is opted in only by the human, stored outside the folder (`publish-target.mjs`), and only to
+  an artifact the user owns. `gh` with global flags (`gh -R o/r pr merge`) gets the same rules, and inline
+  tokens are redacted in the audit log.
+- Plugin release protection (iteration 3): the release job runs in the `plugin-release` environment (main
+  only) and publishes with a deploy key held only there; deploy keys are the rulesets' only bypass actor, so
+  no other workflow can write the release branch or tags (`check-rulesets.sh` verifies the setup). Pull
+  requests and Renovate branches fail when the Claude Code pin changes without a Desktop check record, and
+  Renovate no longer auto-merges Claude Code (weekly, labelled `needs-desktop-check`), so `main` stays
+  releasable.
 - Factory pipeline: a `prototyper` agent (static HTML/CSS prototype for web projects, screens tagged with
   requirement IDs) and a requirements review loop. The human edits a local `review.html` in place, every
   saved edit is logged as a human decision, and sign-off is recorded against a hash of the requirements and

@@ -14,12 +14,10 @@ else
   if [[ -f "$ROOT/.claude-plugin/plugin.json" ]]; then
     # Plugin install (ARCH-1): the project is in the workspace, the nearest folder at or above
     # CLAUDE_PROJECT_DIR (else the current folder) that holds projects/<project>/.factory; never the plugin.
-    start="${CLAUDE_PROJECT_DIR:-$PWD}" d="${CLAUDE_PROJECT_DIR:-$PWD}"
-    until [[ -d "$d/projects/$1/.factory" ]]; do
-      [[ "$d" == "/" || "$d" == "." ]] && { echo "project $1 does not exist in $start (no projects/$1/.factory there or above); create it with /factory-new $1 <idea>, or open the folder that holds it" >&2; exit 2; }
-      d="$(dirname "$d")"
-    done
-    ROOT="$d"
+    # The same walk-up as the hooks and the decision recorder (find_up in workspace.sh, ARCH-5).
+    . "$ROOT/.claude/hooks/workspace.sh"
+    start="${CLAUDE_PROJECT_DIR:-$PWD}"
+    ROOT="$(find_up "$start" "projects/$1/.factory")" || { echo "project $1 does not exist in $start (no projects/$1/.factory there or above); create it with /factory-new $1 <idea>, or open the folder that holds it" >&2; exit 2; }
   fi
   dir="$ROOT/projects/$1"
 fi

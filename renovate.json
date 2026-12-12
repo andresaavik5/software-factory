@@ -41,6 +41,20 @@
         "semgrep"
       ],
       "groupName": "semgrep"
+    },
+    {
+      "description": "Claude Code pin (vaiva.lock.json claudeCode, shared by the workbench and the software-factory plugin): a change needs a passed Desktop check record before it merges (terk-claude-plugin FR-009 AC-3, ADR-F-005). Never auto-merged; batched weekly so the human check happens at most once a week.",
+      "matchDepNames": [
+        "@anthropic-ai/claude-code"
+      ],
+      "groupName": "claude-code",
+      "automerge": false,
+      "labels": [
+        "needs-desktop-check"
+      ],
+      "schedule": [
+        "before 6am on monday"
+      ]
     }
   ],
   "customManagers": [

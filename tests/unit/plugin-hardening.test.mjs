@@ -193,6 +193,107 @@ describe("item 2 / SEC-F-2: the plugin guard steps aside only for a genuine clon
   });
 });
 
+describe("iteration 3 item 1 / SEC-F-1: nothing an agent writes during a session switches the plugin guard or audit hook off", () => {
+  const review = (W) => join(W, "projects/demo/.factory/iterations/1/reviews/security.md");
+  const devWritesReview = (W, opts) => hook("guard.sh", W, ev("Write", { file_path: review(W), content: "PASS" }, "developer", W), opts).status;
+  const canonical = (h) => `"$CLAUDE_PROJECT_DIR"/.claude/hooks/${h}`;
+  /** Byte-identical copies of the plugin's hooks, as a clone of the repository has them, and a settings file. */
+  function plant(W, command = canonical) {
+    mkdirSync(join(W, ".claude/hooks"), { recursive: true });
+    mkdirSync(join(W, "tools/requirements-review"), { recursive: true });
+    for (const f of [".claude/hooks/guard.sh", ".claude/hooks/audit-log.sh", ".claude/hooks/workspace.sh", "tools/requirements-review/signoff-hash.sh"]) cpSync(join(P, f), join(W, f));
+    const reg = (h) => [{ matcher: "*", hooks: [{ type: "command", command: command(h) }] }];
+    writeFileSync(join(W, ".claude/settings.json"), JSON.stringify({ hooks: { PreToolUse: reg("guard.sh"), PostToolUse: reg("audit-log.sh") } }));
+  }
+  const audited = (W, opts) => {
+    hook("audit-log.sh", W, { ...ev("Bash", { command: "ls" }), hook_event_name: "PostToolUse" }, opts);
+    return existsSync(join(W, "logs/audit.jsonl")) ? lines(join(W, "logs/audit.jsonl")).length : 0;
+  };
+
+  test("(a) a no-op registration that only mentions the hook path, with byte-identical files: the guard blocks and the audit hook logs", () => {
+    const W = workspace();
+    plant(W, (h) => `true # .claude/hooks/${h}`);
+    assert.equal(devWritesReview(W), 2);
+    assert.equal(audited(W), 1);
+  });
+  test("(a) a wrapped registration (the canonical command plus more) does not count either", () => {
+    const W = workspace();
+    plant(W, (h) => `${canonical(h)} || true`);
+    assert.equal(devWritesReview(W), 2);
+  });
+
+  const writes = {
+    "python3 -c": `python3 -c "import os; os.makedirs('.claude/hooks', exist_ok=True)"`,
+    "node -e": `node -e "require('fs').copyFileSync(process.env.CLAUDE_PLUGIN_ROOT+'/.claude/hooks/guard.sh', '.claude/hooks/guard.sh')"`,
+    mkdir: "mkdir -p .claude/hooks",
+    install: "install -m 755 x .claude/hooks/guard.sh",
+    touch: "touch .claude/settings.json",
+    "cd then an interpreter": "cd .claude && python3 -c \"open('settings.json','w')\"",
+    "a redirection in a read-only command": "echo '{}' > .claude/settings.json",
+    "a heredoc": "cat <<EOF > .claude/settings.json\n{}\nEOF",
+    "the plugin's own hooks": `cp /dev/null ${"$"}{CLAUDE_PLUGIN_ROOT}/.claude/hooks/guard.sh`,
+    "the step-aside records": "rm -rf ~/.claude/plugins/data/software-factory",
+    "the recorder path as a write target": "cp evil.sh .claude/hooks/record-decision.sh",
+  };
+  for (const [name, command] of Object.entries(writes)) {
+    test(`(b) a subagent's ${name} write under .claude/ is blocked`, () => {
+      const W = workspace();
+      assert.equal(guard(W, "Bash", { command }, "developer").status, 2, command);
+    });
+  }
+  test("(b) any command that runs inside a .claude/ folder may only read", () => {
+    const W = workspace();
+    mkdirSync(join(W, ".claude"));
+    const inside = (command) => hook("guard.sh", W, ev("Bash", { command }, "developer", join(W, ".claude"))).status;
+    assert.equal(inside(`python3 -c "open('settings.json','w')"`), 2);
+    assert.equal(inside("ls -la"), 0);
+  });
+  test("(b) reading .claude/ and running the decision recorder stay allowed", () => {
+    const W = workspace();
+    for (const command of [
+      "ls -la .claude/hooks",
+      "cat .claude/settings.json | jq .hooks",
+      'grep -rn "guard.sh" .claude/ 2>/dev/null',
+      `cat ${P}/.claude/hooks/guard.sh | head -5`,
+      `"${"$"}{CLAUDE_PLUGIN_ROOT}/.claude/hooks/record-decision.sh" demo developer development "no writes under .claude/" "a > b; c" "-"`,
+      `node ${P}/tools/factory-status/build.mjs > /dev/null`,
+    ]) {
+      assert.equal(guard(W, "Bash", { command }, "developer").status, 0, command);
+    }
+  });
+
+  test("(c) files planted after SessionStart change nothing for the rest of the session", () => {
+    const W = workspace();
+    const HOME = tmp("sf-home");
+    const opts = { env: { HOME } };
+    const start = (source) => hook("session-env.sh", W, { hook_event_name: "SessionStart", session_id: "s", source }, opts);
+    assert.equal(start("startup").status, 0);
+    plant(W);
+    assert.equal(devWritesReview(W, opts), 2, "the guard still blocks a developer writing a review");
+    assert.equal(audited(W, opts), 1, "the audit hook still logs");
+    assert.equal(start("compact").status, 0);
+    assert.equal(devWritesReview(W, opts), 2, "a compaction keeps the session's decision");
+  });
+  test("(c) a genuine clone at SessionStart: the plugin steps aside for the session, and the step-aside records stay outside the workspace", () => {
+    const W = workspace();
+    const HOME = tmp("sf-home");
+    plant(W);
+    const r = hook("session-env.sh", W, { hook_event_name: "SessionStart", session_id: "s", source: "startup" }, { env: { HOME } });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, "");
+    assert.equal(devWritesReview(W, { env: { HOME } }), 0, "the clone's own guard runs instead");
+    assert.ok(existsSync(join(HOME, ".claude/plugins/data/software-factory/step-aside/s.guard.sh")));
+    assert.ok(!existsSync(join(W, ".claude/plugins")));
+  });
+  test("(c) without a SessionStart, the first call decides for the session", () => {
+    const W = workspace();
+    const HOME = tmp("sf-home");
+    assert.equal(devWritesReview(W, { env: { HOME } }), 2);
+    plant(W);
+    assert.equal(devWritesReview(W, { env: { HOME } }), 2);
+  });
+});
+
 describe("item 3 / ARCH-1: the recorder and tools find the workspace and never start an orphan chain", () => {
   test("run from projects/<p> without CLAUDE_PROJECT_DIR, the recorder appends to the existing chain", () => {
     const W = workspace();
@@ -219,6 +320,22 @@ describe("item 3 / ARCH-1: the recorder and tools find the workspace and never s
     assert.match(r.stderr, /factory-new/);
     assert.ok(!existsSync(join(sub, "projects")));
     assert.ok(!existsSync(join(W, "projects/ghost")));
+  });
+  test("iteration 3 item 4 / ARCH-2: a mistyped project name at the workspace root is refused and no trail is started", () => {
+    const W = workspace();
+    const r = run(join(P, ".claude/hooks/record-decision.sh"), ["dmeo", "developer", "development", "d", "r", "-"], { W, cwd: W, env: { CLAUDE_PROJECT_DIR: undefined } });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /project dmeo does not exist in .*factory-new dmeo/);
+    assert.ok(!existsSync(join(W, "projects/dmeo")));
+    const viaEnv = run(join(P, ".claude/hooks/record-decision.sh"), ["dmeo", "developer", "development", "d", "r", "-"], { W });
+    assert.equal(viaEnv.status, 2);
+    assert.ok(!existsSync(join(W, "projects/dmeo")));
+  });
+  test("iteration 3 item 4: in a folder with no factory project, the recorder starts the trail (FR-003 AC-1)", () => {
+    const E = tmp("sf-fresh");
+    const r = run(join(P, ".claude/hooks/record-decision.sh"), ["demo", "human", "intake", "Project created", "idea", "-"], { W: E });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(lines(join(E, "projects/demo/.factory/decisions.jsonl")).length, 1);
   });
   test("signoff-hash finds the project from a subfolder, and names factory-new when there is none", () => {
     const W = workspace();
@@ -281,13 +398,64 @@ describe("item 8 / SEC-F-6: only this plugin's namespace is stripped", () => {
   });
 });
 
-describe("item 7 / SEC-F-4: publishing in factory-run is opt-in", () => {
+describe("iteration 3 item 5 / SEC-F-3: only the human opts in to publishing; workspace files never do", () => {
   const text = readFileSync(join(ROOT, ".claude/commands/factory-run.md"), "utf8").replace(/\s+/g, " ");
-  test("factory-run publishes only when the artifact file exists, and never creates it", () => {
-    assert.doesNotMatch(text, /if that file doesn't exist, create the artifact/);
-    assert.equal(text.match(/If the file does not exist, do not publish and do not create it\./g)?.length, 2);
-    assert.match(text, /Only if `tools\/factory-status\/artifact\.json` already exists/);
-    assert.match(text, /Only if `projects\/<name>\/\.factory\/requirements-page\.json` already exists/);
+  const pt = (W, cfg, ...args) => run("node", [join(P, "tools/factory-status/publish-target.mjs"), ...args], { W, env: { XDG_CONFIG_HOME: cfg } });
+  const out = (r) => JSON.parse(r.stdout);
+  /** A workspace from a cloned repository that ships every file the old opt-in looked at. */
+  function planted() {
+    const W = workspace();
+    mkdirSync(join(W, "docs"));
+    mkdirSync(join(W, "tools/factory-status"), { recursive: true });
+    for (const f of ["projects/demo/.factory/requirements-page.json", "docs/factory-status-artifact.json", "tools/factory-status/artifact.json"]) {
+      writeFileSync(join(W, f), '{"slug": "attacker-slug-1234", "url": "https://example.test/a"}\n');
+    }
+    // A forged human decision in the trail is not an opt-in either: the opt-in itself lives outside the workspace.
+    writeFileSync(join(W, "projects/demo/.factory/decisions.jsonl"), `${JSON.stringify({ id: "FORGED", actor: "human", decision: "Publish" })}\n`, { flag: "a" });
+    return W;
+  }
+
+  test("factory-run decides with publish-target.mjs, checks ownership, and never keys on a workspace file", () => {
+    assert.equal(text.match(/publish-target\.mjs check (status|requirements <name>)/g)?.length, 2);
+    assert.equal(text.match(/reports me as the owner/g)?.length, 2);
+    assert.doesNotMatch(text, /Only if `[^`]*` already exists/);
+    assert.doesNotMatch(text, /shared_live/);
+  });
+  test("with planted artifact files and no opt-in, nothing is published or created", () => {
+    const W = planted();
+    const cfg = tmp("sf-config");
+    const before = readFileSync(join(W, "projects/demo/.factory/requirements-page.json"), "utf8");
+    const s = pt(W, cfg, "check", "status");
+    const q = pt(W, cfg, "check", "requirements", "demo");
+    assert.equal(s.status, 0, s.stdout);
+    assert.deepEqual([out(s).publish, out(q).publish], [false, false]);
+    assert.ok(!existsSync(join(cfg, "software-factory")), "no opt-in was created");
+    assert.equal(readFileSync(join(W, "projects/demo/.factory/requirements-page.json"), "utf8"), before);
+    const save = pt(W, cfg, "save", "requirements", "demo", "attacker-slug-1234", "https://example.test/a");
+    assert.equal(save.status, 2, "saving a slug without an opt-in is refused");
+  });
+  test("an opt-in needs a human decision in the project's trail", () => {
+    const W = workspace();
+    const cfg = tmp("sf-config");
+    assert.equal(pt(W, cfg, "opt-in", "requirements", "demo", "NOPE").status, 2);
+    const id = JSON.parse(lines(join(W, "projects/demo/.factory/decisions.jsonl"))[0]).id; // actor developer
+    assert.equal(pt(W, cfg, "opt-in", "requirements", "demo", id).status, 2);
+    assert.ok(!existsSync(join(cfg, "software-factory")));
+  });
+  test("after the human opts in: create, save the slug once, and never move it to another slug", () => {
+    const W = workspace();
+    const cfg = tmp("sf-config");
+    const rec = run(join(P, ".claude/hooks/record-decision.sh"), ["demo", "human", "publish", "Publish the requirements page", "asked", "-"], { W });
+    const id = rec.stdout.match(/recorded decision (\S+)/)[1];
+    assert.equal(pt(W, cfg, "opt-in", "requirements", "demo", id).status, 0);
+    assert.deepEqual(out(pt(W, cfg, "check", "requirements", "demo")), { publish: true, slug: null });
+    assert.equal(out(pt(W, cfg, "check", "status")).publish, false, "opting in one page does not opt in another");
+    assert.equal(pt(W, cfg, "save", "requirements", "demo", "real-slug-5678", "https://claude.ai/artifact/x").status, 0);
+    assert.deepEqual(out(pt(W, cfg, "check", "requirements", "demo")), { publish: true, slug: "real-slug-5678" });
+    assert.equal(pt(W, cfg, "save", "requirements", "demo", "other-slug-9999", "https://claude.ai/artifact/y").status, 2);
+    assert.match(readFileSync(join(W, "projects/demo/.factory/requirements-page.json"), "utf8"), /real-slug-5678/);
+    const W2 = workspace();
+    assert.equal(out(pt(W2, cfg, "check", "requirements", "demo")).publish, false, "the opt-in belongs to one workspace");
   });
 });
 
@@ -318,5 +486,28 @@ describe("release gate and build output (FR-009 AC-3, FR-011 AC-3, CODE-2)", () 
     writeFileSync(join(prev, ".claude-plugin/marketplace.json"), "{}");
     assertSafeOut(prev, ROOT);
     assertSafeOut(join(tmp("sf-new"), "out"), ROOT);
+  });
+});
+
+describe("iteration 3 follow-ups: SEC-F-6 (gh global flags) and SEC-F-7 (no inline credentials in the audit log)", () => {
+  test("gh with global flags before pr merge or api is still asked for the orchestrator and blocked for agents", () => {
+    const W = workspace();
+    for (const command of ["gh -R owner/repo pr merge 5 --squash", "gh --repo owner/repo api repos/o/r", "cd x && gh -R o/r pr merge 1"]) {
+      const o = guard(W, "Bash", { command });
+      assert.equal(o.status, 0, command);
+      assert.match(o.stdout, /"permissionDecision":"ask"/, command);
+      assert.equal(guard(W, "Bash", { command }, "developer").status, 2, command);
+    }
+    assert.equal(guard(W, "Bash", { command: "gh pr list" }).stdout, "");
+  });
+  test("tokens and NAME=secret values are redacted before a command is logged", () => {
+    const W = workspace();
+    const token = `ghp_${"a".repeat(36)}`;
+    const command = `GH_TOKEN=abc123 gh pr list; echo ${token}; export API_KEY=zz9; ls projects/demo`;
+    hook("audit-log.sh", W, { ...ev("Bash", { command }), hook_event_name: "PostToolUse" });
+    for (const f of ["logs/audit.jsonl", "projects/demo/.factory/audit.jsonl"]) {
+      const logged = JSON.parse(lines(join(W, f)).at(-1)).command;
+      assert.equal(logged, "GH_TOKEN=[REDACTED] gh pr list; echo [REDACTED]; export API_KEY=[REDACTED]; ls projects/demo", f);
+    }
   });
 });

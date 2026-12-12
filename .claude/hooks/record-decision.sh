@@ -19,13 +19,14 @@ case "$risk" in low|medium|high|critical) ;; *) echo "invalid risk: $risk" >&2; 
 if factory_is_plugin; then
   # Plugin install (ARCH-1): the workspace is the nearest folder at or above CLAUDE_PROJECT_DIR (else the
   # current folder) that already holds projects/<project>/.factory/state.json, so running from a project
-  # subfolder appends to the existing chain. With no such project, a new trail starts only in the starting
-  # folder itself (/factory-new in a fresh folder, FR-003 AC-1), and never inside another factory workspace,
-  # where it would start an orphan chain. It never writes through a link (SEC-F-1).
+  # subfolder appends to the existing chain. With no such project, a new trail starts in the starting folder
+  # only when neither it nor any folder above it holds a factory project (/factory-new in a fresh folder,
+  # FR-003 AC-1). In a factory workspace an unknown name is refused (FR-014), so a typo never starts an orphan
+  # chain (ARCH-2); /factory-new writes state.json before it records. It never writes through a link (SEC-F-1).
   start="${CLAUDE_PROJECT_DIR:-$PWD}"
   if ! ROOT="$(find_up "$start" "projects/$project/.factory/state.json")"; then
-    if [[ "$start" != "/" ]] && inside="$(find_up "$(dirname "$start")" 'projects/*/.factory')"; then
-      echo "project $project does not exist in $inside (the factory folder that holds $start); create it with /factory-new $project <idea> there, or check the project name" >&2
+    if inside="$(find_up "$start" 'projects/*/.factory')"; then
+      echo "project $project does not exist in $inside (no projects/$project/.factory/state.json there); create it with /factory-new $project <idea> in that folder, or check the project name" >&2
       exit 2
     fi
     ROOT="$start"

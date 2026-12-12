@@ -26,9 +26,10 @@ plugin_workspace() {
 
 # True when the workspace is a clone of the factory repository that runs its own copy of <hook> for <event>,
 # so the plugin's copy steps aside and every call is guarded and logged once (FR-012 AC-2). Only a genuine
-# clone counts (SEC-F-2, ADR-F-005): the workspace is not the plugin itself, the hook and every file it relies
-# on are regular files byte-identical to the plugin's copy, and .claude/settings.json registers the hook as a
-# command for <event> on every tool, with hooks not disabled. Anything else and the plugin hook runs.
+# clone counts (SEC-F-1, ADR-F-005, ADR-002): the workspace is not the plugin itself, the hook and every file it
+# relies on are regular files byte-identical to the plugin's copy, the hook is executable, .claude/settings.json
+# registers it for <event> on every tool with exactly the repository's command ("$CLAUDE_PROJECT_DIR"/.claude/
+# hooks/<hook>, so a no-op that merely mentions the path does not count), and no settings file disables hooks.
 workspace_runs_own_hook() {
   local ws="$1" hook="$2" event="$3" f s
   [[ "$(cd "$ws" 2>/dev/null && pwd -P)" == "$(cd "$FACTORY_ROOT" && pwd -P)" ]] && return 1
@@ -39,9 +40,43 @@ workspace_runs_own_hook() {
   for s in settings.json settings.local.json; do
     [[ -f "$ws/.claude/$s" ]] && jq -e '.disableAllHooks == true' "$ws/.claude/$s" >/dev/null 2>&1 && return 1
   done
-  jq -e --arg h ".claude/hooks/$hook" --arg ev "$event" \
-    'any(.hooks[$ev][]? | select((.matcher // "*") == "*") | .hooks[]?; .type == "command" and ((.command // "") | contains($h)))' \
+  jq -e --arg c "\"\$CLAUDE_PROJECT_DIR\"/.claude/hooks/$hook" --arg ev "$event" \
+    'any(.hooks[$ev][]? | select((.matcher // "*") == "*") | .hooks[]?; .type == "command" and .command == $c)' \
     "$ws/.claude/settings.json" >/dev/null 2>&1
+}
+
+# Where the plugin keeps the per-session step-aside decisions: outside every workspace, in the plugin's data
+# folder (Claude Code's CLAUDE_PLUGIN_DATA, else ~/.claude/plugins/data/software-factory). Subagents may not
+# name a .claude/ folder in a write (guard.sh), so they cannot reach it by ordinary means.
+step_aside_dir() { echo "${CLAUDE_PLUGIN_DATA:-${HOME:-/nonexistent}/.claude/plugins/data/software-factory}/step-aside"; }
+
+# plugin_steps_aside <ws> <hook> <event> <session id> <mode>: true when the plugin's <hook> steps aside for this
+# session in workspace <ws>. The decision is taken once per session and stored outside the workspace (SEC-F-1),
+# because Claude Code snapshots the hooks at session start: files planted during the session change nothing.
+#   start: SessionStart on startup or resume (Claude Code reads the settings again): decide now and store it.
+#   keep:  SessionStart after clear or compact (the snapshot is unchanged): store a decision only if none exists.
+#   call:  a tool call: use the stored decision; if there is none (no SessionStart ran), decide now and store it.
+# Without a session id or a data folder, the decision is made on the spot and not stored.
+plugin_steps_aside() {
+  local ws="$1" hook="$2" event="$3" sid="$4" mode="${5:-call}" dir f wsp v
+  wsp="$(cd "$ws" 2>/dev/null && pwd -P)" || return 1
+  dir="$(step_aside_dir)"
+  if [[ -z "$sid" || "$dir" == /nonexistent/* ]]; then
+    [[ "$mode" == call ]] && workspace_runs_own_hook "$wsp" "$hook" "$event"
+    return
+  fi
+  f="$dir/$(printf '%s' "$sid" | tr -c 'A-Za-z0-9-' '_').$hook"
+  if [[ "$mode" != start && -f "$f" && ! -L "$f" ]]; then
+    v="$(awk -F '\t' -v w="$wsp" '$2 == w { v = $1 } END { print v }' "$f" 2>/dev/null)"
+    if [[ -n "$v" ]]; then
+      [[ "$mode" == call && "$v" == 1 ]]
+      return
+    fi
+  fi
+  v=0
+  workspace_runs_own_hook "$wsp" "$hook" "$event" && v=1
+  mkdir -p "$dir" 2>/dev/null && [[ ! -L "$f" ]] && printf '%s\t%s\n' "$v" "$wsp" >>"$f" 2>/dev/null
+  [[ "$mode" == call && "$v" == 1 ]]
 }
 
 # path_is_safe <base> <path>: true when <path> lies under <base>, has no `..` part, and no existing part of it

@@ -20,7 +20,6 @@ describe("documented substitutions", () => {
       applySubstitutions(text, SUBS),
       "Run `${CLAUDE_PLUGIN_ROOT}/.claude/hooks/record-decision.sh x`, read `${CLAUDE_PLUGIN_ROOT}/CLAUDE.md` and `${CLAUDE_PLUGIN_ROOT}/standards/` and `${CLAUDE_PLUGIN_ROOT}/templates/factory/ADR.template.md`.",
     );
-    assert.equal(applySubstitutions("`tools/factory-status/artifact.json`", SUBS), "`${CLAUDE_PROJECT_DIR}/docs/factory-status-artifact.json`");
     assert.equal(applySubstitutions("the constitution: @CLAUDE.md", SUBS), "the constitution: @${CLAUDE_PLUGIN_ROOT}/CLAUDE.md");
   });
   test("every substitution is a single path token through CLAUDE_PLUGIN_ROOT or CLAUDE_PROJECT_DIR", () => {
