@@ -72,6 +72,15 @@ describe("item 3 / ARCH-1: the Desktop check gate runs before a Claude Code bump
     assert.match(checks, /node tools\/build-plugin\/desktop-gate\.mjs --published published-release/);
     assert.match(checks, /ref: plugin-release, path: published-release, persist-credentials: false/);
   });
+  test("iteration 4 item 2 (ARCH-5, CODE-3): only a missing plugin-release branch skips the comparison; any other error fails", () => {
+    const ci = read(".github/workflows/ci.yml");
+    const checks = ci.slice(ci.indexOf("  checks:"), ci.indexOf("\n  workbench-acceptance:"));
+    assert.doesNotMatch(checks, /continue-on-error/);
+    assert.match(checks, /git -c "[^"]+" ls-remote --exit-code --heads origin plugin-release/);
+    assert.match(checks, /2\) echo "exists=false"/);
+    assert.match(checks, /\*\) echo "::error::[^"]*"; exit 1 ;;/);
+    assert.match(checks, /if: steps\.published\.outputs\.exists == 'true'\n\s+uses: actions\/checkout@/);
+  });
   test("Renovate never auto-merges a Claude Code bump, labels it and batches it weekly", () => {
     const rules = JSON.parse(read("renovate.json")).packageRules;
     const i = rules.findIndex((r) => (r.matchDepNames ?? []).includes("@anthropic-ai/claude-code"));

@@ -29,7 +29,8 @@ const loadConfig = () => {
   }
 };
 
-/** The human decision `id` in the trail of project `name` (any project when name is null), or null. */
+/** The human decision `id` of the publish stage in the trail of project `name` (any project when name is null), or
+ * null. Only that stage counts, so a human record of another kind (such as a logged review edit) is never an opt-in. */
 function humanDecision(ws, name, id) {
   const projects = name ? [name] : existsSync(join(ws, 'projects')) ? readdirSync(join(ws, 'projects')) : [];
   for (const p of projects) {
@@ -42,7 +43,7 @@ function humanDecision(ws, name, id) {
     for (const line of text.split('\n')) {
       try {
         const d = JSON.parse(line);
-        if (d.id === id && d.actor === 'human') return d;
+        if (d.id === id && d.actor === 'human' && d.stage === 'publish') return d;
       } catch {
         /* not a record */
       }
@@ -77,7 +78,7 @@ export function publishTarget(args) {
   };
   if (action === 'opt-in') {
     const [decision] = rest;
-    if (!decision || !humanDecision(ws, name, decision)) return { code: 2, out: { error: `no human decision ${decision ?? '(none given)'} in ${name ? `projects/${name}` : 'any project'} of ${ws}; ask the human, record their answer with actor human, then opt in with that decision ID` } };
+    if (!decision || !humanDecision(ws, name, decision)) return { code: 2, out: { error: `no human decision ${decision ?? '(none given)'} in ${name ? `projects/${name}` : 'any project'} of ${ws}; ask the human, record their answer with actor human and stage publish, then opt in with that decision ID` } };
     put({ ...(cur ?? {}), decision });
     return { code: 0, out: { publish: true, slug: cur?.slug ?? null } };
   }

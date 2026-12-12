@@ -3,15 +3,14 @@
 #   - always to logs/audit.jsonl (factory-wide)
 #   - additionally to projects/<p>/.factory/audit.jsonl when the call touches a project
 # Never blocks: always exits 0.
-# As a plugin hook it logs only inside a factory workspace and steps aside in a genuine clone of the
-# repository that runs its own audit hook, as decided once at session start (FR-005 AC-2, FR-007, FR-012 AC-2,
-# SEC-F-1; plugin_steps_aside in workspace.sh). It never writes through a symbolic or hard link, or outside
-# the workspace (SEC-F-1; safe_append in workspace.sh).
+# As a plugin hook it logs only inside a factory workspace (FR-005 AC-2, FR-007) and never steps aside. When a
+# clone of the repository runs its own copy too, the call is logged once: only the first hook to claim its
+# tool_use_id writes (FR-012 AC-2, SEC-F-1; first_to_log in workspace.sh). It never writes through a symbolic
+# or hard link, or outside the workspace (SEC-F-1; safe_append in workspace.sh).
 . "$(dirname "${BASH_SOURCE[0]}")/workspace.sh"
 input="$(cat)"
 if factory_is_plugin; then
   ROOT="$(plugin_workspace)" || exit 0
-  plugin_steps_aside "$ROOT" audit-log.sh PostToolUse "$(jq -r '.session_id // ""' <<<"$input" 2>/dev/null)" call && exit 0
 else
   ROOT="${CLAUDE_PROJECT_DIR:-$FACTORY_ROOT}"
 fi
@@ -29,6 +28,7 @@ def redact: if . then
   session: .session_id,
   agent_type: (.agent_type // "orchestrator"),
   agent_id: (.agent_id // null),
+  tool_use_id: (.tool_use_id // null),
   tool: (.tool_name // null),
   file: (.tool_input.file_path // .tool_input.path // null),
   command: (.tool_input.command // null | redact | if . then .[0:2000] else . end),
@@ -36,6 +36,7 @@ def redact: if . then
   prompt_excerpt: (.tool_input.prompt // null | redact | if . then .[0:500] else . end),
   transcript: (.agent_transcript_path // .transcript_path // null)
 }' <<<"$input" 2>/dev/null)" || exit 0
+first_to_log audit "$ROOT" "$input" || exit 0
 
 skipped() { echo "factory audit: $1 is a link or lies outside the workspace, so this call was not logged there" >&2; }
 safe_append "$ROOT" "$ROOT/logs/audit.jsonl" "$record" || skipped "$ROOT/logs/audit.jsonl"

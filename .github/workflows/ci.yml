@@ -43,9 +43,24 @@ jobs:
       # terk-claude-plugin FR-009 AC-3/AC-4, NFR-001, ARCH-1: a change of the supported Claude Code version needs a
       # passed Desktop check record before it can merge, so main always stays releasable. The published release
       # is read-only input here; before the first release there is none and the release job gates instead.
-      - name: Published plugin release (input to the Desktop check gate)
+      # ARCH-5 / CODE-3 (iteration 4): "first release" is decided as in the release job, by git ls-remote
+      # --exit-code (exit 2 = no plugin-release branch). Any other error, or a failed checkout, fails the job.
+      - name: Is there a published plugin release?
         id: published
-        continue-on-error: true
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          set -uo pipefail
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=$auth" ls-remote --exit-code --heads origin plugin-release >/dev/null
+          rc=$?
+          case "$rc" in
+            0) echo "exists=true" >>"$GITHUB_OUTPUT" ;;
+            2) echo "exists=false" >>"$GITHUB_OUTPUT"; echo "no plugin-release branch on origin yet: first release" ;;
+            *) echo "::error::git ls-remote origin plugin-release failed (exit $rc); the Desktop check gate cannot decide"; exit 1 ;;
+          esac
+      - name: Published plugin release (input to the Desktop check gate)
+        if: steps.published.outputs.exists == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: plugin-release, path: published-release, persist-credentials: false }
       - name: Claude Code pin change needs a Desktop check record (desktop-gate.mjs)

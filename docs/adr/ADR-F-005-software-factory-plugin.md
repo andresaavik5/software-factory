@@ -1,5 +1,5 @@
 # ADR-F-005: The factory as a Claude Code plugin, built from this repository
-Date: 2026-12-12 (amended in iteration 2 for requirements v2, and in iteration 3 for the gate's rework items 1-6) · Author (agent): developer · Status: accepted · Requirement IDs: terk-claude-plugin FR-001 to FR-014, NFR-001, NFR-002, NFR-005, NFR-008, SEC-002, SEC-004, SEC-006, SEC-007, A-06, A-07, A-09, A-10 · Decisions: 6472DDD0, 4BC6733B, A032B98A, 63622199, F1A191C6; iteration 2: 83C8F726 (human, release model), 427E45BB, 41CA3508, 9CC07B79, 7B2B5269, F4088106, 8AE1FB4F, 3AD05794, EB1D2125; iteration 3: 7217B26E, 4CEF9DF0, 7C42F9A8, 4E9CA628 and the publish opt-in decision of the same day
+Date: 2026-12-12 (amended in iteration 2 for requirements v2, in iteration 3 for the gate's rework items 1-6, and in iteration 4 for option A of the iteration 3 escalation, human decision DB3141B6) · Author (agent): developer · Status: accepted · Requirement IDs: terk-claude-plugin FR-001 to FR-014, NFR-001, NFR-002, NFR-005, NFR-008, SEC-002, SEC-004, SEC-006, SEC-007, A-06, A-07, A-09, A-10 · Decisions: 6472DDD0, 4BC6733B, A032B98A, 63622199, F1A191C6; iteration 2: 83C8F726 (human, release model), 427E45BB, 41CA3508, 9CC07B79, 7B2B5269, F4088106, 8AE1FB4F, 3AD05794, EB1D2125; iteration 3: 7217B26E, 4CEF9DF0, 7C42F9A8, 4E9CA628, 546885B7, 6B2D7463; iteration 4: DB3141B6 (human) and the developer decisions of iteration 4
 ## Context
 The factory ran only from a clone: agents, commands and hooks are project files in `.claude/`, and every
 script stores project data next to itself. The `terk-claude-plugin` project (signed-off requirements v1)
@@ -33,32 +33,52 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
   folder with `projects/*/.factory/`. The status page skips Claude Code transcripts in `~` in a plugin install.
 - **Trust boundary (STRIDE-lite, SEC-F-9).** The workspace content is untrusted (a cloned repository may
   hold anything); the plugin folder and the hook input are trusted. Threats and controls:
-  - Tampering or elevation through planted files (iteration 2 SEC-F-2, iteration 3 SEC-F-1). Nothing an agent
-    writes during a session switches the plugin guard or audit hook off:
-    - **Decided once per session.** Whether the plugin hooks step aside for a clone that runs its own hooks
-      is decided at SessionStart on `startup` or `resume`, the moments Claude Code reads the hook settings,
-      and stored outside the workspace in the plugin's data folder (`$CLAUDE_PLUGIN_DATA`, else
-      `~/.claude/plugins/data/software-factory/step-aside/`, keyed by session ID and workspace). After
-      `clear` or `compact` the first decision is kept. A tool call uses the stored decision; when no
-      SessionStart ran, the first call decides and stores it. Files planted later change nothing in that
-      session, because Claude Code's hook snapshot does not change either.
-    - **Genuine clone only.** The workspace is not the plugin itself; the hook, `workspace.sh` and
-      `signoff-hash.sh` are regular files byte-identical to the plugin's copies; the hook is executable;
-      `.claude/settings.json` registers it for PreToolUse (guard) or PostToolUse (audit) on matcher `*` with
-      a command that **equals** the repository's `"$CLAUDE_PROJECT_DIR"/.claude/hooks/<hook>` (a no-op such
-      as `true # .claude/hooks/guard.sh`, or a wrapped command, does not count); and neither settings file
-      sets `disableAllHooks`. In a later session such a registration really runs the clone's own guard.
-    - **No agent edits to `.claude/`.** Subagents may not write under any `.claude/` folder with file tools.
-      A subagent shell command that names a `.claude/` folder, or runs inside one, may only use an
-      allow-list of read-only commands (`ls`, `cat`, `grep`, `jq`, `find` without `-exec`/`-delete`, …)
-      with no redirection or substitution, or run the decision recorder. Interpreters (`python3 -c`,
-      `node -e`), `mkdir`, `touch` and `install` are refused. This covers the workspace, the plugin's own
-      files and the step-aside records.
-    - Residual: a text check cannot stop an agent that writes a script elsewhere and runs it. Such a script
-      still cannot switch the hooks off for the current session (decided at its start); in a later session
-      only the exact canonical registration of byte-identical hooks counts, and then the clone's own guard
-      runs. A project settings file with `disableAllHooks: true` is a Claude Code switch for all hooks; the
-      plugin does not step aside for it, but cannot override Claude Code.
+  - Tampering or elevation through planted files (iteration 2 SEC-F-2, iteration 3 SEC-F-1 = ARCH-1 =
+    CODE-1, iteration 4). The plugin's guard and audit hook **never step aside**. There is no step-aside
+    decision, no store and no "is this a genuine clone" check, so there is nothing an agent can write to
+    switch them off (the iteration 3 store under `~/.claude/plugins/data/…` was writable through allow-listed
+    `uniq` and `sort -uo`, a glob, a variable or an interpreter, and is removed):
+    - **A clone with the plugin installed.** The clone's guard and the plugin's guard both run on every call;
+      the rules are the same, so a block from either blocks. The plugin-only rules (no downloads, no `.env`
+      reads, ask before a merge) therefore apply in a clone too (ARCH-2). For FR-012 AC-2 each call is still
+      recorded once: the hooks claim the call's `tool_use_id` (else, for SubagentStop, the whole hook input)
+      with an exclusive create in a private folder under `$TMPDIR`, and only the first claimant writes the
+      audit or block record (`first_to_log` in `workspace.sh`). The `tool_use_id` is not known before the
+      call, so nothing can be claimed in advance; when no claim can be made the hook records anyway (logged
+      twice, never not at all). Audit records now carry `tool_use_id`.
+    - **Protected folders.** Subagents may not write, with file tools or the shell, to the folders whose
+      content can change the factory's own guard: the workspace's `.claude/`, `~/.claude/` (plugins,
+      settings) and the plugin root (by literal path, physical path or `$CLAUDE_PLUGIN_ROOT`). A subagent
+      shell command that names one, or runs inside one, may only use an allow-list of read-only commands
+      (`ls`, `cat`, `grep`, `rg` without `--pre`/`--hostname-bin`, `jq`, `find` without `-exec`/`-delete`/
+      `-fprint`, …) with no redirection or substitution, or run the decision recorder. `sort`, `uniq` and
+      `file` are not on that list (`sort -o`, `uniq IN OUT` and `file -C` write files). Quotes and
+      backslashes are removed before the match (`.c''laude`), and a glob component that can match `.claude`
+      (`.c*`, `.cla?de`) counts as naming it. The plugin's own tools
+      (`${CLAUDE_PLUGIN_ROOT}/tools/…`) may be run, but not named as a write target. In the VAIVA working
+      copy, `sort`, `uniq` and `file` stay allowed with strict per-option checks (`ro_args_unsafe`).
+    - **Project source `.claude/` stays writable (iteration 3 ARCH-3).** A `.claude/` folder below
+      `projects/<name>/` is deliverable content (a plugin, a project's commands or settings), as in the
+      clone, unless a link leads it into a protected folder (the existing part of the path is resolved).
+    - **Human-only acts (iteration 3 CODE-4 = SEC-F-3).** The guard blocks every subagent's
+      `publish-target.mjs opt-in` and every subagent's recorder call with actor `human`, except the
+      requirements-analyst logging the human's review edits and sign-off (stages `requirements` and
+      `requirements-review`, its job). `opt-in` accepts only a human decision of stage `publish`.
+  - **What the guard is not (iteration 4, SEC-F-2).** The guard is a **guardrail against mistakes, not a
+    sandbox against an evasive agent.** It decides from the text of a tool call, so it cannot see a path built
+    at run time: a variable (`~/.cl$d`), a `python3 -c` or `node -e` string, a script written elsewhere and then
+    run, or a link created that way. Removing the step-aside means such a write can no longer turn the guard
+    off for a session through a flag, but a determined agent can still overwrite files it cannot be seen
+    naming, including the installed plugin's hooks. The backstops are outside the agent's reach: the
+    acceptance-test hash lock, the five independent reviews, the approval gate and the human's approval of
+    every merge to `main` (the plugin is reinstalled from the signed release, not from the local folder).
+    **Recommended for users** (install guide): turn on Claude Code's Bash sandbox (`/sandbox`), which limits
+    shell writes to the working folder and so also keeps them out of `~/.claude/`, and add user-scope
+    `permissions.deny` entries in `~/.claude/settings.json` for the file tools: `Edit(~/.claude/plugins/**)`
+    and `Edit(~/.claude/settings*.json)`, or `Edit(~/.claude/**)` when Claude's memory files there are not
+    used. A project settings file with
+    `disableAllHooks: true` is a Claude Code switch for all hooks that the plugin cannot override; the
+    guard keeps subagents from writing it, and the human reviews any such change in a pull request.
   - Tampering through links (SEC-F-1, CWE-59). Hooks, the recorder and the page tools write only to paths
     inside the workspace with no symbolic-link part (`safe_append` in `workspace.sh`, `safeWriteFile` in
     `tools/workspace.mjs`). They refuse hard-linked log files, and Node opens files with `O_NOFOLLOW`. A

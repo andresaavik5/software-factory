@@ -3,8 +3,8 @@
 ## [Unreleased]
 - The factory as the `software-factory` Claude Code plugin (marketplace `terk`), built from this repository
   by `tools/build-plugin/` and published by CI to the `plugin-release` branch on every change (ADR-F-005).
-  Projects live in the folder Claude is opened in; the plugin's hooks do nothing elsewhere and step aside in
-  a clone. New `/factory-preflight`. Guide: `tools/build-plugin/plugin/README.md`.
+  Projects live in the folder Claude is opened in; the plugin's hooks do nothing elsewhere and always
+  run inside one (iteration 4). New `/factory-preflight`. Guide: `tools/build-plugin/plugin/README.md`.
 - Factory commands load the constitution as `@CLAUDE.md`, say when a project does not exist in the folder,
   and show the allowed project-name form. The scripts and page tools refuse invalid names with that form.
 - Guard: namespaced plugin agent names (`software-factory:<agent>`) get the same rules (only this plugin's
@@ -14,12 +14,13 @@
   (`tools/build-plugin/desktop-checks/`); rulesets for the release branch and tags in `.github/rulesets/`,
   checked with `tools/build-plugin/check-rulesets.sh`. The guide adds a pinned install and a signature check.
 - Plugin hardening: hooks, the recorder and the page tools never write through a link or outside the
-  workspace; the plugin guard steps aside only for a byte-identical, registered clone guard; subagents may not
+  workspace; the plugin guard steps aside only for a byte-identical, registered clone guard (removed in
+  iteration 4); subagents may not
   change `.claude/`; the clone's permissions (ask before merge or GitHub API; no curl, wget, npm publish or
   `.env` reads) apply in plugin workspaces; the recorder walks up to the project and never starts an orphan
   chain inside a workspace; a SessionStart hook exports the workspace paths.
 - Plugin hardening (iteration 3): the plugin guard and audit hook decide once per session, at SessionStart,
-  whether to step aside for a clone, and only for the exact canonical registration of byte-identical hooks;
+  whether to step aside for a clone (removed in iteration 4), and only for the exact canonical registration of byte-identical hooks;
   a subagent shell command that names a `.claude/` folder may only read (or run the recorder). The recorder
   refuses an unknown project name in a workspace instead of starting a new trail. Publishing pages from
   `/factory-run` is opted in only by the human, stored outside the folder (`publish-target.mjs`), and only to
@@ -31,6 +32,16 @@
   requests and Renovate branches fail when the Claude Code pin changes without a Desktop check record, and
   Renovate no longer auto-merges Claude Code (weekly, labelled `needs-desktop-check`), so `main` stays
   releasable.
+- Plugin hardening (iteration 4, human decision DB3141B6): the plugin guard and audit hook never step aside,
+  so nothing an agent writes can switch them off; in a clone with the plugin installed both guards run and
+  each call is recorded once (claimed by `tool_use_id`). Subagents may not write the workspace's `.claude/`,
+  `~/.claude/` or the plugin's own files; a `.claude/` folder inside a project's source tree stays writable.
+  `sort`, `uniq` and `file` left the `.claude` read-only list and get per-option checks in the VAIVA working
+  copy; `rg --hostname-bin` is refused. Subagents may not opt in to publishing or record a decision as the
+  human (except the requirements-analyst's review edits and sign-off), and an opt-in needs a human decision
+  of stage `publish`. The CI Desktop gate fails on any `plugin-release` lookup error except a missing branch.
+  The guide states that the guard is a guardrail, not a sandbox. Existing published pages: see
+  `docs/UPGRADES.md`, "Publishing opt-in moved to your user settings".
 - Factory pipeline: a `prototyper` agent (static HTML/CSS prototype for web projects, screens tagged with
   requirement IDs) and a requirements review loop. The human edits a local `review.html` in place, every
   saved edit is logged as a human decision, and sign-off is recorded against a hash of the requirements and

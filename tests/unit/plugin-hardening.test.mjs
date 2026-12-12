@@ -138,7 +138,7 @@ describe("item 1 / SEC-F-1: no write through a link or outside the workspace", (
   });
 });
 
-describe("item 2 / SEC-F-2: the plugin guard steps aside only for a genuine clone", () => {
+describe("item 2 / SEC-F-2, iteration 4 item 1: the plugin guard never steps aside, not even for a clone", () => {
   const blocked = (W) => guard(W, "Write", { file_path: join(W, "projects/demo/tests/acceptance/a.test.mjs"), content: "x" }, "developer").status;
   const settings = (hooks) => JSON.stringify({ hooks });
   const registered = {
@@ -173,10 +173,10 @@ describe("item 2 / SEC-F-2: the plugin guard steps aside only for a genuine clon
     writeFileSync(join(W, ".claude/settings.local.json"), '{"disableAllHooks": true}');
     assert.equal(blocked(W), 2);
   });
-  test("an identical guard.sh registered for PreToolUse: the plugin guard steps aside (the clone's guard runs)", () => {
+  test("an identical guard.sh registered for PreToolUse: the plugin guard still blocks (both guards run)", () => {
     const W = workspace();
     clone(W);
-    assert.equal(blocked(W), 0);
+    assert.equal(blocked(W), 2);
   });
   test("subagents may not write or change files under the workspace's .claude/", () => {
     const W = workspace();
@@ -262,35 +262,17 @@ describe("iteration 3 item 1 / SEC-F-1: nothing an agent writes during a session
     }
   });
 
-  test("(c) files planted after SessionStart change nothing for the rest of the session", () => {
+  test("(c) SessionStart decides nothing and stores nothing: with a genuine clone planted, the guard blocks and the audit hook logs", () => {
     const W = workspace();
     const HOME = tmp("sf-home");
     const opts = { env: { HOME } };
-    const start = (source) => hook("session-env.sh", W, { hook_event_name: "SessionStart", session_id: "s", source }, opts);
-    assert.equal(start("startup").status, 0);
     plant(W);
+    for (const source of ["startup", "resume", "compact", "clear"]) {
+      assert.equal(hook("session-env.sh", W, { hook_event_name: "SessionStart", session_id: "s", source }, opts).status, 0);
+    }
+    assert.ok(!existsSync(join(HOME, ".claude")), "no step-aside store in the home folder");
     assert.equal(devWritesReview(W, opts), 2, "the guard still blocks a developer writing a review");
     assert.equal(audited(W, opts), 1, "the audit hook still logs");
-    assert.equal(start("compact").status, 0);
-    assert.equal(devWritesReview(W, opts), 2, "a compaction keeps the session's decision");
-  });
-  test("(c) a genuine clone at SessionStart: the plugin steps aside for the session, and the step-aside records stay outside the workspace", () => {
-    const W = workspace();
-    const HOME = tmp("sf-home");
-    plant(W);
-    const r = hook("session-env.sh", W, { hook_event_name: "SessionStart", session_id: "s", source: "startup" }, { env: { HOME } });
-    assert.equal(r.status, 0);
-    assert.equal(r.stdout, "");
-    assert.equal(devWritesReview(W, { env: { HOME } }), 0, "the clone's own guard runs instead");
-    assert.ok(existsSync(join(HOME, ".claude/plugins/data/software-factory/step-aside/s.guard.sh")));
-    assert.ok(!existsSync(join(W, ".claude/plugins")));
-  });
-  test("(c) without a SessionStart, the first call decides for the session", () => {
-    const W = workspace();
-    const HOME = tmp("sf-home");
-    assert.equal(devWritesReview(W, { env: { HOME } }), 2);
-    plant(W);
-    assert.equal(devWritesReview(W, { env: { HOME } }), 2);
   });
 });
 

@@ -84,6 +84,16 @@ and stores the opt-in in your own settings (`~/.config/software-factory/publish.
 folder, so files in a cloned repository can never switch publishing on. Claude publishes only to an
 artifact you own.
 
+The role guard keeps each agent to its own job and keeps agents out of the folders that control the
+factory itself: the folder's `.claude/`, your `~/.claude/` and the plugin's own files. A `.claude/` folder
+inside a project (`projects/<name>/…/.claude/`) is part of what you build and stays writable. The guard
+is a guardrail against mistakes, not a sandbox: it reads each command's text, so an agent that builds a
+path at run time can get past it. The locked acceptance tests, the independent reviews, the approval gate
+and your approval of every merge are the backstops. For a hard boundary, also turn on Claude Code's
+sandbox for shell commands (`/sandbox`) and add `"permissions": { "deny": ["Edit(~/.claude/plugins/**)",
+"Edit(~/.claude/settings*.json)"] }` to your `~/.claude/settings.json` (or `Edit(~/.claude/**)` if you do
+not use Claude's memory files there).
+
 Model traffic follows your own Claude configuration. Recommended: use an EU-region endpoint for the model (for example Amazon
 Bedrock in an `eu-*` region or Google Vertex AI in a `europe-*` region), as the factory does by default.
 
