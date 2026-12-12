@@ -1,21 +1,31 @@
 #!/usr/bin/env node
 // Publishes the built `terk` marketplace as a commit on the `plugin-release` branch (ADR-F-005, FR-011,
-// SEC-006). Builds from the repository this file lives in; commits into --repo with git plumbing only (a
-// private index, no checkout, no push). CI pushes the branch; the install guide adds the marketplace from
-// `<repo url>#plugin-release`.
-// - Nothing packaged changed since the last release: nothing is committed (changed: false).
+// FR-009 AC-3/AC-4, SEC-006). Builds from the repository this file lives in; commits into --repo with git
+// plumbing only (a private index, no checkout, no push). CI pushes the branch and the tag; the install guide
+// adds the marketplace from `<repo url>#plugin-release` (default) or `#software-factory-v<version>` (pinned).
+// - Nothing packaged changed since the last release: nothing is committed (changed: false), no tag.
 // - Something did: the version goes up. The source version (tools/build-plugin/plugin/) is used when the
 //   maintainer raised it; otherwise the last published patch version + 1, with an automatic CHANGELOG entry.
+// - Every published release gets the annotated tag software-factory-v<version> on its commit. An existing tag
+//   is never moved or deleted: if the tag for the new version exists, the release fails and publishes nothing.
+// - Desktop check gate: when the supported Claude Code version differs from the one in the last published
+//   release (or there is none yet), the release needs a passed Desktop check record for exactly that version
+//   in tools/build-plugin/desktop-checks/claude-code-<version>.json (format: ADR-F-005).
+// - --sign signs the commit and the tag with the git signing configuration in effect (CI: gitsign).
 // Usage: node tools/build-plugin/release.mjs [--repo .] [--branch plugin-release] [--sign]
-// The last stdout line is JSON: {"branch", "commit", "version", "changed"}.
+// The last stdout line is JSON: {"branch", "commit", "version", "changed", "tag"}.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildPlugin, ROOT, sourceVersion } from './build.mjs';
+import { buildPlugin, ROOT, sourceVersion, supportedClaudeCode } from './build.mjs';
 
 export const RELEASE_BRANCH = 'plugin-release';
+export const TAG_PREFIX = 'software-factory-v';
+export const CHECKS_DIR = 'tools/build-plugin/desktop-checks';
+// Where a release tree records the Claude Code version it supports (written by build.mjs for the preflight).
+const CC_FILE = 'scripts/claude-code-version';
 
 export function cmpSemver(a, b) {
   const pa = a.split(/[.-]/).slice(0, 3).map(Number);
@@ -30,6 +40,27 @@ export const bumpPatch = (v) => {
 
 /** The version to build first: the last published one, unless the source version is higher. */
 export const baseVersion = (published, source) => (published && cmpSemver(published, source) >= 0 ? published : source);
+
+/**
+ * FR-009 AC-3: why the Desktop check record for Claude Code `version` does not unlock a release, or null when
+ * it does. A record counts only if its file name and `claudeCode` are that version, `result` is "passed" and
+ * `decision` (the human decision ID) is not empty.
+ */
+export function desktopCheckProblem(root, version) {
+  const file = `${CHECKS_DIR}/claude-code-${version}.json`;
+  const how = `run the Desktop check (ADR-F-005) for Claude Code ${version}, record it as a human decision and commit ${file}`;
+  if (!existsSync(join(root, file))) return `the supported Claude Code version is now ${version}, and there is no Desktop check record for it (${file}); ${how}`;
+  let rec;
+  try {
+    rec = JSON.parse(readFileSync(join(root, file), 'utf8'));
+  } catch {
+    return `${file} is not valid JSON; ${how}`;
+  }
+  if (rec?.claudeCode !== version) return `${file} is for Claude Code ${rec?.claudeCode}, not ${version}; ${how}`;
+  if (rec.result !== 'passed') return `the Desktop check for Claude Code ${version} did not pass (result: ${rec.result}); fix the plugin and ${how}`;
+  if (typeof rec.decision !== 'string' || !rec.decision.trim()) return `${file} names no human decision ID for the Desktop check of Claude Code ${version}; ${how}`;
+  return null;
+}
 
 export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = false } = {}) {
   const work = mkdtempSync(join(tmpdir(), 'plugin-release-'));
@@ -54,22 +85,40 @@ export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = fal
   try {
     const parent = tryG(['rev-parse', '--verify', '-q', `refs/heads/${branch}`]);
     let published = null;
+    let publishedCC = null;
     if (parent) {
       const market = JSON.parse(g(['show', `${parent}:.claude-plugin/marketplace.json`]));
-      published = market.plugins.find((p) => p.name === 'software-factory')?.version ?? null;
+      const entry = market.plugins.find((p) => p.name === 'software-factory');
+      published = entry?.version ?? null;
+      const src = String(entry?.source ?? './software-factory').replace(/^\.\//, '').replace(/\/$/, '');
+      publishedCC = tryG(['show', `${parent}:${src}/${CC_FILE}`]) || null;
     }
     let version = baseVersion(published, sourceVersion());
     let tree = treeFor(version);
-    if (parent && g(['rev-parse', `${parent}^{tree}`]) === tree) return { branch, commit: parent, version, changed: false };
+    if (parent && g(['rev-parse', `${parent}^{tree}`]) === tree) return { branch, commit: parent, version, changed: false, tag: null };
     if (version === published) {
       version = bumpPatch(published);
       tree = treeFor(version);
     }
+    // FR-009 AC-3/AC-4: a new supported Claude Code version needs a passed Desktop check; an unchanged one does not.
+    const cc = supportedClaudeCode();
+    if (cc !== publishedCC) {
+      const problem = desktopCheckProblem(ROOT, cc);
+      if (problem) throw new Error(`release blocked, nothing published: ${problem}`);
+    }
+    // FR-011 AC-3: tags are immutable. Check before anything is written, so a collision publishes nothing.
+    const tag = `${TAG_PREFIX}${version}`;
+    if (tryG(['rev-parse', '-q', '--verify', `refs/tags/${tag}`])) {
+      throw new Error(`release blocked, nothing published: the tag ${tag} already exists, and a release never moves or deletes a tag; raise the version in tools/build-plugin/plugin/.claude-plugin/plugin.json and CHANGELOG.md`);
+    }
     const source = tryG(['rev-parse', 'HEAD'], ROOT) || 'unknown';
     const message = `software-factory plugin ${version}\n\nBuilt by tools/build-plugin/release.mjs from ${source}.`;
     const commit = g(['commit-tree', tree, ...(parent ? ['-p', parent] : []), ...(sign ? ['-S'] : []), '-m', message]);
+    // Tag first: if the branch update then fails, the next run stops at the existing tag instead of
+    // publishing an untagged release.
+    g(['tag', '-a', ...(sign ? ['-s'] : []), '-m', `software-factory plugin ${version} (from ${source})`, tag, commit]);
     g(['update-ref', `refs/heads/${branch}`, commit, ...(parent ? [parent] : [])]);
-    return { branch, commit, version, changed: true };
+    return { branch, commit, version, changed: true, tag };
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

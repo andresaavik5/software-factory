@@ -1,6 +1,9 @@
 {
-  "description": "Factory role guard and audit trail. Both do nothing outside a folder with projects/*/.factory/.",
+  "description": "Factory role guard, audit trail and session paths. All do nothing outside a folder with projects/*/.factory/.",
   "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/session-env.sh\"" }] }
+    ],
     "PreToolUse": [
       { "matcher": "*", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/guard.sh\"" }] }
     ],

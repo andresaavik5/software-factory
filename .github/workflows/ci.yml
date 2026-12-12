@@ -22,9 +22,17 @@ jobs:
         run: node --test tests/unit/
       - name: Kit plugin assembles from kit/manifest.json (ARCH-5)
         run: node tools/build-kit/build.mjs --out dist/kit
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with: { go-version: "1.27.5", cache: false }
       - name: Factory plugin builds (references, no terminal, constitution, versions, gitleaks; ADR-F-005)
+        shell: bash
+        env:
+          GITLEAKS_VERSION: v8.24.0
         run: |
-          sudo apt-get install -y --no-install-recommends gitleaks
+          set -euo pipefail
+          # Pinned gitleaks module version, verified against the Go checksum database (sum.golang.org); Renovate-managed.
+          go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
+          export PATH="$(go env GOPATH)/bin:$PATH"
           node tools/build-plugin/build.mjs --out dist/plugin
       - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
@@ -204,38 +212,59 @@ jobs:
           git push origin kit-release
 
   plugin-release:
-    # terk-claude-plugin FR-011, NFR-001, SEC-006, ADR-F-005: every merge to main rebuilds the software-factory
-    # plugin. If a packaged file changed, release.mjs commits the tree (with its CycloneDX SBOM, sbom.cdx.json)
-    # to plugin-release with a higher version, signed keyless with gitsign (Sigstore, this workflow's OIDC
-    # identity); an unchanged plugin is not republished. Users update with `claude plugin marketplace update terk`.
+    # terk-claude-plugin FR-009 AC-3/AC-4, FR-011, NFR-001, SEC-006, ADR-F-005: every merge to main rebuilds the
+    # software-factory plugin. If a packaged file changed, release.mjs commits the tree (with its CycloneDX SBOM,
+    # sbom.cdx.json) to plugin-release with a higher version and the annotated tag software-factory-v<version>,
+    # both signed keyless with gitsign (Sigstore, this workflow's OIDC identity). An unchanged plugin is not
+    # republished. A release that changes the supported Claude Code version needs a passed Desktop check record
+    # (tools/build-plugin/desktop-checks/); without one release.mjs fails and names the version. Existing tags
+    # are never moved: the push has no force, and the rulesets in .github/rulesets/ refuse moves and deletions.
     needs: [checks]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency: { group: plugin-release, cancel-in-progress: false }
     permissions:
       contents: write
       id-token: write
     env:
       GITSIGN_VERSION: v0.13.0
+      GITLEAKS_VERSION: v8.24.0
+    defaults:
+      run: { shell: bash }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: "26" }
-      - name: Install gitleaks (Ubuntu archive) and gitsign (Go module, checksum-database verified)
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with: { go-version: "1.27.5", cache: false }
+      - name: Install gitleaks and gitsign (pinned Go module versions, verified against sum.golang.org)
         run: |
-          sudo apt-get install -y --no-install-recommends gitleaks
+          set -euo pipefail
+          go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
           go install "github.com/sigstore/gitsign@${GITSIGN_VERSION}"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-      - name: Build, SBOM and signed commit to plugin-release
+      - name: Build, SBOM, signed commit and signed tag; push both
         run: |
+          set -euo pipefail
           git config user.name "factory-release-bot"; git config user.email "factory-release-bot@users.noreply.github.com"
-          git config gpg.format x509; git config gpg.x509.program gitsign; git config commit.gpgsign true
-          git fetch origin plugin-release:plugin-release || true
-          node tools/build-plugin/release.mjs --repo . --branch plugin-release --sign | tee release.json
-          if [ "$(tail -n1 release.json | jq -r .changed)" = "true" ]; then
+          git config gpg.format x509; git config gpg.x509.program gitsign
+          # Only a missing release branch (the first release) is tolerated; any other fetch error fails the job.
+          if git ls-remote --exit-code --heads origin plugin-release >/dev/null; then
+            git fetch origin plugin-release:plugin-release
+          else
+            echo "no plugin-release branch on origin yet: first release"
+          fi
+          node tools/build-plugin/release.mjs --repo . --branch plugin-release --sign > release.json
+          cat release.json
+          if jq -e '.changed == true' release.json >/dev/null; then
+            tag="$(jq -er .tag release.json)"
             git verify-commit plugin-release
-            git push origin plugin-release
+            git verify-tag "$tag"
+            git push --atomic origin plugin-release "refs/tags/software-factory-v${tag#software-factory-v}"
+          else
+            jq -e '.changed == false' release.json >/dev/null
           fi
 
   sandbox-smoke:

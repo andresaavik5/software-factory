@@ -7,8 +7,18 @@
   a clone. New `/factory-preflight`. Guide: `tools/build-plugin/plugin/README.md`.
 - Factory commands load the constitution as `@CLAUDE.md`, say when a project does not exist in the folder,
   and show the allowed project-name form. The scripts and page tools refuse invalid names with that form.
-- Guard: namespaced plugin agent names (`software-factory:<agent>`) get the same rules, and unparsable hook
-  input is blocked (fail closed).
+- Guard: namespaced plugin agent names (`software-factory:<agent>`) get the same rules (only this plugin's
+  prefix is stripped), and unparsable hook input is blocked (fail closed).
+- Plugin releases (requirements v2): each release gets a signed, immutable tag `software-factory-v<version>`;
+  a release that changes the supported Claude Code version needs a passed Desktop check record
+  (`tools/build-plugin/desktop-checks/`); rulesets for the release branch and tags in `.github/rulesets/`,
+  checked with `tools/build-plugin/check-rulesets.sh`. The guide adds a pinned install and a signature check.
+- Plugin hardening: hooks, the recorder and the page tools never write through a link or outside the
+  workspace; the plugin guard steps aside only for a byte-identical, registered clone guard; subagents may not
+  change `.claude/`; the clone's permissions (ask before merge or GitHub API; no curl, wget, npm publish or
+  `.env` reads) apply in plugin workspaces; the recorder walks up to the project and never starts an orphan
+  chain inside a workspace; a SessionStart hook exports the workspace paths. Publishing pages from
+  `/factory-run` is opt-in (only when the artifact file exists).
 - Factory pipeline: a `prototyper` agent (static HTML/CSS prototype for web projects, screens tagged with
   requirement IDs) and a requirements review loop. The human edits a local `review.html` in place, every
   saved edit is logged as a human decision, and sign-off is recorded against a hash of the requirements and

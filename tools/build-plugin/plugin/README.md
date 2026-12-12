@@ -16,7 +16,45 @@ Run these two commands once, in a terminal:
 
 The plugin is installed for your user, so every Claude Code session on this machine loads it,
 including the Code tab of the Claude desktop app. Restart open sessions to pick it up.
-The `plugin-release` branch holds only the built plugin, published by the factory's CI.
+The `plugin-release` branch holds only the built plugin, published by the factory's CI. Each release
+is a signed commit with a signed tag `software-factory-v<version>`. Check the signature before you
+install (section 1b).
+
+### 1a. Pinned install (one fixed version)
+To stay on one release instead of following new ones, add the marketplace from its version tag. The
+list of versions is in the plugin's `CHANGELOG.md`.
+
+    claude plugin marketplace add https://github.com/andresaavik5/software-factory.git#software-factory-v1.0.0
+    claude plugin install software-factory@terk
+
+`claude plugin marketplace update terk` and `claude plugin update` keep this version, because a tag
+never moves. To follow new releases again, switch back to the release branch:
+
+    claude plugin marketplace remove terk
+    claude plugin marketplace add https://github.com/andresaavik5/software-factory.git#plugin-release
+    claude plugin install software-factory@terk
+
+### 1b. Verify a release before you install it
+Releases are signed by the factory's CI with gitsign (Sigstore keyless signing). The release identity is
+the workflow `https://github.com/andresaavik5/software-factory/.github/workflows/ci.yml@refs/heads/main`,
+and the issuer is `https://token.actions.githubusercontent.com`. With git and
+[gitsign](https://github.com/sigstore/gitsign) installed, check a version tag, or the newest release
+commit on `plugin-release`:
+
+```
+git clone --quiet --branch software-factory-v1.0.0 https://github.com/andresaavik5/software-factory.git sf-check
+cd sf-check
+gitsign verify-tag \
+  --certificate-identity "https://github.com/andresaavik5/software-factory/.github/workflows/ci.yml@refs/heads/main" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" software-factory-v1.0.0
+gitsign verify \
+  --certificate-identity "https://github.com/andresaavik5/software-factory/.github/workflows/ci.yml@refs/heads/main" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" HEAD
+```
+
+For the release branch, clone with `--branch plugin-release` and run only the second command.
+Both commands must report a good signature from that identity. If either one fails, or reports any
+other signer, do not install that release. Tell the factory maintainer.
 
 ## 2. Preflight
 Open Claude Code (or the desktop app's Code tab) in the folder you want to work in and run:
@@ -39,12 +77,17 @@ The project is created in `projects/shopping-list/` of that folder. Project name
 letters, digits and hyphens. If another plugin has a command with the same name, use the full name,
 for example `/software-factory:factory-run shopping-list`.
 
-Data stays on your machine: the factory sends nothing anywhere itself. Model traffic follows your own
-Claude configuration. Recommended: use an EU-region endpoint for the model (for example Amazon
+Data stays on your machine: the factory sends nothing anywhere itself. Publishing the status page or
+the requirements page as a Claude artifact is opt-in: `/factory-run` publishes a page only when its
+artifact file already exists (`docs/factory-status-artifact.json` in your folder, or
+`projects/<name>/.factory/requirements-page.json`). To opt in, create that file with the content `{}`.
+
+Model traffic follows your own Claude configuration. Recommended: use an EU-region endpoint for the model (for example Amazon
 Bedrock in an `eu-*` region or Google Vertex AI in a `europe-*` region), as the factory does by default.
 
 ## 4. Update
-Patches are published automatically when the factory changes. To get the newest version:
+Patches are published automatically when the factory changes. When the supported Claude Code version
+changes, a maintainer first checks the release in the Claude desktop app. To get the newest version:
 
     claude plugin marketplace update terk
     claude plugin update software-factory@terk

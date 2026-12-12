@@ -1,0 +1,15 @@
+{
+  "name": "software-factory-v* tags: immutable, release job only",
+  "target": "tag",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["refs/tags/software-factory-v*"], "exclude": [] } },
+  "rules": [
+    { "type": "creation" },
+    { "type": "deletion" },
+    { "type": "update" },
+    { "type": "non_fast_forward" }
+  ],
+  "bypass_actors": [
+    { "actor_id": 15368, "actor_type": "Integration", "bypass_mode": "always" }
+  ]
+}

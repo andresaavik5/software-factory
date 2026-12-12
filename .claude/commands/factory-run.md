@@ -113,19 +113,23 @@ After **every** verdict, commit the iteration on branch `iteration-<n>` and push
 ### Status page (after every stage transition)
 Right after each state.json update and decision record, refresh the status page:
 1. Run `node tools/factory-status/build.mjs` (it writes `docs/factory-status.html`).
-2. Republish it to the artifact in `tools/factory-status/artifact.json`: call `get_artifact` with its
-   slug for the live version, then `publish_files` with that slug, `base_version` and
-   `files: [{as: "index.html", path: "<repo>/docs/factory-status.html"}]`.
+2. Publishing is opt-in. Only if `tools/factory-status/artifact.json` already exists, republish the page
+   to that artifact: call `get_artifact` with its slug for the live version, then `publish_files` with that
+   slug, `base_version` and `files: [{as: "index.html", path: "<repo>/docs/factory-status.html"}]`. If the
+   file holds no slug yet (`{}`, the human's opt-in), create the artifact with `publish_files` and save the
+   slug and URL there. If the file does not exist, do not publish and do not create it.
 3. If publishing fails, say so in one line and carry on; never block the pipeline on the status page.
 
 ### Requirements review page (every project, after every stage transition)
 A human-friendly, read-only page for following a project's requirements as the pipeline moves on (published).
 It is not the editable `review.html` of stage `requirements-review`, which stays local.
 1. Run `node tools/requirements-review/build.mjs <name>` (writes `docs/requirements-<name>.html`).
-2. Publish it as its own artifact. The slug is stored in `projects/<name>/.factory/requirements-page.json`
-   (`{"slug": "...", "url": "..."}`); if that file doesn't exist, create the artifact with `publish_files`
-   (title "<Project> requirements") and save the slug and URL there. Otherwise `get_artifact` for the live
-   version (and its `read` value, passed as `shared_live` when not `owner`), then `publish_files`.
+2. Publishing is opt-in. Only if `projects/<name>/.factory/requirements-page.json` already exists, publish
+   the page as its own artifact. The file holds the slug (`{"slug": "...", "url": "..."}`). If it has no
+   slug yet (`{}`, the human's opt-in), create the artifact with `publish_files` (title "<Project>
+   requirements") and save the slug and URL there. Otherwise `get_artifact` for the live version (and its
+   `read` value, passed as `shared_live` when not `owner`), then `publish_files`. If the file does not
+   exist, do not publish and do not create it.
 3. If publishing fails, say so in one line and carry on.
 
 ### Models (speed vs. quality)

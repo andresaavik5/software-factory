@@ -8,15 +8,15 @@
 // escaped and rendered with textContent. The inline script is pinned by its hash in the page's CSP.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseRequirements } from './parse.mjs';
-import { NAME_HELP, NAME_RE, workspaceRoot } from '../workspace.mjs';
+import { NAME_HELP, NAME_RE, safeMkdir, safeWriteFile, workspaceRoot } from '../workspace.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
-const WORK = workspaceRoot(ROOT);
+const WORK = workspaceRoot(ROOT, process.argv[2]);
 const read = (p) => { try { return readFileSync(p, 'utf8'); } catch { return ''; } };
 const str = (v, n = 200) => (typeof v === 'string' ? v.slice(0, n) : '');
 
@@ -82,9 +82,9 @@ if (!script) { console.error('editor.html has no inline script'); process.exit(1
 const cspHash = 'sha256-' + createHash('sha256').update(script, 'utf8').digest('base64');
 const json = JSON.stringify(data).replace(/</g, '\\u003c');
 const html = tpl.replace('__SCRIPT_HASH__', cspHash).replace('/*__DATA__*/null', () => json);
-mkdirSync(join(dir, 'requirements', 'review-edits'), { recursive: true });
+safeMkdir(WORK, join(dir, 'requirements', 'review-edits'));
 const out = join(dir, 'requirements', 'review.html');
-writeFileSync(out, html);
+safeWriteFile(WORK, out, html);
 const missingArea = R.fr.filter((x) => !x.withdrawn && !areaOf(x.meta)).map((x) => x.id);
 console.log(`wrote ${out} (${areas.length} areas, ${areas.reduce((s, a) => s + a.items.length, 0)} requirements, web=${web ?? 'undecided'}, prototype=${prototype ? prototype.screens.length + ' screens' : 'none'})`);
 if (missingArea.length) console.log(`note: ${missingArea.length} FR without an Area: ${missingArea.slice(0, 12).join(', ')}${missingArea.length > 12 ? ', …' : ''}`);

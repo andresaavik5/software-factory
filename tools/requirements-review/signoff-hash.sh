@@ -7,12 +7,20 @@
 # Usage: signoff-hash.sh <project> | --dir <project dir>     Compatible with macOS bash 3.2.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-# Projects live next to the factory in a clone, and in the workspace (never the plugin folder) in a plugin install.
-[[ -f "$ROOT/.claude-plugin/plugin.json" ]] && ROOT="${CLAUDE_PROJECT_DIR:-$PWD}"
 if [[ "${1:-}" == "--dir" ]]; then
   dir="${2:?usage: $0 <project> | --dir <project dir>}"
 else
   [[ "${1:-}" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "usage: $0 <project> | --dir <project dir>; the project name uses lowercase letters, digits and hyphens (^[a-z0-9][a-z0-9-]*\$)" >&2; exit 2; }
+  if [[ -f "$ROOT/.claude-plugin/plugin.json" ]]; then
+    # Plugin install (ARCH-1): the project is in the workspace, the nearest folder at or above
+    # CLAUDE_PROJECT_DIR (else the current folder) that holds projects/<project>/.factory; never the plugin.
+    start="${CLAUDE_PROJECT_DIR:-$PWD}" d="${CLAUDE_PROJECT_DIR:-$PWD}"
+    until [[ -d "$d/projects/$1/.factory" ]]; do
+      [[ "$d" == "/" || "$d" == "." ]] && { echo "project $1 does not exist in $start (no projects/$1/.factory there or above); create it with /factory-new $1 <idea>, or open the folder that holds it" >&2; exit 2; }
+      d="$(dirname "$d")"
+    done
+    ROOT="$d"
+  fi
   dir="$ROOT/projects/$1"
 fi
 req="$dir/.factory/requirements/REQUIREMENTS.md"

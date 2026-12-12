@@ -4,15 +4,16 @@
 // Zero dependencies (node stdlib). Run: node tools/requirements-review/build.mjs [project]
 // The markdown is untrusted text. It is parsed into plain strings, embedded as JSON and escaped
 // by the page before rendering; only **bold**, `code` and ID cross-references become markup.
-import { readFileSync, writeFileSync, readdirSync, existsSync, statSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clean, isRule, parseRequirements, tableCells } from './parse.mjs';
-import { NAME_HELP, NAME_RE, workspaceRoot } from '../workspace.mjs';
+import { NAME_HELP, NAME_RE, safeMkdir, safeWriteFile, workspaceRoot } from '../workspace.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
-const WORK = workspaceRoot(ROOT);
+const ARGS = process.argv.slice(2).filter((a, i, all) => a !== '--overview' && all[i - 1] !== '--overview');
+const WORK = workspaceRoot(ROOT, ARGS[0]);
 const read = (p) => { try { return readFileSync(p, 'utf8'); } catch { return ''; } };
 const isDir = (p) => existsSync(p) && statSync(p).isDirectory();
 
@@ -214,12 +215,12 @@ if (arg) {
   names = isDir(pdir) ? readdirSync(pdir).filter((n) => existsSync(join(pdir, n, '.factory', 'requirements', 'REQUIREMENTS.md'))) : [];
 }
 const tpl = read(join(HERE, 'template.html'));
-mkdirSync(join(WORK, 'docs'), { recursive: true });
+safeMkdir(WORK, join(WORK, 'docs'));
 for (const n of names) {
   const data = build(n, overviewArg);
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
   const out = join(WORK, 'docs', `requirements-${n}.html`);
-  writeFileSync(out, tpl.replace('/*__DATA__*/null', () => json));
+  safeWriteFile(WORK, out, tpl.replace('/*__DATA__*/null', () => json));
   const c = data.counts;
   console.log(`wrote ${out} (${c.fr} FR, ${c.ac} AC, ${c.nfr} NFR, ${c.sec} SEC, ${c.risks} RR, ${c.openQuestions} open Q, ${c.withdrawn} withdrawn; tests: ${c.pass} pass, ${c.fail} fail, ${c.manual} manual, ${c.notrun} not tested)`);
 }

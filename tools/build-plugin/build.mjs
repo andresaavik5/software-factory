@@ -96,6 +96,9 @@ export function sourceVersion(root = ROOT) {
   return manifest.version;
 }
 
+/** The supported (minimum) Claude Code version: the factory's Renovate-managed pin, declared once (NFR-005). */
+export const supportedClaudeCode = (root = ROOT) => JSON.parse(read(join(root, 'vaiva.lock.json'))).claudeCode;
+
 function cycloneDx(pluginRoot, manifest) {
   return {
     bomFormat: 'CycloneDX',
@@ -118,6 +121,18 @@ function secretScan(out) {
 }
 
 /**
+ * The build replaces `out`, so it refuses a folder that is not a previous build (CODE-2): the repository or a
+ * folder above it, or an existing non-empty folder without .claude-plugin/marketplace.json.
+ */
+export function assertSafeOut(out, root = ROOT) {
+  const rel = relative(out, resolve(root));
+  if (rel === '' || !rel.startsWith('..')) throw new Error(`--out ${out} is the repository or a folder above it; give an empty or new folder, for example dist/plugin`);
+  if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, '.claude-plugin/marketplace.json'))) {
+    throw new Error(`--out ${out} is not empty and holds no earlier plugin build; give an empty or new folder, for example dist/plugin`);
+  }
+}
+
+/**
  * Builds the marketplace tree into `out`. `version` overrides the source version (the release job uses it to
  * publish a higher patch version); plugin.json, the marketplace entry and the CHANGELOG then all carry it.
  * Throws an Error listing every problem, and leaves no tree behind, when the plugin would be unsafe or broken.
@@ -134,6 +149,7 @@ export function buildPlugin({ root = ROOT, out, version } = {}) {
   const files = sourceFiles(root);
   const plugin = join(out, manifest.name);
 
+  assertSafeOut(out, root);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(plugin, { recursive: true });
   // The plugin's own files.
@@ -153,7 +169,7 @@ export function buildPlugin({ root = ROOT, out, version } = {}) {
   put(join(plugin, '.claude-plugin/plugin.json'), `${JSON.stringify(manifest, null, 2)}\n`, false);
   put(join(plugin, 'CHANGELOG.md'), changelogFor(read(join(root, SOURCE, 'CHANGELOG.md')), v), false);
   // The minimum Claude Code version the preflight states: the factory's Renovate-managed pin (NFR-005).
-  const claudeCode = JSON.parse(read(join(root, 'vaiva.lock.json'))).claudeCode;
+  const claudeCode = supportedClaudeCode(root);
   if (!SEMVER.test(String(claudeCode))) problems.push('vaiva.lock.json has no claudeCode version for the preflight');
   put(join(plugin, 'scripts/claude-code-version'), `${claudeCode}\n`, false);
 

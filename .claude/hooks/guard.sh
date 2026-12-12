@@ -9,30 +9,42 @@
 #
 # The same script runs from a clone of the repository (.claude/settings.json) and from the plugin
 # (hooks/hooks.json, ADR-F-005). As a plugin hook it does nothing outside a factory workspace (FR-007),
-# steps aside in a clone that runs its own guard (FR-012 AC-2), and otherwise applies every rule below.
+# steps aside only in a genuine clone that runs its own guard (FR-012 AC-2, SEC-F-2; workspace.sh), and
+# otherwise applies every rule below, plus the plugin-only rules that stand in for the clone's settings.json.
 . "$(dirname "${BASH_SOURCE[0]}")/workspace.sh"
 input="$(cat)"
+plugin=false
 if factory_is_plugin; then
+  plugin=true
   ws="$(plugin_workspace)" || exit 0
-  workspace_runs_own_hook "$ws" guard.sh && exit 0
+  workspace_runs_own_hook "$ws" guard.sh PreToolUse && exit 0
   export CLAUDE_PROJECT_DIR="$ws"
 fi
 
-guard_log="${VAIVA_GUARD_LOG:-${CLAUDE_PROJECT_DIR:-.}/logs/guard-blocks.jsonl}"
+log_base="${CLAUDE_PROJECT_DIR:-$PWD}"
 block() {
   echo "FACTORY GUARD ($agent${agent:+ }$tool): $1" >&2
-  mkdir -p "$(dirname "$guard_log")" 2>/dev/null
-  jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg agent "${agent:-orchestrator}" --arg tool "$tool" --arg reason "$1" \
-    '{ts: $ts, event: "guard_block", agent: $agent, tool: $tool, reason: $reason}' >>"$guard_log" 2>/dev/null
+  local line
+  line="$(jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg agent "${agent:-orchestrator}" --arg tool "$tool" --arg reason "$1" \
+    '{ts: $ts, event: "guard_block", agent: $agent, tool: $tool, reason: $reason}' 2>/dev/null)"
+  if [[ -n "${VAIVA_GUARD_LOG:-}" ]]; then
+    mkdir -p "$(dirname "$VAIVA_GUARD_LOG")" 2>/dev/null
+    echo "$line" >>"$VAIVA_GUARD_LOG" 2>/dev/null
+  else
+    # Never through a link or outside the workspace (SEC-F-1).
+    safe_append "$log_base" "$log_base/logs/guard-blocks.jsonl" "$line" 2>/dev/null
+  fi
   exit 2
 }
 
 # Fail closed: input that is not a JSON object cannot be checked, so the call is blocked (SEC-002).
 jq -e 'type == "object"' >/dev/null 2>&1 <<<"$input" || block "the hook input could not be parsed; the call is blocked"
 tool="$(jq -r '.tool_name // ""' <<<"$input")"
-# Plugin agents may report a namespaced agent_type (<plugin>:<agent>); the rules use the plain name (FR-006).
+# This plugin's agents may report a namespaced agent_type (software-factory:<agent>); the rules use the plain
+# name (FR-006). Only this plugin's prefix is stripped: another plugin's "x:test-designer" is not the
+# test-designer and gets no role exemption (SEC-F-6).
 agent="$(jq -r '.agent_type // ""' <<<"$input")"
-agent="${agent##*:}"
+agent="${agent#software-factory:}"
 path="$(jq -r '.tool_input.file_path // .tool_input.notebook_path // ""' <<<"$input")"
 read_path="$(jq -r '.tool_input.file_path // .tool_input.path // .tool_input.pattern // ""' <<<"$input")"
 cmd="$(jq -r '.tool_input.command // ""' <<<"$input")"
@@ -49,7 +61,7 @@ mutates() { grep -Eq "$mutating_re" <<<"$cmd_clean"; }
 if $is_write; then
   case "$path" in
     */.factory/decisions.jsonl|*/.factory/audit.jsonl|*/logs/audit.jsonl)
-      block "audit logs are append-only; use .claude/hooks/record-decision.sh" ;;
+      block "audit logs are append-only; append decisions with the factory's record-decision.sh" ;;
   esac
 fi
 if [[ "$tool" == "Bash" ]] && grep -Eq '(decisions|audit)\.jsonl' <<<"$cmd"; then
@@ -214,6 +226,37 @@ if [[ "$tool" == "Bash" && -n "${VAIVA_WORKDIR:-}" ]]; then
   fi
 fi
 
+
+# ---------- Plugin-only rules (ADR-F-005) ----------
+# A clone gets these from its .claude/settings.json permissions; a plugin cannot ship permissions, so the
+# guard applies the same ones in a plugin workspace (SEC-F-3), and keeps subagents away from the
+# workspace's .claude/ folder, where a planted guard copy could otherwise switch the plugin guard off (SEC-F-2).
+if $plugin; then
+  if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|(`[:space:]])(curl|wget|npm[[:space:]]+publish)([[:space:]]|$)' <<<"$cmd"; then
+    block "downloads (curl/wget) and npm publish are not allowed; the factory makes no network calls of its own"
+  fi
+  case "$tool" in Read|Grep|Glob|NotebookRead)
+    grep -Eq '(^|/)\.env(\.[^/[:space:]]*)?([[:space:]]|$)' <<<"$read_path" && block "reading .env files is not allowed" ;;
+  esac
+  if [[ -n "$agent" ]]; then
+    wpath="$path"
+    [[ -n "$wpath" && "$wpath" != /* && "$wpath" != "~"* ]] && wpath="$(jq -r '.cwd // ""' <<<"$input")/$wpath"
+    if $is_write && [[ "$wpath" == */.claude/* || "$wpath" == .claude/* ]]; then
+      block "subagents may not write under .claude/ (hooks and settings are not agent-editable)"
+    fi
+    # The plugin's own scripts live under ~/.claude/plugins/…; naming them, or the decision recorder, is fine.
+    rest="${cmd//"$FACTORY_ROOT"/}"
+    rest="$(sed -E 's#\$\{?CLAUDE_PLUGIN_ROOT\}?##g; s#\.claude/hooks/record-decision\.sh##g' <<<"$rest")"
+    if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[^[:alnum:]_-])\.claude/' <<<"$rest" && mutates; then
+      block "subagents may not change files under .claude/ through the shell"
+    fi
+  elif [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|[:space:]])gh[[:space:]]+(pr[[:space:]]+merge|api)([[:space:]]|$)' <<<"$cmd"; then
+    # The orchestrator: merges and API calls need the human every time (the clone's "ask" permission).
+    jq -cn '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask",
+      permissionDecisionReason: "software-factory: merging a pull request or calling the GitHub API needs your approval"}}'
+    exit 0
+  fi
+fi
 
 [[ -z "$agent" ]] && exit 0   # orchestrator, or identity not available
 

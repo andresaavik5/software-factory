@@ -3,12 +3,12 @@
 // Reads only local files (projects/*/.factory, requirements, test results, audit log, source tree).
 // Zero dependencies (node stdlib). Run: node tools/factory-status/build.mjs
 // All project data is embedded as JSON and rendered with escaping; nothing in it is treated as markup.
-import { readFileSync, writeFileSync, readdirSync, existsSync, statSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, dirname, relative, extname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
-import { isPluginInstall, workspaceRoot } from '../workspace.mjs';
+import { isPluginInstall, safeMkdir, safeWriteFile, workspaceRoot } from '../workspace.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // Projects and the page live in the workspace: the repository in a clone, the user's folder in a plugin install.
@@ -437,6 +437,6 @@ const pdir = join(WORK, 'projects');
 const projects = isDir(pdir) ? readdirSync(pdir).filter((n) => existsSync(join(pdir, n, '.factory', 'state.json'))).map(project) : [];
 const json = JSON.stringify({ generated: new Date().toISOString(), weights: WEIGHTS, projects }).replace(/</g, '\\u003c');
 const tpl = read(join(dirname(fileURLToPath(import.meta.url)), 'template.html'));
-mkdirSync(dirname(OUT), { recursive: true });
-writeFileSync(OUT, tpl.replace('/*__DATA__*/null', () => json));
+safeMkdir(WORK, dirname(OUT));
+safeWriteFile(WORK, OUT, tpl.replace('/*__DATA__*/null', () => json));
 console.log(`wrote ${OUT} (${projects.length} project(s))`);
