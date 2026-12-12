@@ -96,6 +96,18 @@
     },
     {
       "customType": "regex",
+      "description": "gitsign pinned in the plugin release job (ADR-F-005)",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "GITSIGN_VERSION:\\s*(?<currentValue>v[0-9.]+)"
+      ],
+      "depNameTemplate": "github.com/sigstore/gitsign",
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
       "description": "Semgrep pinned in CI workflows (kept equal to the lock's scanners.semgrep)",
       "managerFilePatterns": [
         "/^\\.github/workflows/.+\\.ya?ml$/",

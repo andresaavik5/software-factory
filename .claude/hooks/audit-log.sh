@@ -3,8 +3,16 @@
 #   - always to logs/audit.jsonl (factory-wide)
 #   - additionally to projects/<p>/.factory/audit.jsonl when the call touches a project
 # Never blocks: always exits 0.
-ROOT="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+# As a plugin hook it logs only inside a factory workspace and steps aside in a clone of the repository
+# that runs its own audit hook (FR-005 AC-2, FR-007, FR-012 AC-2; workspace.sh).
+. "$(dirname "${BASH_SOURCE[0]}")/workspace.sh"
 input="$(cat)"
+if factory_is_plugin; then
+  ROOT="$(plugin_workspace)" || exit 0
+  workspace_runs_own_hook "$ROOT" audit-log.sh && exit 0
+else
+  ROOT="${CLAUDE_PROJECT_DIR:-$FACTORY_ROOT}"
+fi
 mkdir -p "$ROOT/logs"
 
 record="$(jq -c --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{

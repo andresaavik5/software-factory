@@ -12,24 +12,30 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseRequirements } from './parse.mjs';
+import { NAME_HELP, NAME_RE, workspaceRoot } from '../workspace.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
+const WORK = workspaceRoot(ROOT);
 const read = (p) => { try { return readFileSync(p, 'utf8'); } catch { return ''; } };
 const str = (v, n = 200) => (typeof v === 'string' ? v.slice(0, n) : '');
 
 const name = process.argv[2];
-if (!/^[a-z0-9][a-z0-9-]*$/.test(name ?? '') || !existsSync(join(ROOT, 'projects', name, '.factory'))) {
-  console.error('usage: editor.mjs <project>   (a factory project under projects/)');
+if (!NAME_RE.test(name ?? '')) {
+  console.error(`usage: editor.mjs <project>   (${NAME_HELP})`);
   process.exit(2);
 }
-const dir = join(ROOT, 'projects', name, '.factory');
+if (!existsSync(join(WORK, 'projects', name, '.factory'))) {
+  console.error(`usage: editor.mjs <project>   (no factory project ${name} under projects/ in ${WORK})`);
+  process.exit(2);
+}
+const dir = join(WORK, 'projects', name, '.factory');
 const text = read(join(dir, 'requirements', 'REQUIREMENTS.md'));
 if (!text.trim()) { console.error(`no REQUIREMENTS.md for ${name}`); process.exit(1); }
 const R = parseRequirements(text);
 
 // hashes: the same definition the guard and the sign-off use
-const hashes = Object.fromEntries(execFileSync(join(HERE, 'signoff-hash.sh'), [name], { encoding: 'utf8' })
+const hashes = Object.fromEntries(execFileSync(join(HERE, 'signoff-hash.sh'), ['--dir', join(WORK, 'projects', name)], { encoding: 'utf8' })
   .trim().split('\n').map((l) => l.split('=')));
 
 const webLine = (text.match(/^\s*\**Web interface:?\**\s*:?\s*(yes|no)\b/im) || [])[1];

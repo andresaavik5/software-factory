@@ -7,10 +7,12 @@
 # Usage: signoff-hash.sh <project> | --dir <project dir>     Compatible with macOS bash 3.2.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# Projects live next to the factory in a clone, and in the workspace (never the plugin folder) in a plugin install.
+[[ -f "$ROOT/.claude-plugin/plugin.json" ]] && ROOT="${CLAUDE_PROJECT_DIR:-$PWD}"
 if [[ "${1:-}" == "--dir" ]]; then
   dir="${2:?usage: $0 <project> | --dir <project dir>}"
 else
-  [[ "${1:-}" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "usage: $0 <project> | --dir <project dir>" >&2; exit 2; }
+  [[ "${1:-}" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "usage: $0 <project> | --dir <project dir>; the project name uses lowercase letters, digits and hyphens (^[a-z0-9][a-z0-9-]*\$)" >&2; exit 2; }
   dir="$ROOT/projects/$1"
 fi
 req="$dir/.factory/requirements/REQUIREMENTS.md"

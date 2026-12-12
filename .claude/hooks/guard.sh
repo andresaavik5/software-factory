@@ -6,12 +6,17 @@
 # subagent). Rules that need it are skipped if the field is absent. The backstops are the
 # acceptance-test hash lock, which code-reviewer and approval-gate verify independently,
 # and the audit log.
+#
+# The same script runs from a clone of the repository (.claude/settings.json) and from the plugin
+# (hooks/hooks.json, ADR-F-005). As a plugin hook it does nothing outside a factory workspace (FR-007),
+# steps aside in a clone that runs its own guard (FR-012 AC-2), and otherwise applies every rule below.
+. "$(dirname "${BASH_SOURCE[0]}")/workspace.sh"
 input="$(cat)"
-tool="$(jq -r '.tool_name // ""' <<<"$input")"
-agent="$(jq -r '.agent_type // ""' <<<"$input")"
-path="$(jq -r '.tool_input.file_path // .tool_input.notebook_path // ""' <<<"$input")"
-read_path="$(jq -r '.tool_input.file_path // .tool_input.path // .tool_input.pattern // ""' <<<"$input")"
-cmd="$(jq -r '.tool_input.command // ""' <<<"$input")"
+if factory_is_plugin; then
+  ws="$(plugin_workspace)" || exit 0
+  workspace_runs_own_hook "$ws" guard.sh && exit 0
+  export CLAUDE_PROJECT_DIR="$ws"
+fi
 
 guard_log="${VAIVA_GUARD_LOG:-${CLAUDE_PROJECT_DIR:-.}/logs/guard-blocks.jsonl}"
 block() {
@@ -21,6 +26,16 @@ block() {
     '{ts: $ts, event: "guard_block", agent: $agent, tool: $tool, reason: $reason}' >>"$guard_log" 2>/dev/null
   exit 2
 }
+
+# Fail closed: input that is not a JSON object cannot be checked, so the call is blocked (SEC-002).
+jq -e 'type == "object"' >/dev/null 2>&1 <<<"$input" || block "the hook input could not be parsed; the call is blocked"
+tool="$(jq -r '.tool_name // ""' <<<"$input")"
+# Plugin agents may report a namespaced agent_type (<plugin>:<agent>); the rules use the plain name (FR-006).
+agent="$(jq -r '.agent_type // ""' <<<"$input")"
+agent="${agent##*:}"
+path="$(jq -r '.tool_input.file_path // .tool_input.notebook_path // ""' <<<"$input")"
+read_path="$(jq -r '.tool_input.file_path // .tool_input.path // .tool_input.pattern // ""' <<<"$input")"
+cmd="$(jq -r '.tool_input.command // ""' <<<"$input")"
 
 is_write=false
 case "$tool" in Write|Edit|MultiEdit|NotebookEdit) is_write=true ;; esac

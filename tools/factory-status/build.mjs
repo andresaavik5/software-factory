@@ -3,14 +3,17 @@
 // Reads only local files (projects/*/.factory, requirements, test results, audit log, source tree).
 // Zero dependencies (node stdlib). Run: node tools/factory-status/build.mjs
 // All project data is embedded as JSON and rendered with escaping; nothing in it is treated as markup.
-import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync, statSync, mkdirSync } from 'node:fs';
 import { join, dirname, relative, extname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
+import { isPluginInstall, workspaceRoot } from '../workspace.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const OUT = join(ROOT, 'docs', 'factory-status.html');
+// Projects and the page live in the workspace: the repository in a clone, the user's folder in a plugin install.
+const WORK = workspaceRoot(ROOT);
+const OUT = join(WORK, 'docs', 'factory-status.html');
 const read = (p) => { try { return readFileSync(p, 'utf8'); } catch { return ''; } };
 const lines = (p) => read(p).split('\n').filter(Boolean);
 const sha = (s) => createHash('sha256').update(s).digest('hex');
@@ -111,7 +114,9 @@ function effort(dir) {
 // ---- token usage from Claude Code session transcripts (timestamps and usage counts only) -------
 // Transcripts live in ~/.claude/projects/<repo path with / -> ->/<session>.jsonl and
 // <session>/subagents/agent-*.jsonl. Only assistant messages' timestamp and message.usage are read.
+// A plugin install reads nothing outside the workspace and the plugin folder (FR-008 AC-3), so it skips them.
 const USAGE = (() => {
+  if (isPluginInstall(ROOT)) return [];
   const base = join(homedir(), '.claude', 'projects', ROOT.replace(/[^A-Za-z0-9]/g, '-'));
   const files = [];
   if (isDir(base)) for (const f of readdirSync(base)) {
@@ -309,7 +314,7 @@ function narrative(dir, state, req, decisions) {
 
 // ---- one project -------------------------------------------------------------------------------
 function project(name) {
-  const proj = join(ROOT, 'projects', name), dir = join(proj, '.factory');
+  const proj = join(WORK, 'projects', name), dir = join(proj, '.factory');
   const state = JSON.parse(read(join(dir, 'state.json')) || '{}');
   const req = requirements(dir);
 
@@ -428,9 +433,10 @@ function project(name) {
   };
 }
 
-const pdir = join(ROOT, 'projects');
+const pdir = join(WORK, 'projects');
 const projects = isDir(pdir) ? readdirSync(pdir).filter((n) => existsSync(join(pdir, n, '.factory', 'state.json'))).map(project) : [];
 const json = JSON.stringify({ generated: new Date().toISOString(), weights: WEIGHTS, projects }).replace(/</g, '\\u003c');
 const tpl = read(join(dirname(fileURLToPath(import.meta.url)), 'template.html'));
+mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, tpl.replace('/*__DATA__*/null', () => json));
 console.log(`wrote ${OUT} (${projects.length} project(s))`);

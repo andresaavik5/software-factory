@@ -1,6 +1,14 @@
 # Changelog
 
 ## [Unreleased]
+- The factory as the `software-factory` Claude Code plugin (marketplace `terk`), built from this repository
+  by `tools/build-plugin/` and published by CI to the `plugin-release` branch on every change (ADR-F-005).
+  Projects live in the folder Claude is opened in; the plugin's hooks do nothing elsewhere and step aside in
+  a clone. New `/factory-preflight`. Guide: `tools/build-plugin/plugin/README.md`.
+- Factory commands load the constitution as `@CLAUDE.md`, say when a project does not exist in the folder,
+  and show the allowed project-name form. The scripts and page tools refuse invalid names with that form.
+- Guard: namespaced plugin agent names (`software-factory:<agent>`) get the same rules, and unparsable hook
+  input is blocked (fail closed).
 - Factory pipeline: a `prototyper` agent (static HTML/CSS prototype for web projects, screens tagged with
   requirement IDs) and a requirements review loop. The human edits a local `review.html` in place, every
   saved edit is logged as a human decision, and sign-off is recorded against a hash of the requirements and

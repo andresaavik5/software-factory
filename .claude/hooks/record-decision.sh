@@ -11,9 +11,11 @@ if [[ $# -lt 6 ]]; then
 fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# Projects live next to the factory in a clone, and in the workspace (never the plugin folder) in a plugin install.
+[[ -f "$ROOT/.claude-plugin/plugin.json" ]] && ROOT="${CLAUDE_PROJECT_DIR:-$PWD}"
 project="$1" actor="$2" stage="$3" decision="$4" rationale="$5" alternatives="$6" risk="${7:-low}"
 
-[[ "$project" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "invalid project name: $project" >&2; exit 2; }
+[[ "$project" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "invalid project name: $project (use lowercase letters, digits and hyphens: ^[a-z0-9][a-z0-9-]*\$)" >&2; exit 2; }
 case "$risk" in low|medium|high|critical) ;; *) echo "invalid risk: $risk" >&2; exit 2;; esac
 
 dir="$ROOT/projects/$project/.factory"

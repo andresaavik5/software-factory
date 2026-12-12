@@ -22,6 +22,10 @@ jobs:
         run: node --test tests/unit/
       - name: Kit plugin assembles from kit/manifest.json (ARCH-5)
         run: node tools/build-kit/build.mjs --out dist/kit
+      - name: Factory plugin builds (references, no terminal, constitution, versions, gitleaks; ADR-F-005)
+        run: |
+          sudo apt-get install -y --no-install-recommends gitleaks
+          node tools/build-plugin/build.mjs --out dist/plugin
       - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
       - name: Semgrep SAST (explicit rule packs, fails on findings)
@@ -198,6 +202,41 @@ jobs:
           git fetch origin kit-release:kit-release || true
           node tools/build-kit/release.mjs --repo . --branch kit-release --message "vaiva-dev kit for ${GITHUB_REF_NAME}"
           git push origin kit-release
+
+  plugin-release:
+    # terk-claude-plugin FR-011, NFR-001, SEC-006, ADR-F-005: every merge to main rebuilds the software-factory
+    # plugin. If a packaged file changed, release.mjs commits the tree (with its CycloneDX SBOM, sbom.cdx.json)
+    # to plugin-release with a higher version, signed keyless with gitsign (Sigstore, this workflow's OIDC
+    # identity); an unchanged plugin is not republished. Users update with `claude plugin marketplace update terk`.
+    needs: [checks]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      GITSIGN_VERSION: v0.13.0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "26" }
+      - name: Install gitleaks (Ubuntu archive) and gitsign (Go module, checksum-database verified)
+        run: |
+          sudo apt-get install -y --no-install-recommends gitleaks
+          go install "github.com/sigstore/gitsign@${GITSIGN_VERSION}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Build, SBOM and signed commit to plugin-release
+        run: |
+          git config user.name "factory-release-bot"; git config user.email "factory-release-bot@users.noreply.github.com"
+          git config gpg.format x509; git config gpg.x509.program gitsign; git config commit.gpgsign true
+          git fetch origin plugin-release:plugin-release || true
+          node tools/build-plugin/release.mjs --repo . --branch plugin-release --sign | tee release.json
+          if [ "$(tail -n1 release.json | jq -r .changed)" = "true" ]; then
+            git verify-commit plugin-release
+            git push origin plugin-release
+          fi
 
   sandbox-smoke:
     # ARCH-4: a real rootless-podman run of both profiles, install phase included (registry proxy).
