@@ -46,6 +46,7 @@
   always checked as a write target, and the plugin's tools run only in a true command position with no `..`
   in their path; the guard follows `cd`/`pushd`, does not trust `~name`, protects the `.claude/` of the folder
   Claude Code was opened in, and matches the human-only checks with quotes removed (`hu''man`).
+  Known gaps, accepted for this release (human decisions 8680C1BF and 37773C57): the `cd`/`pushd` following assumes every `cd` succeeds and persists, so relative paths after `cd`/`pushd` are not reliably covered (SEC-F-1, ARCH-1); line continuation, `CDPATH`, `cd -` and ANSI-C `$'…'` quoting get past the guard or the human-only checks (SEC-F-2, SEC-F-3, CODE-1); long chained commands exceed 100 ms (ARCH-2); paths built at run time stay uncovered. Use Claude Code's sandbox and `permissions.deny` (ADR-F-005).
 - Factory pipeline: a `prototyper` agent (static HTML/CSS prototype for web projects, screens tagged with
   requirement IDs) and a requirements review loop. The human edits a local `review.html` in place, every
   saved edit is logged as a human decision, and sign-off is recorded against a hash of the requirements and

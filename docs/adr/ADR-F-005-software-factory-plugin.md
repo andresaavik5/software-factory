@@ -1,5 +1,5 @@
 # ADR-F-005: The factory as a Claude Code plugin, built from this repository
-Date: 2026-12-12 (amended in iteration 2 for requirements v2, in iteration 3 for the gate's rework items 1-6, in iteration 4 for option A of the iteration 3 escalation, human decision DB3141B6, and in iteration 5 for the iteration 4 gate's rework items 1-5, human decision B37D0560) · Author (agent): developer · Status: accepted · Requirement IDs: terk-claude-plugin FR-001 to FR-014, NFR-001, NFR-002, NFR-005, NFR-008, SEC-002, SEC-004, SEC-006, SEC-007, A-06, A-07, A-09, A-10 · Decisions: 6472DDD0, 4BC6733B, A032B98A, 63622199, F1A191C6; iteration 2: 83C8F726 (human, release model), 427E45BB, 41CA3508, 9CC07B79, 7B2B5269, F4088106, 8AE1FB4F, 3AD05794, EB1D2125; iteration 3: 7217B26E, 4CEF9DF0, 7C42F9A8, 4E9CA628, 546885B7, 6B2D7463; iteration 4: DB3141B6 (human) and the developer decisions of iteration 4; iteration 5: B37D0560 (human) and the developer decisions of iteration 5
+Date: 2026-12-12 (amended in iteration 2 for requirements v2, in iteration 3 for the gate's rework items 1-6, in iteration 4 for option A of the iteration 3 escalation, human decision DB3141B6, in iteration 5 for the iteration 4 gate's rework items 1-5, human decision B37D0560, and at release of iteration 5 to state the guard's known gaps and the human's risk acceptance, human decisions 8680C1BF and 37773C57) · Author (agent): developer · Status: accepted · Requirement IDs: terk-claude-plugin FR-001 to FR-014, NFR-001, NFR-002, NFR-005, NFR-008, SEC-002, SEC-004, SEC-006, SEC-007, A-06, A-07, A-09, A-10 · Decisions: 6472DDD0, 4BC6733B, A032B98A, 63622199, F1A191C6; iteration 2: 83C8F726 (human, release model), 427E45BB, 41CA3508, 9CC07B79, 7B2B5269, F4088106, 8AE1FB4F, 3AD05794, EB1D2125; iteration 3: 7217B26E, 4CEF9DF0, 7C42F9A8, 4E9CA628, 546885B7, 6B2D7463; iteration 4: DB3141B6 (human) and the developer decisions of iteration 4; iteration 5: B37D0560 (human) and the developer decisions of iteration 5; release of iteration 5: 8680C1BF and 37773C57 (human, risk acceptance)
 ## Context
 The factory ran only from a clone: agents, commands and hooks are project files in `.claude/`, and every
 script stores project data next to itself. The `terk-claude-plugin` project (signed-off requirements v1)
@@ -60,9 +60,12 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
       (`${CLAUDE_PLUGIN_ROOT}/tools/…`, a path with no `.` or `..` part) may be run in a true command
       position (the start, or after `;`, `(`, `&&`, `||`, `|`, `&`), but never named as a write target: every
       redirection target (`>`, `>>`, `>|`, `>&`, `&>`, `N>`, `<`) is resolved and checked first, before the
-      recorder and the tools are masked (iteration 4 SEC-F-1). Relative paths are resolved against the cwd as
-      it changes through `cd` and `pushd`; a `.claude` word the guard cannot resolve (`~name/…`, a variable,
-      a relative path after `cd -` or `cd $X`) counts as protected (iteration 4 SEC-F-2). In the VAIVA working
+      recorder and the tools are masked (iteration 4 SEC-F-1). The guard tries to follow `cd` and `pushd` when
+      it resolves relative paths, but its model is unsound: it assumes every `cd`/`pushd` succeeds and lasts
+      for the rest of the command, so relative paths after `cd`/`pushd` are **not** reliably covered (known
+      gap SEC-F-1 = ARCH-1, see "What the guard is not"). A `.claude` word the guard cannot resolve
+      (`~name/…`, a variable, a relative path after `cd $X`) counts as protected (iteration 4 SEC-F-2); a
+      relative redirection target after `cd -`/`cd ~-` does not (known gap SEC-F-3). In the VAIVA working
       copy, `sort`, `uniq` and `file` stay allowed with strict per-option checks (`ro_args_unsafe`).
     - **Project source `.claude/` stays writable (iteration 3 ARCH-3).** A `.claude/` folder below
       `projects/<name>/` is deliverable content (a plugin, a project's commands or settings), as in the
@@ -71,34 +74,76 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
       `publish-target.mjs opt-in` and every subagent's recorder call with actor `human`, except the
       requirements-analyst logging the human's review edits and sign-off (stages `requirements` and
       `requirements-review`, its job). `opt-in` accepts only a human decision of stage `publish`. Both checks
-      match the command with quotes and backslashes removed, as bash reads it (`hu''man`, iteration 4
-      SEC-F-3).
+      match the command with quotes and backslashes removed (`hu''man`, iteration 4 SEC-F-3), but not as
+      bash fully reads it: ANSI-C quoting (`h$'u'man`, `$'human'`, `$'opt-in'`, iteration 5 CODE-1) and a
+      backslash-newline line continuation (iteration 5 SEC-F-2) still get past both checks (known gaps).
   - **What the guard is not (iteration 4, SEC-F-2).** The guard is a **guardrail against mistakes, not a
     sandbox against an evasive agent.** It decides from the text of a tool call.
     - **Covered (literal paths, unit tests `guard-never-steps-aside.test.mjs` and
       `guard-redirection-cd.test.mjs`).** A write to a protected folder named in the command text: an absolute
       or `~/` path, `$HOME`, `$CLAUDE_PROJECT_DIR`, `$CLAUDE_PLUGIN_ROOT` or the literal plugin root (also its
       physical path), with `.` and `..` parts, quotes or backslashes inside the name, a glob that can match
-      `.claude`, a relative path after `cd`/`pushd` to a named folder, any redirection operator, and a path
-      that a link leads into a protected folder.
-    - **Not covered (the residual).** A path built at run time: a variable other than those above
-      (`~/.cl$d`; a `.claude` word with a variable fails closed, but a variable holding the whole path does
-      not), command substitution, a `python3 -c` or `node -e` string, a script written elsewhere and then
-      run, or a link created that way. Removing the step-aside means such a write can no longer turn the guard
-    off for a session through a flag, but a determined agent can still overwrite files it cannot be seen
-    naming, including the installed plugin's hooks. The backstops are outside the agent's reach: the
-    acceptance-test hash lock, the five independent reviews, the approval gate and the human's approval of
-    every merge to `main` (the plugin is reinstalled from the signed release, not from the local folder).
-    **Recommended for users** (install guide): turn on Claude Code's Bash sandbox (`/sandbox`), which limits
-    shell writes to the working folder and so also keeps them out of `~/.claude/`, and add user-scope
-    `permissions.deny` entries in `~/.claude/settings.json` for the file tools: `Edit(~/.claude/plugins/**)`
-    and `Edit(~/.claude/settings*.json)`, or `Edit(~/.claude/**)` when Claude's memory files there are not
-    used. A project settings file with
-    `disableAllHooks: true` is a Claude Code switch for all hooks that the plugin cannot override; the
-    guard keeps subagents from writing the project settings of the workspace and of the folder Claude Code
-    was opened in (iteration 4 ARCH-1), and the human reviews any such change in a pull request. A
-    `.claude/` deeper in a project's source tree is deliverable content and stays writable; Claude Code does
-    not load it unless it is opened there.
+      `.claude`, any redirection operator, and a path that a link leads into a protected folder. A relative
+      path is covered only when it is resolved against the hook's real cwd, that is when the command has no
+      `cd`/`pushd` before it; a relative path after `cd`/`pushd` is **not** covered (see below).
+    - **Not covered: known gaps, accepted for release (iteration 5).** Each of these, except the latency
+      item, lets a subagent write a protected folder (the workspace's `.claude/settings.json`, for example with `disableAllHooks: true`, or
+      the installed plugin's `guard.sh` and `audit-log.sh`) or act as the human, and so turn the guard and the
+      audit log off:
+      - **Relative paths after `cd`/`pushd` (iteration 5 SEC-F-1 = ARCH-1, high, a regression against
+        iteration 4).** The guard assumes every `cd`/`pushd` succeeds and lasts for the rest of the command.
+        A `cd` that fails, runs in a subshell `( … )`, a pipeline or the background, sits after `||` or in an
+        untaken branch, or is undone by `popd` makes the guard resolve later relative paths against a folder
+        the shell is not in. Confirmed end to end with fully literal commands, for example
+        `(cd projects/demo/src); echo '{"disableAllHooks":true}' > .claude/settings.json` and
+        `cd projects/demo/d/d 2>/dev/null; echo exit 0 >| ../<as many ../ as needed>/.claude/plugins/cache/…/guard.sh`.
+      - **Line continuation and `CDPATH` (iteration 5 SEC-F-2, low).** A backslash-newline splits the
+        human-only match (`record-decision.sh demo \` + newline + `human …`, `publish-target.mjs \` +
+        newline + `opt-in …`), and `CDPATH=~ cd .claude && cp x settings.json` reaches `~/.claude`.
+      - **`cd -` / `cd ~-` (iteration 5 SEC-F-3, low, needs validation).** A relative redirection target after
+        a `cd` to an unknown folder is not treated as protected (`cd ~- && echo x > settings.json`); whether
+        `OLDPWD` survives between Bash calls in Claude Code is unchecked.
+      - **ANSI-C quoting of the human-only checks (iteration 5 CODE-1, medium).** Quote removal leaves the
+        `$` of `$'…'`, so `record-decision.sh demo h$'u'man …`, `… $'human' …` and
+        `publish-target.mjs $'opt-in' …` record a decision as the human or opt in to publishing.
+      - **Latency (iteration 5 ARCH-2, low).** The redirection and `cd` scan forks per target, so a long chained
+        command (12 segments) takes about 113 ms, above NFR-007's 100 ms per call. Typical calls stay at
+        55-65 ms. This is a performance gap, not a bypass.
+      - **Paths built at run time (the residual since iteration 4).** A variable other than those above
+        (`~/.cl$d`; a `.claude` word with a variable fails closed, but a variable holding the whole path does
+        not), command substitution, a `python3 -c` or `node -e` string, a script written elsewhere and then
+        run, or a link created that way; also `hu${E}man` in the human-only checks.
+    - **Risk acceptance (human decisions 8680C1BF and 37773C57, risk high).** The human accepted these gaps
+      and chose to release the iteration-5 code as is (gate option B, after escalation 9B754100); only this
+      ADR was corrected. The baseline items SMB-AI-3, SMB-OWASP-5 and SMB-AI-7 stay failed for the guard.
+      The data is internal (SEC-001) and the attack needs a local agent. Removing the step-aside means no
+      write can turn the guard off through a flag, but an agent can still overwrite files it is not seen
+      naming, including the installed plugin's hooks. **The backstops are outside the agent's reach:** the
+      acceptance-test hash lock, the five independent reviews, the approval gate and the human's approval of
+      every merge to `main` (the plugin is reinstalled from the signed release, not from the local folder).
+    - **Recommended for users (the hard boundary).** Turn on Claude Code's Bash sandbox (`/sandbox`), which
+      limits shell writes to the working folder and so keeps them out of `~/.claude/`. Add `permissions.deny`
+      rules for the file tools: `Edit(~/.claude/**)` in the user settings (`~/.claude/settings.json`; at least
+      `Edit(~/.claude/plugins/**)` and `Edit(~/.claude/settings*.json)` when Claude's memory files there are
+      used) and `Edit(.claude/**)` for the workspace's own `.claude/` (in the workspace's
+      `.claude/settings.json`). These controls are enforced by Claude Code, not by reading command text, so
+      they hold against the gaps above as far as they reach: the deny rules bind the file tools, and the
+      sandbox binds shell writes outside the working folder. Whether the sandbox also applies the `Edit` deny
+      rules to shell writes inside the working folder (the workspace's `.claude/`) is to be checked on each
+      supported Claude Code version as part of the Desktop check; where it does not, those shell writes are
+      covered only by the guard. A project settings file with
+      `disableAllHooks: true` is a Claude Code switch for all hooks that the plugin cannot override; the
+      guard tries to keep subagents from writing the project settings of the workspace and of the folder
+      Claude Code was opened in (iteration 4 ARCH-1), the deny rules and sandbox make that hard, and the human
+      reviews any such change in a pull request. A `.claude/` deeper in a project's source tree is
+      deliverable content and stays writable; Claude Code does not load it unless it is opened there.
+    - **Tracked follow-ups.** (1) `/factory-preflight` warns when the Bash sandbox is off or the
+      `permissions.deny` rules for `~/.claude/**` and the workspace `.claude/**` are missing (gate option B
+      mitigation, iteration 5 ARCH-3, human decision 37773C57). Recommended, not yet decided:
+      (2) fix SEC-F-1 = ARCH-1 fail-closed (an unknown or scoped cwd counts as protected, or resolve against
+      every cwd seen), SEC-F-2, SEC-F-3 and CODE-1, each with unit tests.
+      (3) ARCH-2 latency. (4) The install guide's guard paragraph names only run-time-built paths and should
+      list these gaps too.
   - Tampering through links (SEC-F-1, CWE-59). Hooks, the recorder and the page tools write only to paths
     inside the workspace with no symbolic-link part (`safe_append` in `workspace.sh`, `safeWriteFile` in
     `tools/workspace.mjs`). They refuse hard-linked log files, and Node opens files with `O_NOFOLLOW`. A
