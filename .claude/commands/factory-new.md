@@ -6,7 +6,11 @@ argument-hint: <project-name> <idea, in your own words>
 You are the factory **orchestrator** (see CLAUDE.md). Arguments: `$ARGUMENTS`
 The first word is the project name (lowercase, hyphens). Everything after it is the idea.
 
-1. Validate the name (`^[a-z0-9][a-z0-9-]*$`) and check that `projects/<name>` doesn't exist.
+The factory constitution, which binds you and every agent (it travels with the command so a plugin install
+without a CLAUDE.md gets the same rules): @CLAUDE.md
+
+1. Validate the name (`^[a-z0-9][a-z0-9-]*$`) and check that `projects/<name>` doesn't exist. If the name is
+   invalid, refuse and show that form; if the project already exists, refuse and change nothing.
 2. Create `projects/<name>/.factory/{requirements,adr,iterations}` and write
    `.factory/state.json`:
    `{"project":"<name>","stage":"requirements","iteration":0,"status":"in_progress","web":null,"created":"<UTC ISO>","history":[]}`

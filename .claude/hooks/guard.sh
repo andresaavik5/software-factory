@@ -6,21 +6,54 @@
 # subagent). Rules that need it are skipped if the field is absent. The backstops are the
 # acceptance-test hash lock, which code-reviewer and approval-gate verify independently,
 # and the audit log.
+#
+# The same script runs from a clone of the repository (.claude/settings.json) and from the plugin
+# (hooks/hooks.json, ADR-F-005). As a plugin hook it does nothing outside a factory workspace (FR-007) and
+# otherwise always applies every rule below, plus the plugin-only rules that stand in for the clone's
+# settings.json. It never steps aside (SEC-F-1): with the plugin installed in a clone, the clone's guard and this
+# one both run, a block from either blocks, and only the first records it (FR-012 AC-2; first_to_log).
+# This guard is a guardrail against mistakes, not a sandbox: it matches command text, so a determined agent can
+# build a path it cannot see (ADR-F-005, "What the guard is not").
+. "$(dirname "${BASH_SOURCE[0]}")/workspace.sh"
 input="$(cat)"
+plugin=false
+if factory_is_plugin; then
+  plugin=true
+  # The folder Claude Code was opened in, before it is replaced by the workspace: its .claude/ (settings,
+  # hooks) stays protected even when it lies below projects/<name>/ (iteration 4 ARCH-1).
+  opened="${CLAUDE_PROJECT_DIR:-$PWD}"
+  ws="$(plugin_workspace)" || exit 0
+  export CLAUDE_PROJECT_DIR="$ws"
+fi
+
+log_base="${CLAUDE_PROJECT_DIR:-$PWD}"
+block() {
+  echo "FACTORY GUARD ($agent${agent:+ }$tool): $1" >&2
+  first_to_log guard "$log_base" "$input" || exit 2
+  local line
+  line="$(jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg agent "${agent:-orchestrator}" --arg tool "$tool" --arg reason "$1" \
+    '{ts: $ts, event: "guard_block", agent: $agent, tool: $tool, reason: $reason}' 2>/dev/null)"
+  if [[ -n "${VAIVA_GUARD_LOG:-}" ]]; then
+    mkdir -p "$(dirname "$VAIVA_GUARD_LOG")" 2>/dev/null
+    echo "$line" >>"$VAIVA_GUARD_LOG" 2>/dev/null
+  else
+    # Never through a link or outside the workspace (SEC-F-1).
+    safe_append "$log_base" "$log_base/logs/guard-blocks.jsonl" "$line" 2>/dev/null
+  fi
+  exit 2
+}
+
+# Fail closed: input that is not a JSON object cannot be checked, so the call is blocked (SEC-002).
+jq -e 'type == "object"' >/dev/null 2>&1 <<<"$input" || block "the hook input could not be parsed; the call is blocked"
 tool="$(jq -r '.tool_name // ""' <<<"$input")"
+# This plugin's agents may report a namespaced agent_type (software-factory:<agent>); the rules use the plain
+# name (FR-006). Only this plugin's prefix is stripped: another plugin's "x:test-designer" is not the
+# test-designer and gets no role exemption (SEC-F-6).
 agent="$(jq -r '.agent_type // ""' <<<"$input")"
+agent="${agent#software-factory:}"
 path="$(jq -r '.tool_input.file_path // .tool_input.notebook_path // ""' <<<"$input")"
 read_path="$(jq -r '.tool_input.file_path // .tool_input.path // .tool_input.pattern // ""' <<<"$input")"
 cmd="$(jq -r '.tool_input.command // ""' <<<"$input")"
-
-guard_log="${VAIVA_GUARD_LOG:-${CLAUDE_PROJECT_DIR:-.}/logs/guard-blocks.jsonl}"
-block() {
-  echo "FACTORY GUARD ($agent${agent:+ }$tool): $1" >&2
-  mkdir -p "$(dirname "$guard_log")" 2>/dev/null
-  jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg agent "${agent:-orchestrator}" --arg tool "$tool" --arg reason "$1" \
-    '{ts: $ts, event: "guard_block", agent: $agent, tool: $tool, reason: $reason}' >>"$guard_log" 2>/dev/null
-  exit 2
-}
 
 is_write=false
 case "$tool" in Write|Edit|MultiEdit|NotebookEdit) is_write=true ;; esac
@@ -34,7 +67,7 @@ mutates() { grep -Eq "$mutating_re" <<<"$cmd_clean"; }
 if $is_write; then
   case "$path" in
     */.factory/decisions.jsonl|*/.factory/audit.jsonl|*/logs/audit.jsonl)
-      block "audit logs are append-only; use .claude/hooks/record-decision.sh" ;;
+      block "audit logs are append-only; append decisions with the factory's record-decision.sh" ;;
   esac
 fi
 if [[ "$tool" == "Bash" ]] && grep -Eq '(decisions|audit)\.jsonl' <<<"$cmd"; then
@@ -62,9 +95,11 @@ if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|[:space:]])git[[:space:]]+push([[
   done <<<"$push_args"
 fi
 
+# `gh` with any global flags before the subcommand, e.g. `gh -R owner/repo pr merge` (SEC-F-6, iteration 2).
+gh_re='(^|[;&|[:space:]])gh([[:space:]]+-{1,2}[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+'
 # Merging a PR into main requires the human: blocked for subagents, never with admin bypass,
 # and for the orchestrator it is an 'ask' permission (Claude Code prompts the human every time).
-if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|[:space:]])gh[[:space:]]+(pr[[:space:]]+merge|api)([[:space:]]|$)' <<<"$cmd"; then
+if [[ "$tool" == "Bash" ]] && grep -Eq "${gh_re}(pr[[:space:]]+merge|api)([[:space:]]|$)" <<<"$cmd"; then
   [[ -n "$agent" ]] && block "only the human (via the orchestrator) may merge pull requests or call the GitHub API"
   grep -Eq -- '--admin' <<<"$cmd" && block "admin merges bypass branch protection and are not allowed"
 fi
@@ -96,6 +131,32 @@ phys_path() { # physical path of an existing file or directory (symlinks resolve
   if [[ -d "$p" ]]; then (cd "$p" 2>/dev/null && pwd -P) || echo "$p"
   elif [[ -e "$p" ]]; then echo "$(cd "$(dirname "$p")" 2>/dev/null && pwd -P)/$(basename "$p")"
   else echo "$p"; fi
+}
+# ro_args_unsafe <command> <arguments, quotes removed>: true when an allow-listed read-only tool would run a
+# program or write a file with these options (CODE-2, SEC-F-1): find -exec/-delete/-fprint…, rg --pre or
+# --hostname-bin, sort -o/--output/--compress-program/-T (also inside a cluster such as -uo), file -C, and uniq
+# with an output operand (uniq IN OUT).
+ro_args_unsafe() {
+  local a=" $2 " t n=0 skip=false
+  case "$1" in
+    find) grep -Eq -- '[[:space:]]-(exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)[[:space:]]' <<<"$a" ;;
+    rg) grep -Eq -- '[[:space:]]--(pre|hostname-bin)[[:space:]=]' <<<"$a" ;;
+    sort) grep -Eq -- '[[:space:]](--(o|ou|out|outp|outpu|output|c|co|com|compress-program|t|te|tem|temporary-directory)([[:space:]=]|$)|-[^-[:space:]]*[oT])' <<<"$a" ;;
+    file) grep -Eq -- '[[:space:]](--com|--compile|-[^-[:space:]]*C)' <<<"$a" ;;
+    uniq)
+      set -f
+      for t in $2; do
+        if $skip; then skip=false; continue; fi
+        case "$t" in
+          -f|-s|-w|--skip-fields|--skip-chars|--check-chars) skip=true ;;
+          -*) ;;
+          *) n=$((n + 1)) ;;
+        esac
+      done
+      set +f
+      [[ $n -gt 1 ]] ;;
+    *) return 1 ;;
+  esac
 }
 if [[ -n "${VAIVA_WORKDIR:-}" ]]; then
   wd="$(norm_path "${VAIVA_WORKDIR%/}" /)"
@@ -185,14 +246,8 @@ if [[ "$tool" == "Bash" && -n "${VAIVA_WORKDIR:-}" ]]; then
           continue
         fi
         [[ "$c0" =~ $readonly_re ]] || block "repository code runs only through bin/vaiva sandbox; in the working copy only read-only commands are allowed (got: $c0)"
-        if [[ "$c0" == "find" ]] && grep -Eq -- '(^|[[:space:]])-(exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)([[:space:]]|$)' <<<"$segment"; then
-          block "find in the working copy may not execute, delete or write"
-        fi
-        if [[ "$c0" == "rg" ]] && grep -Eq -- '(^|[[:space:]])--pre([[:space:]=]|$)' <<<"$segment"; then
-          block "rg --pre runs a program; not allowed in the working copy"
-        fi
-        if [[ "$c0" == "sort" ]] && grep -Eq -- '(^|[[:space:]])(-o|--output)' <<<"$segment"; then
-          block "sort may not write files in the working copy"
+        if ro_args_unsafe "$c0" "$(tr -d "\"'\\\\" <<<"${segment#*"$c0"}")"; then
+          block "$c0 with these options runs a program or writes a file; not allowed in the working copy"
         fi
       done < <(awk '{ gsub(/&&|\|\||[;&|]/, "\n"); print }' <<<"$ecmd")
     fi
@@ -200,7 +255,177 @@ if [[ "$tool" == "Bash" && -n "${VAIVA_WORKDIR:-}" ]]; then
 fi
 
 
+# ---------- Plugin-only rules (ADR-F-005) ----------
+# A clone gets these from its .claude/settings.json permissions; a plugin cannot ship permissions, so the
+# guard applies the same ones in a plugin workspace (SEC-F-3). It also keeps subagents away from the folders
+# whose content can change the factory's own guard (SEC-F-1): the workspace's .claude/, ~/.claude/ (plugins,
+# settings) and the plugin root. A shell command that names one, or runs inside one, may only use read-only
+# commands (an allow-list, not a list of writing commands, so interpreters such as python3 -c and node -e, mkdir,
+# touch and install are refused) or run the decision recorder. A .claude/ folder inside a project's source tree
+# (projects/<name>/…/.claude/) is deliverable content and stays writable (ARCH-3), unless a link leads it
+# into a protected folder.
+# with_recorder <command>: the command with the plugin root written as ${CLAUDE_PLUGIN_ROOT}, each run of the
+# decision recorder in a command position (from the plugin root, the workspace or a relative path) as RECORDER,
+# and each run of one of the plugin's tools (${CLAUDE_PLUGIN_ROOT}/tools/…sh|mjs, alone or through bash, sh or
+# node) in a command position as TOOL.
+FACTORY_ROOT_PHYS="$(cd "$FACTORY_ROOT" && pwd -P)"
+if $plugin; then
+  WS_PHYS="$(cd "$ws" && pwd -P)"
+  opened="$(norm_path "$opened" /)"
+  OPENED_PHYS="$(phys_path "$opened")"
+fi
+with_recorder() {
+  local r='${CLAUDE_PLUGIN_ROOT}' q="[\"']?"
+  local c="${1//"$FACTORY_ROOT"/$r}"
+  c="${c//"$FACTORY_ROOT_PHYS"/$r}"
+  case "$c" in *record-decision.sh*|*/tools/*) ;; *) printf '%s\n' "$c"; return ;; esac
+  # Command position: the start, or after ; ( && || | & - but never the | or & of a redirection (>| >& <&).
+  # A tools/ path part never starts with a dot, so it has no `..` (iteration 4 SEC-F-1).
+  local pos='(^|[;(]|[^<>][&|])' seg='[A-Za-z0-9_-][A-Za-z0-9_.-]*'
+  sed -E 's#'"$pos"'([[:space:]]*)(bash[[:space:]]+)?'"$q"'(\$\{?CLAUDE_(PLUGIN_ROOT|PROJECT_DIR)\}?"?/|\./)?\.claude/hooks/record-decision\.sh'"$q"'#\1\2RECORDER#g
+    s#'"$pos"'([[:space:]]*)((bash|sh|node)[[:space:]]+)?'"$q"'\$\{?CLAUDE_PLUGIN_ROOT\}?"?/tools/('"$seg"'/)*'"$seg"'\.(sh|mjs)'"$q"'#\1\2TOOL#g' <<<"$c"
+}
+# path_protected <absolute path>: the path lies in a protected folder, by its text or through a link.
+path_protected() {
+  local p="$1" e r rel
+  case "$p/" in "$FACTORY_ROOT"/*|"$FACTORY_ROOT_PHYS"/*) return 0 ;; "$ws/"|"$WS_PHYS/") return 1 ;; esac
+  case "$p/" in */.claude/*)
+    # A .claude folder below projects/<name>/ of this workspace is project source; any other is protected.
+    rel="${p#"$ws"/projects/}"
+    [[ "$rel" != "$p" && "${rel%%/*}" =~ ^[a-z0-9][a-z0-9-]*$ && "${rel%%/*}" != "$rel" ]] || return 0 ;;
+  esac
+  # Resolve the existing part: a link into a protected folder is protected.
+  e="$p"
+  while [[ -n "$e" && ! -e "$e" && ! -L "$e" ]]; do e="${e%/*}"; done
+  e="$(phys_path "${e:-/}")${p#"$e"}"
+  for r in "$ws/.claude" "$WS_PHYS/.claude" "$opened/.claude" "$OPENED_PHYS/.claude" "${HOME:-/nonexistent}/.claude" "$FACTORY_ROOT" "$FACTORY_ROOT_PHYS"; do
+    case "$e/" in "$r"/*) return 0 ;; esac
+  done
+  return 1
+}
+# resolve_tok <token> <cwd, empty when unknown>: the token as an absolute path. Fails (1) for a path built at run
+# time (another variable) or relative to an unknown cwd, and (2) for ~name, which is not expanded here.
+resolve_tok() {
+  local t="$1"
+  t="${t//\$\{HOME\}/$HOME}"; t="${t//\$HOME/$HOME}"
+  t="${t//\$\{CLAUDE_PROJECT_DIR\}/$ws}"; t="${t//\$CLAUDE_PROJECT_DIR/$ws}"
+  t="${t//\$\{CLAUDE_PLUGIN_ROOT\}/$FACTORY_ROOT}"; t="${t//\$CLAUDE_PLUGIN_ROOT/$FACTORY_ROOT}"
+  [[ "$t" == "~"[!/]* ]] && return 2
+  [[ "$t" == *\$* ]] && return 1
+  [[ "$t" != /* && "$t" != "~"* && -z "$2" ]] && return 1
+  norm_path "$t" "$2"
+}
+# scan_cmd <targets|names> <command, quotes removed> <cwd>: walks the command's words, following cd and pushd.
+# targets: true when a redirection target (> >> >| >& &> N> <) lies in a protected folder, or is ~name.
+# names: true when a word naming .claude lies in a protected folder or cannot be resolved (~name, a variable, a
+# relative path after a cd to an unknown folder).
+scan_cmd() {
+  local mode="$1" s cur="$3" prev="" t p rc
+  s="$(sed -E 's/[0-9]*&?(>>?|<)[|&]?/ > /g; s/[;&|()`]+/ ; /g' <<<"$2")"
+  [[ "$mode" == names ]] && s="${s//[<>=,]/ }"
+  set -f
+  for t in $s; do
+    case "$t" in
+      ">") prev=">"; continue ;;
+      ";") [[ "$prev" == cd || "$prev" == pushd ]] && cur="$HOME"; prev=";"; continue ;;
+    esac
+    if [[ "$prev" == cd || "$prev" == pushd ]]; then
+      case "$t" in -) cur="" ;; -*) continue ;; *) cur="$(resolve_tok "$t" "$cur")" || cur="" ;; esac
+    fi
+    if [[ "$mode" == targets && "$prev" == ">" && ! "$t" =~ ^([0-9]+|-)$ ]]; then
+      p="$(resolve_tok "$t" "$cur")"; rc=$?
+      if [[ $rc -eq 2 ]] || { [[ $rc -eq 0 ]] && path_protected "$p"; }; then set +f; return 0; fi
+    fi
+    if [[ "$mode" == names ]]; then
+      # A glob component that can match .claude (.c*, .cla?de) counts as naming it.
+      if [[ "$t" == *[*?[]* ]]; then
+        local IFS=/ x
+        for x in $t; do
+          [[ "$x" == .*[*?[]* ]] && [[ .claude == $x ]] && { set +f; return 0; }
+        done
+        unset IFS
+      fi
+      if [[ "$t" == *.claude* ]]; then
+        p="$(resolve_tok "$t" "$cur")"; rc=$?
+        # ~name/.claude, a variable, or a relative .claude after a cd this guard cannot follow: fail closed (SEC-F-2).
+        if [[ $rc -ne 0 ]] || path_protected "$p"; then
+          set +f; return 0
+        fi
+      fi
+    fi
+    prev="$t"
+  done
+  set +f
+  return 1
+}
+names_claude() { # names_claude <command> <cwd>: the command names a protected folder (other than the recorder and tools), or runs in one
+  local c
+  path_protected "$2" && return 0
+  # Redirection targets first, before the recorder and tools are masked (iteration 4 SEC-F-1).
+  scan_cmd targets "${1//[\"\'\\]/}" "$2" && return 0
+  # Quotes and backslashes cannot split a name (.c''laude); the plugin root counts by path or by variable.
+  c="$(with_recorder "$1")"
+  c="${c//[\"\'\\]/}"
+  grep -Eq '\$\{?CLAUDE_PLUGIN_ROOT\}?' <<<"$c" && return 0
+  scan_cmd names "$c" "$2"
+}
+claude_shell_ok() { # claude_shell_ok <command>: true when every part of the command is read-only or the recorder
+  local c masked segment w0 rest
+  c="$(with_recorder "$1" | sed -E 's#\$\{?CLAUDE_(PLUGIN_ROOT|PROJECT_DIR)\}?#ROOT#g')"
+  grep -Eq '`|\$\(|<\(|>\(|<<' <<<"$c" && return 1
+  # find and rg options are checked with the quotes removed ("-delete" is still -delete).
+  local dq="${c//[\"\'\\]/}"
+  [[ "$dq" == *find* ]] && grep -Eq '(^|[^[:alnum:]_-])find([[:space:]]|$)' <<<"$dq" && ro_args_unsafe find "$dq" && return 1
+  [[ "$dq" == *rg* ]] && grep -Eq '(^|[^[:alnum:]_-])rg([[:space:]]|$)' <<<"$dq" && ro_args_unsafe rg "$dq" && return 1
+  # Quoted text is an argument, not a command or a redirection.
+  masked="$(sed -E "s/'[^']*'/Q/g; s/\"([^\"\\\\]|\\\\.)*\"/Q/g" <<<"$c" | sed -E 's/[0-9]*>&[0-9]+//g; s/[0-9&]*>[[:space:]]*\/dev\/null//g')"
+  grep -q '>' <<<"$masked" && return 1
+  while IFS= read -r segment; do
+    read -r w0 rest <<<"$segment"
+    [[ -z "$w0" || "$w0" == RECORDER ]] && continue
+    # No sort, uniq or file here: each can write a file (sort -o, uniq IN OUT, file -C).
+    [[ "$w0" =~ ^(ls|cat|head|tail|wc|grep|rg|jq|pwd|cd|find|stat|diff|echo|true|test|basename|dirname|realpath|readlink|cmp|shasum|sha256sum)$ ]] || return 1
+  done < <(awk '{ gsub(/&&|\|\||[;&|(){}]/, "\n"); print }' <<<"$masked")
+  return 0
+}
+if $plugin; then
+  if [[ "$tool" == "Bash" ]] && grep -Eq '(^|[;&|(`[:space:]])(curl|wget|npm[[:space:]]+publish)([[:space:]]|$)' <<<"$cmd"; then
+    block "downloads (curl/wget) and npm publish are not allowed; the factory makes no network calls of its own"
+  fi
+  case "$tool" in Read|Grep|Glob|NotebookRead)
+    grep -Eq '(^|/)\.env(\.[^/[:space:]]*)?([[:space:]]|$)' <<<"$read_path" && block "reading .env files is not allowed" ;;
+  esac
+  if [[ -n "$agent" ]]; then
+    run_cwd="$(jq -r '.cwd // ""' <<<"$input")"
+    [[ -z "$run_cwd" ]] && run_cwd="$ws"
+    if $is_write && [[ -n "$path" ]] && path_protected "$(norm_path "$path" "$run_cwd")"; then
+      block "subagents may not write under the workspace's .claude/, ~/.claude/ or the plugin's own folder (hooks and settings are not agent-editable)"
+    fi
+    if [[ "$tool" == "Bash" ]] && names_claude "$cmd" "$run_cwd" && ! claude_shell_ok "$cmd"; then
+      block "a subagent command that names the workspace's .claude/, ~/.claude/ or the plugin's own folder may only read (ls, cat, grep, jq, find, …) or run the decision recorder; hooks and settings are not agent-editable"
+    fi
+  elif [[ "$tool" == "Bash" ]] && grep -Eq "${gh_re}(pr[[:space:]]+merge|api)([[:space:]]|$)" <<<"$cmd"; then
+    # The orchestrator: merges and API calls need the human every time (the clone's "ask" permission).
+    jq -cn '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask",
+      permissionDecisionReason: "software-factory: merging a pull request or calling the GitHub API needs your approval"}}'
+    exit 0
+  fi
+fi
+
 [[ -z "$agent" ]] && exit 0   # orchestrator, or identity not available
+
+# ---------- Human-only acts (SEC-F-3, CODE-4) ----------
+# Only the orchestrator, with the human's answer, opts in to publishing; and a subagent never records a decision
+# in the human's name, except the requirements-analyst logging the human's review edits and sign-off (its job).
+if [[ "$tool" == "Bash" ]]; then
+  # Matched with quotes and backslashes removed, as bash reads them (hu''man is human; iteration 4 SEC-F-3).
+  hcmd="${cmd//[\"\'\\]/}"
+  grep -Eq "publish-target\.mjs[[:space:]]+opt-in" <<<"$hcmd" && block "only the orchestrator, after asking the human, may opt in to publishing"
+  if grep -Eq "record-decision\.sh[[:space:]]+[^[:space:]]+[[:space:]]+human([[:space:]]|$)" <<<"$hcmd" \
+     && ! { [[ "$agent" == requirements-analyst ]] && grep -Eq "record-decision\.sh[[:space:]]+[^[:space:]]+[[:space:]]+human[[:space:]]+(requirements|requirements-review)([[:space:]]|$)" <<<"$hcmd"; }; then
+    block "subagents may not record decisions as the human; return the question to the orchestrator, which asks the human"
+  fi
+fi
 
 # ---------- VAIVA workbench rules for every subagent (CONTRACT section 22, FR-033 AC-3, SEC-005) ----------
 # Decisions depend only on the tool call itself, never on text in repository content.
@@ -209,7 +434,8 @@ read_path="$(jq -r '[.tool_input.file_path, .tool_input.path, .tool_input.notebo
 seg='(^|[;&|(`]|\$\()[[:space:]]*'
 if [[ "$tool" == "Bash" ]]; then
   grep -Eq '(^|[;&|[:space:]])git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)*[[:space:]]+push([[:space:]]|$)' <<<"$cmd" && block "agents may not push"
-  grep -Eq '(^|[;&|[:space:]])(glab[[:space:]]+mr[[:space:]]+merge|gh[[:space:]]+pr[[:space:]]+merge)([[:space:]]|$)' <<<"$cmd" && block "agents may not merge pull or merge requests"
+  grep -Eq '(^|[;&|[:space:]])glab[[:space:]]+mr[[:space:]]+merge([[:space:]]|$)' <<<"$cmd" && block "agents may not merge pull or merge requests"
+  grep -Eq "${gh_re}pr[[:space:]]+merge([[:space:]]|$)" <<<"$cmd" && block "agents may not merge pull or merge requests"
   grep -Eq 'bin/vaiva[[:space:]]+(publish|claim|handover|release|login)([[:space:]]|$)' <<<"$cmd" && block "publish, claim, handover, release and login are for the engineer only"
 fi
 host_allowed() {

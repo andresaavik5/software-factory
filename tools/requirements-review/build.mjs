@@ -4,13 +4,16 @@
 // Zero dependencies (node stdlib). Run: node tools/requirements-review/build.mjs [project]
 // The markdown is untrusted text. It is parsed into plain strings, embedded as JSON and escaped
 // by the page before rendering; only **bold**, `code` and ID cross-references become markup.
-import { readFileSync, writeFileSync, readdirSync, existsSync, statSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clean, isRule, parseRequirements, tableCells } from './parse.mjs';
+import { NAME_HELP, NAME_RE, safeMkdir, safeWriteFile, workspaceRoot } from '../workspace.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
+const ARGS = process.argv.slice(2).filter((a, i, all) => a !== '--overview' && all[i - 1] !== '--overview');
+const WORK = workspaceRoot(ROOT, ARGS[0]);
 const read = (p) => { try { return readFileSync(p, 'utf8'); } catch { return ''; } };
 const isDir = (p) => existsSync(p) && statSync(p).isDirectory();
 
@@ -107,12 +110,12 @@ function overview(path) {
       items: arr(g?.items, 12).map((it) => ({ name: str(it?.name, 80), who: str(it?.who, 60), desc: str(it?.desc, 200) })).filter((it) => it.name) })),
     links: arr(G.links, 30).map((l) => ({ from: str(l?.from, 120), to: str(l?.to, 120), label: str(l?.label, 60) })).filter((l) => l.from && l.to),
   } : null;
-  return { glance, summary: str(o.summary, 4000), components, links, flows, source: path.startsWith(ROOT) ? path.slice(ROOT.length + 1) : 'overview.json (external path)' };
+  return { glance, summary: str(o.summary, 4000), components, links, flows, source: path.startsWith(WORK) ? path.slice(WORK.length + 1) : 'overview.json (external path)' };
 }
 
 // ---- one project -------------------------------------------------------------------------------
 function build(name, overviewPath) {
-  const dir = join(ROOT, 'projects', name, '.factory');
+  const dir = join(WORK, 'projects', name, '.factory');
   const state = (() => { try { return JSON.parse(read(join(dir, 'state.json')) || '{}'); } catch { return {}; } })();
   const R = parseRequirements(read(join(dir, 'requirements', 'REQUIREMENTS.md')));
   const trace = parseTrace(read(join(dir, 'requirements', 'TRACEABILITY.md')));
@@ -202,21 +205,22 @@ const oi = argv.indexOf('--overview');
 const overviewArg = oi >= 0 ? argv.splice(oi, 2)[1] : process.env.REQ_OVERVIEW;
 const arg = argv[0];
 if (overviewArg && !arg) { console.error('--overview needs a project name'); process.exit(1); }
-const pdir = join(ROOT, 'projects');
+const pdir = join(WORK, 'projects');
 let names;
 if (arg) {
-  if (!/^[A-Za-z0-9][\w.-]*$/.test(arg) || !isDir(join(pdir, arg, '.factory'))) { console.error(`no factory project named "${arg}" under projects/`); process.exit(1); }
+  if (!NAME_RE.test(arg)) { console.error(`invalid project name "${arg}": ${NAME_HELP}`); process.exit(1); }
+  if (!isDir(join(pdir, arg, '.factory'))) { console.error(`no factory project named "${arg}" under projects/`); process.exit(1); }
   names = [arg];
 } else {
   names = isDir(pdir) ? readdirSync(pdir).filter((n) => existsSync(join(pdir, n, '.factory', 'requirements', 'REQUIREMENTS.md'))) : [];
 }
 const tpl = read(join(HERE, 'template.html'));
-mkdirSync(join(ROOT, 'docs'), { recursive: true });
+safeMkdir(WORK, join(WORK, 'docs'));
 for (const n of names) {
   const data = build(n, overviewArg);
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
-  const out = join(ROOT, 'docs', `requirements-${n}.html`);
-  writeFileSync(out, tpl.replace('/*__DATA__*/null', () => json));
+  const out = join(WORK, 'docs', `requirements-${n}.html`);
+  safeWriteFile(WORK, out, tpl.replace('/*__DATA__*/null', () => json));
   const c = data.counts;
   console.log(`wrote ${out} (${c.fr} FR, ${c.ac} AC, ${c.nfr} NFR, ${c.sec} SEC, ${c.risks} RR, ${c.openQuestions} open Q, ${c.withdrawn} withdrawn; tests: ${c.pass} pass, ${c.fail} fail, ${c.manual} manual, ${c.notrun} not tested)`);
 }

@@ -71,6 +71,17 @@ describe("working copy is an allowlist in a VAIVA run (SEC-F-2 b)", () => {
     ["cd $X && npm test", OUTSIDE],
     ["bin/vaiva sandbox --repo . -- npm test", WD],
     ["rg --pre ./x foo", WD],
+    // iteration 4 (CODE-2, SEC-F-1): read-only tools with options that run a program or write a file
+    ["rg --hostname-bin ./x foo", WD],
+    ['rg "--pre=./x" foo', WD],
+    ["sort -uo out.txt index.js", WD],
+    ["sort --output=out.txt index.js", WD],
+    ["sort --compress-program=./x index.js", WD],
+    ["sort -T . index.js", WD],
+    ["uniq index.js out.txt", WD],
+    ["uniq -c index.js out.txt", WD],
+    ["file -C -m x", WD],
+    ['find . "-delete"', WD],
     ["echo hi > out.txt", WD],
     ["npm test", WD],
   ];
@@ -85,6 +96,9 @@ describe("working copy is an allowlist in a VAIVA run (SEC-F-2 b)", () => {
     ["cat package.json | jq .scripts", WD],
     ["git -c core.hooksPath=/dev/null -c core.fsmonitor=false log --oneline", WD],
     ["rg -n TODO src", WD],
+    ["sort -u -k2 -t, index.js | uniq -c", WD],
+    ["uniq -f 1 index.js", WD],
+    ["file index.js", WD],
     ["npm test", OUTSIDE],
   ];
   for (const [cmd, cwd] of allowed) test(`allowed: ${cmd.replace(ROOT, "<factory>").replace(WD, "<wd>")}`, () => assert.equal(bash(cmd, cwd), 0));

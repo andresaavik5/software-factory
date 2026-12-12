@@ -23,3 +23,25 @@ quarter, and whenever Renovate opens a `major-upgrade` PR.
 For a major runtime (Node 28, Temurin 25), also update the profile in `rules/rules.json`, the readiness
 checks and `standards/*-stack.md`, add a changelog entry, and let the migration job prove that existing
 projects still pass.
+
+## Publishing opt-in moved to your user settings (terk-claude-plugin iteration 3-4, one-time migration)
+`/factory-run` no longer reads `tools/factory-status/artifact.json` or `projects/<p>/.factory/requirements-page.json`
+to decide whether to publish: the opt-in and the artifact slug now live in
+`${XDG_CONFIG_HOME:-~/.config}/software-factory/publish.json`, keyed by the folder's real path and tied to a
+human decision (`tools/factory-status/publish-target.mjs`). Without this migration the existing status page and
+requirements pages stop updating, and a fresh opt-in would create new artifacts with new links. To keep the
+existing artifacts and their links, the maintainer does this once, in the folder that holds the projects (this
+repository's root for a clone), through the orchestrator (subagents may not opt in):
+1. Ask Claude to keep publishing the status page to the existing artifact. It confirms with you and records your
+   answer: `.claude/hooks/record-decision.sh <any project> human publish "Keep publishing the status page to
+   artifact <slug>" "<your words>" "-"`. Note the decision ID it prints.
+2. `node tools/factory-status/publish-target.mjs opt-in status <decision ID>`.
+3. Claude runs `get_artifact` on the slug from `tools/factory-status/artifact.json` and continues only if it
+   reports you as the owner.
+4. `node tools/factory-status/publish-target.mjs save status <slug> <url>` with the `slug` and `url` from
+   `tools/factory-status/artifact.json`.
+5. For each project with a `projects/<p>/.factory/requirements-page.json`: record a decision as in step 1 for
+   project `<p>` (stage `publish`), then `publish-target.mjs opt-in requirements <p> <decision ID>`, the owner
+   check, and `publish-target.mjs save requirements <p> <slug> <url>` with the values from that file.
+6. Check with `publish-target.mjs check status` (and `check requirements <p>`): each prints `"publish":true` and
+   the old slug. Then delete `tools/factory-status/artifact.json` in a pull request; nothing reads it any more.

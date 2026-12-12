@@ -1,0 +1,6 @@
+{
+  "name": "software-factory",
+  "version": "1.0.0",
+  "description": "The software factory pipeline: requirements, locked acceptance tests, development, five independent reviews and an approval gate, with role guards and a hash-chained decision trail in your workspace.",
+  "author": { "name": "terk" }
+}
