@@ -42,6 +42,10 @@
   of stage `publish`. The CI Desktop gate fails on any `plugin-release` lookup error except a missing branch.
   The guide states that the guard is a guardrail, not a sandbox. Existing published pages: see
   `docs/UPGRADES.md`, "Publishing opt-in moved to your user settings".
+- Plugin hardening (iteration 5, human decision B37D0560): a redirection target (`>|`, `>&`, `&>`, …) is
+  always checked as a write target, and the plugin's tools run only in a true command position with no `..`
+  in their path; the guard follows `cd`/`pushd`, does not trust `~name`, protects the `.claude/` of the folder
+  Claude Code was opened in, and matches the human-only checks with quotes removed (`hu''man`).
 - Factory pipeline: a `prototyper` agent (static HTML/CSS prototype for web projects, screens tagged with
   requirement IDs) and a requirements review loop. The human edits a local `review.html` in place, every
   saved edit is logged as a human decision, and sign-off is recorded against a hash of the requirements and

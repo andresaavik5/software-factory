@@ -1,5 +1,5 @@
 # ADR-F-005: The factory as a Claude Code plugin, built from this repository
-Date: 2026-12-12 (amended in iteration 2 for requirements v2, in iteration 3 for the gate's rework items 1-6, and in iteration 4 for option A of the iteration 3 escalation, human decision DB3141B6) · Author (agent): developer · Status: accepted · Requirement IDs: terk-claude-plugin FR-001 to FR-014, NFR-001, NFR-002, NFR-005, NFR-008, SEC-002, SEC-004, SEC-006, SEC-007, A-06, A-07, A-09, A-10 · Decisions: 6472DDD0, 4BC6733B, A032B98A, 63622199, F1A191C6; iteration 2: 83C8F726 (human, release model), 427E45BB, 41CA3508, 9CC07B79, 7B2B5269, F4088106, 8AE1FB4F, 3AD05794, EB1D2125; iteration 3: 7217B26E, 4CEF9DF0, 7C42F9A8, 4E9CA628, 546885B7, 6B2D7463; iteration 4: DB3141B6 (human) and the developer decisions of iteration 4
+Date: 2026-12-12 (amended in iteration 2 for requirements v2, in iteration 3 for the gate's rework items 1-6, in iteration 4 for option A of the iteration 3 escalation, human decision DB3141B6, and in iteration 5 for the iteration 4 gate's rework items 1-5, human decision B37D0560) · Author (agent): developer · Status: accepted · Requirement IDs: terk-claude-plugin FR-001 to FR-014, NFR-001, NFR-002, NFR-005, NFR-008, SEC-002, SEC-004, SEC-006, SEC-007, A-06, A-07, A-09, A-10 · Decisions: 6472DDD0, 4BC6733B, A032B98A, 63622199, F1A191C6; iteration 2: 83C8F726 (human, release model), 427E45BB, 41CA3508, 9CC07B79, 7B2B5269, F4088106, 8AE1FB4F, 3AD05794, EB1D2125; iteration 3: 7217B26E, 4CEF9DF0, 7C42F9A8, 4E9CA628, 546885B7, 6B2D7463; iteration 4: DB3141B6 (human) and the developer decisions of iteration 4; iteration 5: B37D0560 (human) and the developer decisions of iteration 5
 ## Context
 The factory ran only from a clone: agents, commands and hooks are project files in `.claude/`, and every
 script stores project data next to itself. The `terk-claude-plugin` project (signed-off requirements v1)
@@ -47,15 +47,22 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
       call, so nothing can be claimed in advance; when no claim can be made the hook records anyway (logged
       twice, never not at all). Audit records now carry `tool_use_id`.
     - **Protected folders.** Subagents may not write, with file tools or the shell, to the folders whose
-      content can change the factory's own guard: the workspace's `.claude/`, `~/.claude/` (plugins,
-      settings) and the plugin root (by literal path, physical path or `$CLAUDE_PLUGIN_ROOT`). A subagent
+      content can change the factory's own guard: the workspace's `.claude/`, the `.claude/` of the folder
+      Claude Code was opened in (also when that folder is `projects/<name>/`, iteration 4 ARCH-1),
+      `~/.claude/` (plugins, settings) and the plugin root (by literal path, physical path or
+      `$CLAUDE_PLUGIN_ROOT`). A subagent
       shell command that names one, or runs inside one, may only use an allow-list of read-only commands
       (`ls`, `cat`, `grep`, `rg` without `--pre`/`--hostname-bin`, `jq`, `find` without `-exec`/`-delete`/
       `-fprint`, …) with no redirection or substitution, or run the decision recorder. `sort`, `uniq` and
       `file` are not on that list (`sort -o`, `uniq IN OUT` and `file -C` write files). Quotes and
       backslashes are removed before the match (`.c''laude`), and a glob component that can match `.claude`
       (`.c*`, `.cla?de`) counts as naming it. The plugin's own tools
-      (`${CLAUDE_PLUGIN_ROOT}/tools/…`) may be run, but not named as a write target. In the VAIVA working
+      (`${CLAUDE_PLUGIN_ROOT}/tools/…`, a path with no `.` or `..` part) may be run in a true command
+      position (the start, or after `;`, `(`, `&&`, `||`, `|`, `&`), but never named as a write target: every
+      redirection target (`>`, `>>`, `>|`, `>&`, `&>`, `N>`, `<`) is resolved and checked first, before the
+      recorder and the tools are masked (iteration 4 SEC-F-1). Relative paths are resolved against the cwd as
+      it changes through `cd` and `pushd`; a `.claude` word the guard cannot resolve (`~name/…`, a variable,
+      a relative path after `cd -` or `cd $X`) counts as protected (iteration 4 SEC-F-2). In the VAIVA working
       copy, `sort`, `uniq` and `file` stay allowed with strict per-option checks (`ro_args_unsafe`).
     - **Project source `.claude/` stays writable (iteration 3 ARCH-3).** A `.claude/` folder below
       `projects/<name>/` is deliverable content (a plugin, a project's commands or settings), as in the
@@ -63,11 +70,21 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
     - **Human-only acts (iteration 3 CODE-4 = SEC-F-3).** The guard blocks every subagent's
       `publish-target.mjs opt-in` and every subagent's recorder call with actor `human`, except the
       requirements-analyst logging the human's review edits and sign-off (stages `requirements` and
-      `requirements-review`, its job). `opt-in` accepts only a human decision of stage `publish`.
+      `requirements-review`, its job). `opt-in` accepts only a human decision of stage `publish`. Both checks
+      match the command with quotes and backslashes removed, as bash reads it (`hu''man`, iteration 4
+      SEC-F-3).
   - **What the guard is not (iteration 4, SEC-F-2).** The guard is a **guardrail against mistakes, not a
-    sandbox against an evasive agent.** It decides from the text of a tool call, so it cannot see a path built
-    at run time: a variable (`~/.cl$d`), a `python3 -c` or `node -e` string, a script written elsewhere and then
-    run, or a link created that way. Removing the step-aside means such a write can no longer turn the guard
+    sandbox against an evasive agent.** It decides from the text of a tool call.
+    - **Covered (literal paths, unit tests `guard-never-steps-aside.test.mjs` and
+      `guard-redirection-cd.test.mjs`).** A write to a protected folder named in the command text: an absolute
+      or `~/` path, `$HOME`, `$CLAUDE_PROJECT_DIR`, `$CLAUDE_PLUGIN_ROOT` or the literal plugin root (also its
+      physical path), with `.` and `..` parts, quotes or backslashes inside the name, a glob that can match
+      `.claude`, a relative path after `cd`/`pushd` to a named folder, any redirection operator, and a path
+      that a link leads into a protected folder.
+    - **Not covered (the residual).** A path built at run time: a variable other than those above
+      (`~/.cl$d`; a `.claude` word with a variable fails closed, but a variable holding the whole path does
+      not), command substitution, a `python3 -c` or `node -e` string, a script written elsewhere and then
+      run, or a link created that way. Removing the step-aside means such a write can no longer turn the guard
     off for a session through a flag, but a determined agent can still overwrite files it cannot be seen
     naming, including the installed plugin's hooks. The backstops are outside the agent's reach: the
     acceptance-test hash lock, the five independent reviews, the approval gate and the human's approval of
@@ -78,7 +95,10 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
     and `Edit(~/.claude/settings*.json)`, or `Edit(~/.claude/**)` when Claude's memory files there are not
     used. A project settings file with
     `disableAllHooks: true` is a Claude Code switch for all hooks that the plugin cannot override; the
-    guard keeps subagents from writing it, and the human reviews any such change in a pull request.
+    guard keeps subagents from writing the project settings of the workspace and of the folder Claude Code
+    was opened in (iteration 4 ARCH-1), and the human reviews any such change in a pull request. A
+    `.claude/` deeper in a project's source tree is deliverable content and stays writable; Claude Code does
+    not load it unless it is opened there.
   - Tampering through links (SEC-F-1, CWE-59). Hooks, the recorder and the page tools write only to paths
     inside the workspace with no symbolic-link part (`safe_append` in `workspace.sh`, `safeWriteFile` in
     `tools/workspace.mjs`). They refuse hard-linked log files, and Node opens files with `O_NOFOLLOW`. A

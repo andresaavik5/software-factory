@@ -19,6 +19,9 @@ input="$(cat)"
 plugin=false
 if factory_is_plugin; then
   plugin=true
+  # The folder Claude Code was opened in, before it is replaced by the workspace: its .claude/ (settings,
+  # hooks) stays protected even when it lies below projects/<name>/ (iteration 4 ARCH-1).
+  opened="${CLAUDE_PROJECT_DIR:-$PWD}"
   ws="$(plugin_workspace)" || exit 0
   export CLAUDE_PROJECT_DIR="$ws"
 fi
@@ -266,14 +269,21 @@ fi
 # and each run of one of the plugin's tools (${CLAUDE_PLUGIN_ROOT}/tools/…sh|mjs, alone or through bash, sh or
 # node) in a command position as TOOL.
 FACTORY_ROOT_PHYS="$(cd "$FACTORY_ROOT" && pwd -P)"
-$plugin && WS_PHYS="$(cd "$ws" && pwd -P)"
+if $plugin; then
+  WS_PHYS="$(cd "$ws" && pwd -P)"
+  opened="$(norm_path "$opened" /)"
+  OPENED_PHYS="$(phys_path "$opened")"
+fi
 with_recorder() {
   local r='${CLAUDE_PLUGIN_ROOT}' q="[\"']?"
   local c="${1//"$FACTORY_ROOT"/$r}"
   c="${c//"$FACTORY_ROOT_PHYS"/$r}"
   case "$c" in *record-decision.sh*|*/tools/*) ;; *) printf '%s\n' "$c"; return ;; esac
-  sed -E 's#(^|[;&|(])([[:space:]]*)(bash[[:space:]]+)?'"$q"'(\$\{?CLAUDE_(PLUGIN_ROOT|PROJECT_DIR)\}?"?/|\./)?\.claude/hooks/record-decision\.sh'"$q"'#\1\2RECORDER#g
-    s#(^|[;&|(])([[:space:]]*)((bash|sh|node)[[:space:]]+)?'"$q"'\$\{?CLAUDE_PLUGIN_ROOT\}?"?/tools/[A-Za-z0-9_./-]+\.(sh|mjs)'"$q"'#\1\2TOOL#g' <<<"$c"
+  # Command position: the start, or after ; ( && || | & - but never the | or & of a redirection (>| >& <&).
+  # A tools/ path part never starts with a dot, so it has no `..` (iteration 4 SEC-F-1).
+  local pos='(^|[;(]|[^<>][&|])' seg='[A-Za-z0-9_-][A-Za-z0-9_.-]*'
+  sed -E 's#'"$pos"'([[:space:]]*)(bash[[:space:]]+)?'"$q"'(\$\{?CLAUDE_(PLUGIN_ROOT|PROJECT_DIR)\}?"?/|\./)?\.claude/hooks/record-decision\.sh'"$q"'#\1\2RECORDER#g
+    s#'"$pos"'([[:space:]]*)((bash|sh|node)[[:space:]]+)?'"$q"'\$\{?CLAUDE_PLUGIN_ROOT\}?"?/tools/('"$seg"'/)*'"$seg"'\.(sh|mjs)'"$q"'#\1\2TOOL#g' <<<"$c"
 }
 # path_protected <absolute path>: the path lies in a protected folder, by its text or through a link.
 path_protected() {
@@ -288,35 +298,76 @@ path_protected() {
   e="$p"
   while [[ -n "$e" && ! -e "$e" && ! -L "$e" ]]; do e="${e%/*}"; done
   e="$(phys_path "${e:-/}")${p#"$e"}"
-  for r in "$ws/.claude" "$WS_PHYS/.claude" "${HOME:-/nonexistent}/.claude" "$FACTORY_ROOT" "$FACTORY_ROOT_PHYS"; do
+  for r in "$ws/.claude" "$WS_PHYS/.claude" "$opened/.claude" "$OPENED_PHYS/.claude" "${HOME:-/nonexistent}/.claude" "$FACTORY_ROOT" "$FACTORY_ROOT_PHYS"; do
     case "$e/" in "$r"/*) return 0 ;; esac
   done
   return 1
 }
+# resolve_tok <token> <cwd, empty when unknown>: the token as an absolute path. Fails (1) for a path built at run
+# time (another variable) or relative to an unknown cwd, and (2) for ~name, which is not expanded here.
+resolve_tok() {
+  local t="$1"
+  t="${t//\$\{HOME\}/$HOME}"; t="${t//\$HOME/$HOME}"
+  t="${t//\$\{CLAUDE_PROJECT_DIR\}/$ws}"; t="${t//\$CLAUDE_PROJECT_DIR/$ws}"
+  t="${t//\$\{CLAUDE_PLUGIN_ROOT\}/$FACTORY_ROOT}"; t="${t//\$CLAUDE_PLUGIN_ROOT/$FACTORY_ROOT}"
+  [[ "$t" == "~"[!/]* ]] && return 2
+  [[ "$t" == *\$* ]] && return 1
+  [[ "$t" != /* && "$t" != "~"* && -z "$2" ]] && return 1
+  norm_path "$t" "$2"
+}
+# scan_cmd <targets|names> <command, quotes removed> <cwd>: walks the command's words, following cd and pushd.
+# targets: true when a redirection target (> >> >| >& &> N> <) lies in a protected folder, or is ~name.
+# names: true when a word naming .claude lies in a protected folder or cannot be resolved (~name, a variable, a
+# relative path after a cd to an unknown folder).
+scan_cmd() {
+  local mode="$1" s cur="$3" prev="" t p rc
+  s="$(sed -E 's/[0-9]*&?(>>?|<)[|&]?/ > /g; s/[;&|()`]+/ ; /g' <<<"$2")"
+  [[ "$mode" == names ]] && s="${s//[<>=,]/ }"
+  set -f
+  for t in $s; do
+    case "$t" in
+      ">") prev=">"; continue ;;
+      ";") [[ "$prev" == cd || "$prev" == pushd ]] && cur="$HOME"; prev=";"; continue ;;
+    esac
+    if [[ "$prev" == cd || "$prev" == pushd ]]; then
+      case "$t" in -) cur="" ;; -*) continue ;; *) cur="$(resolve_tok "$t" "$cur")" || cur="" ;; esac
+    fi
+    if [[ "$mode" == targets && "$prev" == ">" && ! "$t" =~ ^([0-9]+|-)$ ]]; then
+      p="$(resolve_tok "$t" "$cur")"; rc=$?
+      if [[ $rc -eq 2 ]] || { [[ $rc -eq 0 ]] && path_protected "$p"; }; then set +f; return 0; fi
+    fi
+    if [[ "$mode" == names ]]; then
+      # A glob component that can match .claude (.c*, .cla?de) counts as naming it.
+      if [[ "$t" == *[*?[]* ]]; then
+        local IFS=/ x
+        for x in $t; do
+          [[ "$x" == .*[*?[]* ]] && [[ .claude == $x ]] && { set +f; return 0; }
+        done
+        unset IFS
+      fi
+      if [[ "$t" == *.claude* ]]; then
+        p="$(resolve_tok "$t" "$cur")"; rc=$?
+        # ~name/.claude, a variable, or a relative .claude after a cd this guard cannot follow: fail closed (SEC-F-2).
+        if [[ $rc -ne 0 ]] || path_protected "$p"; then
+          set +f; return 0
+        fi
+      fi
+    fi
+    prev="$t"
+  done
+  set +f
+  return 1
+}
 names_claude() { # names_claude <command> <cwd>: the command names a protected folder (other than the recorder and tools), or runs in one
-  local c t x
+  local c
   path_protected "$2" && return 0
+  # Redirection targets first, before the recorder and tools are masked (iteration 4 SEC-F-1).
+  scan_cmd targets "${1//[\"\'\\]/}" "$2" && return 0
   # Quotes and backslashes cannot split a name (.c''laude); the plugin root counts by path or by variable.
   c="$(with_recorder "$1")"
   c="${c//[\"\'\\]/}"
   grep -Eq '\$\{?CLAUDE_PLUGIN_ROOT\}?' <<<"$c" && return 0
-  set -f
-  for t in ${c//[;&|()<>=,\`]/ }; do
-    t="${t//\$\{HOME\}/$HOME}"; t="${t//\$HOME/$HOME}"
-    t="${t//\$\{CLAUDE_PROJECT_DIR\}/$ws}"; t="${t//\$CLAUDE_PROJECT_DIR/$ws}"
-    # A glob component that can match .claude (.c*, .cla?de) counts as naming it.
-    if [[ "$t" == *[*?[]* ]]; then
-      local IFS=/
-      for x in $t; do
-        [[ "$x" == .*[*?[]* ]] && [[ .claude == $x ]] && { set +f; return 0; }
-      done
-      unset IFS
-    fi
-    case "$t" in *.claude*) ;; *) continue ;; esac
-    if path_protected "$(norm_path "$t" "$2")"; then set +f; return 0; fi
-  done
-  set +f
-  return 1
+  scan_cmd names "$c" "$2"
 }
 claude_shell_ok() { # claude_shell_ok <command>: true when every part of the command is read-only or the recorder
   local c masked segment w0 rest
@@ -367,10 +418,11 @@ fi
 # Only the orchestrator, with the human's answer, opts in to publishing; and a subagent never records a decision
 # in the human's name, except the requirements-analyst logging the human's review edits and sign-off (its job).
 if [[ "$tool" == "Bash" ]]; then
-  q="[\"']?"
-  grep -Eq "publish-target\.mjs${q}[[:space:]]+${q}opt-in" <<<"$cmd" && block "only the orchestrator, after asking the human, may opt in to publishing"
-  if grep -Eq "record-decision\.sh${q}[[:space:]]+${q}[^[:space:]]+[[:space:]]+${q}human${q}([[:space:]]|$)" <<<"$cmd" \
-     && ! { [[ "$agent" == requirements-analyst ]] && grep -Eq "record-decision\.sh${q}[[:space:]]+${q}[^[:space:]]+[[:space:]]+${q}human${q}[[:space:]]+${q}(requirements|requirements-review)${q}([[:space:]]|$)" <<<"$cmd"; }; then
+  # Matched with quotes and backslashes removed, as bash reads them (hu''man is human; iteration 4 SEC-F-3).
+  hcmd="${cmd//[\"\'\\]/}"
+  grep -Eq "publish-target\.mjs[[:space:]]+opt-in" <<<"$hcmd" && block "only the orchestrator, after asking the human, may opt in to publishing"
+  if grep -Eq "record-decision\.sh[[:space:]]+[^[:space:]]+[[:space:]]+human([[:space:]]|$)" <<<"$hcmd" \
+     && ! { [[ "$agent" == requirements-analyst ]] && grep -Eq "record-decision\.sh[[:space:]]+[^[:space:]]+[[:space:]]+human[[:space:]]+(requirements|requirements-review)([[:space:]]|$)" <<<"$hcmd"; }; then
     block "subagents may not record decisions as the human; return the question to the orchestrator, which asks the human"
   fi
 fi
