@@ -54,7 +54,7 @@ path_is_safe() {
   local base="$1" rel cur x
   case "$2" in "$base"/*) rel="${2#"$base"/}" ;; *) return 1 ;; esac
   cur="$base"
-  local IFS=/
+  local IFS=/  # nosemgrep: bash.lang.security.ifs-tampering.ifs-tampering -- function-local IFS (local), restored on return
   set -f
   for x in $rel; do
     [[ "$x" == ".." ]] && { set +f; return 1; }

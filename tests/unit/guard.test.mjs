@@ -163,3 +163,22 @@ describe("prototype stage and sign-off lock", () => {
     assert.equal(write("test-designer", join(PROJ, "tests/acceptance/a.test.ts")), 2);
   });
 });
+
+describe("static scan results and the test-database administrator URL (SMB-SUP-5, least privilege)", () => {
+  const scanFile = join(ROOT, "projects/p/.factory/iterations/2/scans/review/manifest.json");
+  test("no agent writes scan results with Write or Edit", () => {
+    for (const agent of ["security-reviewer", "approval-gate", "developer", "code-reviewer"])
+      for (const tool of ["Write", "Edit"]) assert.equal(guard({ tool, agent, input: { file_path: scanFile, content: "{}" } }), 2, `${agent} ${tool}`);
+  });
+  test("reviewers and the gate may not use the administrator URL, only the reviewer URL", () => {
+    for (const agent of ["security-reviewer", "ux-reviewer", "approval-gate"]) {
+      assert.equal(bash("cat ~/.config/software-factory/test-db-url", ROOT, agent), 2, agent);
+      assert.equal(guard({ tool: "Read", agent, input: { file_path: `${OUTSIDE}/.config/software-factory/test-db-url` } }), 2, `${agent} Read`);
+      assert.equal(bash("test -f ~/.config/software-factory/test-db-url-review", ROOT, agent), 0, `${agent} reviewer URL`);
+    }
+  });
+  test("the gate may run its own scan into scans/gate", () => {
+    assert.equal(bash("node tools/security-scan/scan.mjs projects/p --out projects/p/.factory/iterations/2/scans/gate", ROOT, "approval-gate"), 0);
+    assert.equal(bash("node tools/security-scan/scan.mjs --check-triage projects/p/.factory/iterations/2/scans/review projects/p/.factory/iterations/2/reviews/security.md", ROOT, "security-reviewer"), 0);
+  });
+});

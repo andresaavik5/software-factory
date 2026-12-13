@@ -38,9 +38,13 @@
     },
     {
       "matchDepNames": [
-        "semgrep"
+        "semgrep",
+        "gitleaks/gitleaks",
+        "aquasecurity/trivy",
+        "github.com/zricethezav/gitleaks/v8"
       ],
-      "groupName": "semgrep"
+      "groupName": "security-scanners",
+      "description": "Static security scanners move together: tools/security-scan/scanners.json (and its copy in templates/project/.github/security-scan/), vaiva.lock.json and the CI GITLEAKS_VERSION pins (tests/unit/security-scan.test.mjs fails if they differ)."
     },
     {
       "description": "Claude Code pin (vaiva.lock.json claudeCode, shared by the workbench and the software-factory plugin): a move to a new minor or major line needs a passed Desktop check record for that line before it merges; a patch-level change within a checked line does not (terk-claude-plugin FR-009 AC-3/AC-4, A-19, ADR-F-005). Never auto-merged; batched weekly so the human check happens at most once a week.",
@@ -58,6 +62,22 @@
     }
   ],
   "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Static security scanner versions: the one shared list (tools/security-scan/scanners.json) and its unchanged copy in the project template",
+      "managerFilePatterns": [
+        "/^tools/security-scan/scanners\\.json$/",
+        "/^templates/project/\\.github/security-scan/scanners\\.json$/"
+      ],
+      "matchStrings": [
+        "\"semgrep\":\\s*\\{\\s*\"version\":\\s*\"(?<currentValue>[^\"]+)\"",
+        "\"gitleaks\":\\s*\\{\\s*\"version\":\\s*\"(?<currentValue>[^\"]+)\"",
+        "\"trivy\":\\s*\\{\\s*\"version\":\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "{{#if (containsString matchString 'semgrep')}}pypi{{else}}github-releases{{/if}}",
+      "depNameTemplate": "{{#if (containsString matchString 'semgrep')}}semgrep{{else if (containsString matchString 'gitleaks')}}gitleaks/gitleaks{{else}}aquasecurity/trivy{{/if}}",
+      "extractVersionTemplate": "^v?(?<version>.*)$"
+    },
     {
       "customType": "regex",
       "description": "Claude Code version pinned in the workbench lock",
@@ -143,19 +163,6 @@
       ],
       "depNameTemplate": "go",
       "datasourceTemplate": "golang-version"
-    },
-    {
-      "customType": "regex",
-      "description": "Semgrep pinned in CI workflows (kept equal to the lock's scanners.semgrep)",
-      "managerFilePatterns": [
-        "/^\\.github/workflows/.+\\.ya?ml$/",
-        "/^templates/project/\\.github/workflows/.+\\.ya?ml$/"
-      ],
-      "matchStrings": [
-        "semgrep==(?<currentValue>[0-9.]+)"
-      ],
-      "depNameTemplate": "semgrep",
-      "datasourceTemplate": "pypi"
     }
   ]
 }

@@ -45,6 +45,7 @@ const web = webLine ? webLine.toLowerCase() === 'yes' : null;
 let prototype = null;
 const mf = read(join(dir, 'prototype', 'manifest.json'));
 if (mf.trim()) {
+  // nosemgrep: ajinabraham.njsscan.generic.error_disclosure.generic_error_disclosure -- local CLI: only err.message (no stack) goes to the operator's own stderr so they can fix their manifest; nothing is served to a remote user
   try {
     const m = JSON.parse(mf);
     const screens = (Array.isArray(m?.screens) ? m.screens.slice(0, 200) : [])

@@ -61,9 +61,10 @@ Open Claude Code (or the desktop app's Code tab) in the folder you want to work 
 
     /factory-preflight
 
-It lists bash, jq, git and Node.js with their versions, warns about missing optional scanners
-(gh, semgrep, gitleaks, trivy, syft, cosign) and states the minimum Claude Code version. Install
-anything it reports as missing before you start.
+It lists bash, jq, git and Node.js with their versions, checks semgrep, gitleaks and trivy against the
+versions the static scans need (the reviews do not start without them), warns about missing optional tools
+(gh, syft, cosign) and states the minimum Claude Code version. Install anything it reports as missing or
+at another version before you start.
 
 ## 3. Your first project
 In an empty folder (or any folder you keep your factory projects in):

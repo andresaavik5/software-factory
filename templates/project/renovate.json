@@ -6,9 +6,9 @@
   "osvVulnerabilityAlerts": true,
   "lockFileMaintenance": { "enabled": true, "automerge": true },
   "packageRules": [
-    { "matchUpdateTypes": ["patch", "minor", "digest", "pin"], "automerge": true, "automergeType": "branch" },
+    { "matchUpdateTypes": ["patch", "minor", "digest", "pin"], "automerge": true, "automergeType": "branch", "minimumReleaseAge": "3 days" },
     { "matchUpdateTypes": ["major"], "automerge": false, "labels": ["major-upgrade", "needs-review"] },
-    { "matchDatasources": ["docker"], "matchPackageNames": ["gcr.io/distroless/**"], "automerge": true }
+    { "matchDatasources": ["docker"], "matchPackageNames": ["gcr.io/distroless/**"], "automerge": true, "minimumReleaseAge": "3 days" }
   ],
   "minimumReleaseAge": "3 days",
   "prHourlyLimit": 0
