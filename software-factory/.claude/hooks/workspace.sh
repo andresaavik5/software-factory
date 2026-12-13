@@ -1,0 +1,77 @@
+# Sourced by guard.sh, audit-log.sh, record-decision.sh and session-env.sh. Compatible with macOS bash 3.2.
+#
+# FACTORY_ROOT holds the shared factory files: this repository in a clone, or the plugin root in a plugin
+# install (the folder with .claude-plugin/plugin.json, ADR-F-005). In a plugin install the hooks act only
+# inside a factory workspace (a folder with projects/*/.factory/) and otherwise do nothing (FR-007).
+FACTORY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+factory_is_plugin() { [[ -f "$FACTORY_ROOT/.claude-plugin/plugin.json" ]]; }
+
+# find_up <dir> <relative path or glob>: prints the nearest folder at or above <dir> that holds a match.
+find_up() {
+  local d="$1" x
+  while [[ -n "$d" ]]; do
+    for x in "$d"/$2; do [[ -e "$x" ]] && { echo "$d"; return 0; }; done
+    [[ "$d" == "/" || "$d" == "." ]] && return 1
+    d="$(dirname "$d")"
+  done
+  return 1
+}
+
+# Prints the factory workspace of a plugin hook: the nearest folder at or above CLAUDE_PROJECT_DIR (or the
+# current folder when Claude Code did not set it) with projects/*/.factory. Fails when there is none.
+plugin_workspace() {
+  find_up "${CLAUDE_PROJECT_DIR:-$PWD}" 'projects/*/.factory'
+}
+
+# first_to_log <kind> <workspace> <hook input>: true for the first hook that records this call. The plugin's guard
+# and audit hook never step aside (SEC-F-1, ADR-F-005): with the plugin installed in a clone of the repository,
+# the clone's hooks and the plugin's hooks both run on every call and both enforce, but only the first one to
+# claim the call records it (FR-012 AC-2). The key is <kind>, the workspace and the call's tool_use_id (not known
+# before the call, so nothing can claim it in advance), else the whole hook input (SubagentStop has no
+# tool_use_id). A claim is an exclusive create in a private folder under TMPDIR, outside the workspace, and holds
+# for one minute. When no claim can be made the hook records anyway: a call may be logged twice, never not at all.
+first_to_log() {
+  local d="${TMPDIR:-/tmp}" key wsp
+  d="${d%/}/software-factory-$(id -u)-claims"
+  wsp="$(cd "$2" 2>/dev/null && pwd -P)" || wsp="$2"
+  key="$({ printf '%s\n%s\n' "$1" "$wsp"; jq -cS 'if .tool_use_id then .tool_use_id else . end' <<<"$3" 2>/dev/null || printf '%s' "$3"; } | shasum -a 256 | cut -c1-64)"
+  mkdir -m 700 "$d" 2>/dev/null
+  [[ -d "$d" && ! -L "$d" && -O "$d" && ${#key} -eq 64 ]] || return 0
+  ((RANDOM % 64 == 0)) && find "$d" -type f -mmin +1440 -delete 2>/dev/null
+  (set -C; : >"$d/$key") 2>/dev/null && return 0
+  [[ -f "$d/$key" && ! -L "$d/$key" ]] || return 0
+  # Both hooks of one call run within seconds. An older claim is an earlier, identical call (same input, no
+  # tool_use_id): this one is new, so it is recorded.
+  [[ -n "$(find "$d/$key" -mmin -1 2>/dev/null)" ]] && return 1
+  touch "$d/$key" 2>/dev/null
+  return 0
+}
+
+# path_is_safe <base> <path>: true when <path> lies under <base>, has no `..` part, and no existing part of it
+# below <base> is a symbolic link (SEC-F-1, CWE-59). Hooks and the recorder write only to safe paths.
+path_is_safe() {
+  local base="$1" rel cur x
+  case "$2" in "$base"/*) rel="${2#"$base"/}" ;; *) return 1 ;; esac
+  cur="$base"
+  local IFS=/
+  set -f
+  for x in $rel; do
+    [[ "$x" == ".." ]] && { set +f; return 1; }
+    cur="$cur/$x"
+    [[ -L "$cur" ]] && { set +f; return 1; }
+  done
+  set +f
+  return 0
+}
+
+# safe_append <base> <file> <line>: appends one line to <file>, creating its folder, only when the path is
+# safe and the file, if it exists, is a regular file with no other hard link. Fails (writes nothing) otherwise.
+safe_append() {
+  path_is_safe "$1" "$2" || return 1
+  if [[ -e "$2" ]]; then
+    [[ -f "$2" ]] || return 1
+    [[ -z "$(find "$2" -prune -links +1 2>/dev/null)" ]] || return 1
+  fi
+  mkdir -p "$(dirname "$2")" 2>/dev/null && printf '%s\n' "$3" >>"$2"
+}

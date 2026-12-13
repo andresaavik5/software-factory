@@ -1,0 +1,764 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "bom-ref": "software-factory",
+      "name": "software-factory",
+      "version": "1.0.0",
+      "description": "The software factory pipeline: requirements, locked acceptance tests, development, five independent reviews and an approval gate, with role guards and a hash-chained decision trail in your workspace."
+    }
+  },
+  "components": [
+    {
+      "type": "file",
+      "bom-ref": "file:.claude/hooks/audit-log.sh",
+      "name": ".claude/hooks/audit-log.sh",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "edd5fbf27902ea810d005924da61423035d47dedb2620d0ed1a2c21e373ccd1a"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:.claude/hooks/guard.sh",
+      "name": ".claude/hooks/guard.sh",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e689fcbfbfb8cf57e3da3403ff552e31425abcc1f1b95f32cd43e9b866516566"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:.claude/hooks/record-decision.sh",
+      "name": ".claude/hooks/record-decision.sh",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4c54e5bc66d9ef6c0c5513cb7ccc29edc190b903b958a42ef120229736bee150"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:.claude/hooks/session-env.sh",
+      "name": ".claude/hooks/session-env.sh",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5beb9b3728864dc491e29147e93a56798555c264cce3e3901923581892330cff"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:.claude/hooks/workspace.sh",
+      "name": ".claude/hooks/workspace.sh",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "72ea39a7f91920a2cdc8361e3b5f3a1340010200d5c7914360169527422e2a29"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:.claude-plugin/plugin.json",
+      "name": ".claude-plugin/plugin.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5989a0d524a8e1918ff2f39366a4683e19d1681ace0eddab77043d40a7fd5613"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:CHANGELOG.md",
+      "name": "CHANGELOG.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c3491a8341f81358db77043999e8fe4c4bad15639af1bc60aa7e580a5be8b7bc"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:CLAUDE.md",
+      "name": "CLAUDE.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "86d9e5fe3474a3ea2a87e6aa886e0fe4bdda5c0193c42ab0b8a967a18e57166a"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:README.md",
+      "name": "README.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "332247597b44c7f7733c1a890a82deeb851fd6304a9f4b7e48fe56cfba2d9c3a"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:agents/approval-gate.md",
+      "name": "agents/approval-gate.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7139c19c3e8b154f213085bc71489cbd3d22b64ad3edd7759e84381a8264b154"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:agents/architecture-reviewer.md",
+      "name": "agents/architecture-reviewer.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f247b89db8b213efaaed9b2f6baa377ef66ab37ca730a2ba45ed1e74aecef2d3"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:agents/code-reviewer.md",
+      "name": "agents/code-reviewer.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b91906455954fc8c69c7574a97fb805a7e925b8a681242f8b4feb945a30510a2"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:agents/developer.md",
+      "name": "agents/developer.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "09fda2c7cdde06518c1ff104a5f3d7cdbb7003b8ddc7941377416cd66240e44f"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:agents/prototyper.md",
+      "name": "agents/prototyper.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f08c13b9c8cc1ab5af706efd506250c6107c77bbd44bd66c5b71c8349b675e50"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:agents/requirements-analyst.md",
+      "name": "agents/requirements-analyst.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "162fa55ceb74a4094f5b12b59a8837c8b45af4fe12fe11d55debc007a1a9537d"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:agents/security-reviewer.md",
+      "name": "agents/security-reviewer.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "272ad4b67067c278dde8b142d103c9ad397a7f0ac30c0297cb9ccc56a035e9de"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:agents/test-designer.md",
+      "name": "agents/test-designer.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4c9f289a48cd7e4c50000b41ca5ba304178eaaaa69c0274723d00ddf7cb21419"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:agents/ui-reviewer.md",
+      "name": "agents/ui-reviewer.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c6ee7cd14c40ce7a3cf64766c24ec7a241348aa0ca6db28fa33e953220d92dcc"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:agents/ux-reviewer.md",
+      "name": "agents/ux-reviewer.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ea50352cfe55ac96b808ea1f4610e53203ce89dfbf8b4dc206c085d6d2cc7f3d"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:commands/factory-new.md",
+      "name": "commands/factory-new.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c658b28edb7aa7def62f675fd2c3c321aeaa93a026bd7bf0e9ad790af5d70815"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:commands/factory-preflight.md",
+      "name": "commands/factory-preflight.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9960e84a46d3428ca3f41a577ed6454cee29d5430d7f3f75237dc28c0a50f64c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:commands/factory-run.md",
+      "name": "commands/factory-run.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6ac6f24ad080ea209b537a5e507b780f7465582882346d11947bfd4c10a4616f"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:commands/factory-status.md",
+      "name": "commands/factory-status.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3246631584936e548f98d38e410e2d7090d20d83b7ad27084eb2ebd6d5671b7c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:commands/factory-trace.md",
+      "name": "commands/factory-trace.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c776d61d8f4fc28329b69e1f3e8218000c5fca28cad84e0bd837e7b52f8b399d"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:hooks/hooks.json",
+      "name": "hooks/hooks.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6bfac69d2d4c2b28ae24811493f89f0a2c36c6378b86a5b70e70512aa755fb34"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:platform/README.md",
+      "name": "platform/README.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "139db573d8400f710ff4876587bf3a6157d86ffac5c69e0b2c60c5532121e5f2"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:scripts/claude-code-version",
+      "name": "scripts/claude-code-version",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c89b87c262e9d5ffd20e73aac74a1772adcc9f5a21682cc33adcf5086e5fef5c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:scripts/preflight.sh",
+      "name": "scripts/preflight.sh",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "dbbb211caa5a8475a85a17e177116312f7b775157b42fe80f02c76db3c1d5bf0"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:standards/java-spring-stack.md",
+      "name": "standards/java-spring-stack.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fbb41f9e819f4a90a3a489194dd0dc58d40cdd90e5707b2288aa7dc757a1949b"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:standards/security-maintainability-baseline.md",
+      "name": "standards/security-maintainability-baseline.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8744b7cdcc63bf3976e8ec37ab10546be88de59d2a8265815c001abdb8895029"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:standards/typescript-stack.md",
+      "name": "standards/typescript-stack.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1599a232a35a2768879fbeeb47a92182c2a4bcc9380a8b43e09517984d2e10ed"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:standards/vendor/cloudflare-security-audit/AI-AND-LLM.md",
+      "name": "standards/vendor/cloudflare-security-audit/AI-AND-LLM.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7335a95c43554eadefcf03ece639291bb0e038c398a179299e3887ffe06bd2ef"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:standards/vendor/cloudflare-security-audit/ATTACK-CLASSES.md",
+      "name": "standards/vendor/cloudflare-security-audit/ATTACK-CLASSES.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3ee4f00c6e8c9dcf6dd02dd5ac2a4ceb322e2085f3e9fbe79cf0c6330bc7ef83"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:standards/vendor/cloudflare-security-audit/CLIENT-SIDE.md",
+      "name": "standards/vendor/cloudflare-security-audit/CLIENT-SIDE.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "613f6b98f86083e045525c5b60154ffdab122bac35f1e05eb17488e6e453370c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:standards/vendor/cloudflare-security-audit/CLOUD-AND-DEPLOYMENT.md",
+      "name": "standards/vendor/cloudflare-security-audit/CLOUD-AND-DEPLOYMENT.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3c80f3088be22345e07b057c056d6ed99fe2b0304f794398964f7ccd5a496ca3"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:standards/vendor/cloudflare-security-audit/DATA-ISOLATION-AND-LIFECYCLE.md",
+      "name": "standards/vendor/cloudflare-security-audit/DATA-ISOLATION-AND-LIFECYCLE.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "307dcb3e24d292715c4a041190e7bb135646a37eb6187619ae01d000a634a4ad"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:standards/vendor/cloudflare-security-audit/LICENSE",
+      "name": "standards/vendor/cloudflare-security-audit/LICENSE",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e598e694aa506650c7192d5ea3be0e50aca0d356ea00551c53429f0b01eb6391"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:standards/vendor/cloudflare-security-audit/PROVENANCE.md",
+      "name": "standards/vendor/cloudflare-security-audit/PROVENANCE.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "da5564ed42a7edee3f6fc4628c6c7663304f2acf8e49a96fd2fbe4be58392c19"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:standards/vendor/cloudflare-security-audit/RESOURCE-EXHAUSTION-AND-AVAILABILITY.md",
+      "name": "standards/vendor/cloudflare-security-audit/RESOURCE-EXHAUSTION-AND-AVAILABILITY.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4326fab5c92a0b4c420a70196254040105cd794026562130b59bf1a6db3e4baa"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:standards/vendor/cloudflare-security-audit/SHA256SUMS",
+      "name": "standards/vendor/cloudflare-security-audit/SHA256SUMS",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ff1cd1ef0ed2a914bb05fcc8c47e309d04d195d9694127e842b51ecf47a07253"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:standards/vendor/cloudflare-security-audit/SUPPLY-CHAIN-AND-RELEASE.md",
+      "name": "standards/vendor/cloudflare-security-audit/SUPPLY-CHAIN-AND-RELEASE.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f372e919940e335468ba1ae09f99026c3986a345f7fe26f8068f132e199f52a5"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:standards/vendor/cloudflare-security-audit/WEB-PROTOCOL-AND-AUTH.md",
+      "name": "standards/vendor/cloudflare-security-audit/WEB-PROTOCOL-AND-AUTH.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4f3066dffa23c5635859187be9b96c32f2aff29a688186b91ff0c63e47d62b5c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/factory/ADR.template.md",
+      "name": "templates/factory/ADR.template.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "28c4bd686bb6a3c4e29dc437844791e86a132bd68e260a2283fe31b3117d2ed4"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/factory/APPROVAL.template.md",
+      "name": "templates/factory/APPROVAL.template.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4f0e6b2fd66614d2b534ba3d6e24b93b5bb33311d291af19bfb7b74b8e3e3c7c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/factory/DEV-REPORT.template.md",
+      "name": "templates/factory/DEV-REPORT.template.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1ed83bba743213f34ae76781273251c71e6558630e7b2724108085e9ae9ce8eb"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/factory/REQUIREMENTS.template.md",
+      "name": "templates/factory/REQUIREMENTS.template.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3707d9679f357070557dda2960ae5d7c3202b1015949061ab30bcaa17b8644e2"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/factory/REVIEW.template.md",
+      "name": "templates/factory/REVIEW.template.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d55ed27c5cc47549da654645e72ee78de33f5e795edfa6b8fba36c99245b8099"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/project/.env.example",
+      "name": "templates/project/.env.example",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "80120d24fb02386a448167029b60a46a8bb1c0a55ab0fef705c232a5bc705c3c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/project/.github/workflows/ci.yml",
+      "name": "templates/project/.github/workflows/ci.yml",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "59dc1b029e4e861253ebb64083418b3e377de4f85a50c5b8f9c50b3e34e4dc2f"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/project/.gitignore",
+      "name": "templates/project/.gitignore",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fdf0f10f0ee293490931f38950d7610920f715ab72967026bc13df0c94861c64"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/project/.npmrc",
+      "name": "templates/project/.npmrc",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "bc7c10ef80127d7c6b40986bb562eeee819943955d2c2797712ca3ab880c8fbb"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/project/Dockerfile",
+      "name": "templates/project/Dockerfile",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "69ad23b3dbcb7d3543156de66b59ddb8ce10b2f19bd5c2bdcf6c15adf7892c0c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/project/RUNBOOK.md",
+      "name": "templates/project/RUNBOOK.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "90b00bebdd27dfa71e4ca0739b76739b799a958ccc804524dfc1835136e1dc9c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/project/biome.json",
+      "name": "templates/project/biome.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "54cd8e89d34b2645ac6d468dce3d283ad051ff4d58f3f10256bddb6f614c544c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/project/package.json",
+      "name": "templates/project/package.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "543ed7f64b5cae6d05c95e79091d87c55ab7299dd1327b96ce051f853f01b6b8"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/project/renovate.json",
+      "name": "templates/project/renovate.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a0b1ced2fcb1839f398b7cc76e1ecd3ecac5de6126f76c1f474f455bf8166e1b"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/project/tsconfig.json",
+      "name": "templates/project/tsconfig.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "37691123cf73272b41e9d4b6c4beb198faf415f86335207970a860ab2bc05cab"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/factory-status/build.mjs",
+      "name": "tools/factory-status/build.mjs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "54a2f0bd849acd9ee1a111b876f40fc54e9315b99f9275862ed6fefb51f88576"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/factory-status/estimates.json",
+      "name": "tools/factory-status/estimates.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c5020f4db0d07881d7da77e897bdd081d33208287534ce1a8245824543ac532c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/factory-status/publish-target.mjs",
+      "name": "tools/factory-status/publish-target.mjs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fa7e9f394182b710447a9bc92ffcc3ffab98a1efc7e253b3e6e3be8b32802bee"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/factory-status/template.html",
+      "name": "tools/factory-status/template.html",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "83135c2a76543226679eb6495361a0a11887bcb6034f7e237016d0f9e75ed20e"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/requirements-review/build.mjs",
+      "name": "tools/requirements-review/build.mjs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2ed887da22b5198daac8bc793959827b49a94f2deb82c41549d93f9819d9b5f4"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/requirements-review/editor.html",
+      "name": "tools/requirements-review/editor.html",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a6f30969223d16a59aaa4e01d1661c48e7ba41060117c83987407f28b2d066cd"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/requirements-review/editor.mjs",
+      "name": "tools/requirements-review/editor.mjs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3c9552bc6480a00724dc22f8639aa9bd5aa2258809f0d1d568edcd9c906681ad"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/requirements-review/parse.mjs",
+      "name": "tools/requirements-review/parse.mjs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ed9811c4055d6d24057bb763aa98f8157ea57414611077ad04cfb1127a3916a0"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/requirements-review/signoff-hash.sh",
+      "name": "tools/requirements-review/signoff-hash.sh",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a316676d1668ee91670afa1a6a9bce985fc7c50dd4a9ac7f978b595b7a6e44ed"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/requirements-review/template.html",
+      "name": "tools/requirements-review/template.html",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "805d3cb3c045f009b64119204d7d316a8e990fd2e2fd3169c1cc92102ca84a87"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/workspace.mjs",
+      "name": "tools/workspace.mjs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "95e1d3408327e9f9ae257808a16b20ebe7660213dfba57421b7b566b2e86d1b6"
+        }
+      ]
+    }
+  ]
+}

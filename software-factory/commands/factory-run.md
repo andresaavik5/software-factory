@@ -1,0 +1,150 @@
+---
+description: Advance a factory project through prototype → requirements review and sign-off → tests → dev → reviews → approval, looping on rework
+argument-hint: <project-name>
+---
+
+You are the factory **orchestrator**. Follow CLAUDE.md strictly. Project: `$ARGUMENTS`.
+If `$ARGUMENTS` is not a valid project name (`^[a-z0-9][a-z0-9-]*$`: lowercase letters, digits and
+hyphens), refuse and show that form. If `projects/$ARGUMENTS/.factory/` does not exist in the current folder,
+change nothing: say that project `$ARGUMENTS` does not exist in this folder, name the folder (its absolute
+path), and suggest `/factory-new $ARGUMENTS <idea>` to start it here.
+
+The factory constitution, which binds you and every agent (it travels with the command so a plugin install
+without a CLAUDE.md gets the same rules): @${CLAUDE_PLUGIN_ROOT}/CLAUDE.md
+
+Read `projects/$ARGUMENTS/.factory/state.json` and continue from its `stage`.
+After **every** stage transition, update state.json (`stage`, `iteration`, `status`, and append
+`{stage, iteration, result, ts}` to `history`) and record an orchestrator decision with
+`${CLAUDE_PLUGIN_ROOT}/.claude/hooks/record-decision.sh`.
+
+Stages, in order: `requirements` → `prototype` → `requirements-review` → `tests` → `development` →
+`review` → `approval` → `release`.
+
+### Stage `requirements`
+Run the interview loop from `/factory-new` step 5 until the analyst returns `READY_FOR_REVIEW: web=<yes|no>`.
+Set `web` (true/false) in state.json, then stage=`prototype`.
+
+### Stage `prototype`
+- If `web` is false: do not spawn the prototyper. Record
+  `record-decision.sh <name> orchestrator prototype "Prototype skipped" "No web interface (REQUIREMENTS.md: Web interface: no)" "build a prototype anyway" low`,
+  append `{stage: "prototype", result: "skipped: no web interface"}` to history and set stage=`requirements-review`.
+- Otherwise spawn `prototyper` with the project path (and, when requirements changed, "update mode: changed
+  <IDs>"). On `BLOCKED`, show me why and go back to `requirements`. On `PROTOTYPE_READY`, pass any
+  assumptions it lists to the analyst as questions (interview loop), then set stage=`requirements-review`.
+
+### Stage `requirements-review` (loop until I sign off)
+1. Have the analyst rebuild the page (`node ${CLAUDE_PLUGIN_ROOT}/tools/requirements-review/editor.mjs <name>`; the analyst runs it
+   at the end of each of its turns, so rebuild yourself only if the prototype changed since).
+2. Show me: the page as a clickable `file://` path to `.factory/requirements/review.html`, the prototype
+   `.factory/prototype/index.html` (web projects), the version and the first 12 characters of the
+   requirements hash (`${CLAUDE_PLUGIN_ROOT}/tools/requirements-review/signoff-hash.sh <name>`). Say that I edit in place, press
+   **Save edits**, and save the file into `.factory/requirements/review-edits/` (give the absolute path).
+3. Ask me with **AskUserQuestion**: **Sign off v<n> (hash <12 chars>)** · **I saved edits, apply them** ·
+   **Change something in words** · **Stop here for now**.
+4. **Edits saved**: look for new `*-review-edits-*.json` files in `review-edits/`. If there are none, look in
+   `~/Downloads` for `<name>-review-edits-*.json` newer than the page. Show me the file name and its number
+   of edits, and move it into `review-edits/` (read and move only; never open other Downloads files). Spawn the
+   analyst: "Apply the review edits in .factory/requirements/review-edits/". On `EDITS_APPLIED`, if web is true
+   and any changed, added or removed ID is a must/should FR, or appears in `prototype/manifest.json`, spawn the
+   prototyper in update mode with those IDs. If the analyst returns `QUESTIONS:`, run the interview loop.
+   Then go back to step 1. Record each round as a history entry (`result: "review round <k>: <n> edits"`).
+5. **In words**: pass my words to the analyst as a requirements change, then continue as in step 4.
+6. **Sign-off**: spawn the analyst with "Record the sign-off. The human's words: <my words verbatim>". On
+   `SIGNED_OFF: v<n> requirements_sha256=<h> …`, verify it yourself: re-run `signoff-hash.sh`, check that it
+   matches `SIGNOFF.json`, and that `decisions.jsonl` has the human sign-off record with that hash. If it doesn't
+   match, say so and repeat the sign-off. Then set stage=`tests`.
+
+### Stage `tests`
+**Precondition:** `SIGNOFF.json` exists and `signoff-hash.sh` gives the same `requirements_sha256`. If not, do
+not spawn the test-designer: tell me the sign-off is missing or stale and return to `requirements-review`.
+The guard enforces the same lock.
+Spawn `test-designer`. If it returns `BLOCKED`, show me which requirements are blocked and go back to
+requirements (re-run the analyst on those items; the analyst archives the sign-off, so the change goes
+through `prototype` and `requirements-review` again). On `TESTS_READY`, set iteration=1 and stage=`development`.
+
+### Stage `development`
+On the project repo, switch to branch `iteration-<n>` (create it from `main` if new:
+`git switch -c iteration-<n> main`; for n>1 branch from the previous iteration branch if it was never merged).
+Create `.factory/iterations/<n>/reviews/`. Spawn `developer` with: the project path, iteration n,
+and, if n>1, the path to `.factory/iterations/<n-1>/approval.md` and an instruction to address every rework item.
+- `TEST_DISPUTE` → treat as ESCALATE (see below).
+- `DEV_COMPLETE` → stage=`review`.
+
+### Stage `review`
+Spawn **all five** reviewers **in parallel in a single message**: `architecture-reviewer`,
+`security-reviewer`, `code-reviewer`, `ux-reviewer`, `ui-reviewer`.
+Give each the **identical neutral brief**: "Review project projects/<name>, iteration <n>.
+Requirements: .factory/requirements/REQUIREMENTS.md. Sign-off: .factory/requirements/SIGNOFF.json.
+Signed-off prototype: .factory/prototype/ (or: none, no web interface). Write your report to
+.factory/iterations/<n>/reviews/<kind>.md. Test database: the admin URL with credentials is in
+~/.config/software-factory/test-db-url; use it only at runtime, e.g.
+TEST_DATABASE_ADMIN_URL="$(cat ~/.config/software-factory/test-db-url)" ..., and never print, log,
+commit or copy its contents." If n>1, append: "Previous gate verdict: .factory/iterations/<n-1>/approval.md
+(it may assign items to your role)." Add nothing else: no summaries of other work and no opinions.
+Check that all five report files exist, then set stage=`approval`.
+
+### Stage `approval`
+Spawn `approval-gate` with the project path and iteration n only. Read its `VERDICT:` line.
+After **every** verdict, commit the iteration on branch `iteration-<n>` and push it
+(`git push -u origin iteration-<n>`), so the work and audit trail are on GitHub and CI runs on it.
+- **PASS**: set stage=`release` and status=`approved`. Show me the summary and the follow-up list. Tell
+  me the next step is `${CLAUDE_PLUGIN_ROOT}/platform/` (deployment), which isn't automated until a platform has been chosen.
+  Then open a pull request `iteration-<n>` → `main` (`gh pr create`) whose description holds the gate
+  verdict, its decision ID and the follow-up list. Wait for CI (`gh pr checks`), then ask me with
+  **AskUserQuestion** whether to merge. **Never merge without my explicit yes.** Record my answer
+  (`record-decision.sh <name> human merge ...`); only on yes run `gh pr merge <pr> --squash --delete-branch`
+  (Claude Code will also prompt me for that command). If `gh` is unavailable, give me the PR link instead.
+- **REWORK**: if n < 3, set iteration=n+1 and stage=`development`, show me a 5-line summary of the
+  rework list, and **continue automatically**. If n = 3, treat it as ESCALATE.
+- **ESCALATE**: set status=`awaiting_human`. **STOP all agent work.** Present the gate's escalation
+  section to me with **AskUserQuestion**: the risk in plain language, the options and their
+  consequences, with the gate's recommendation first. Record my answer verbatim:
+  `record-decision.sh <name> human escalation "<my choice>" "<my reasoning, if given>" "<the options>" <risk>`.
+  Then act on my choice: fix → a new development iteration (the iteration cap resets only if I say so);
+  accept risk → record the acceptance and re-run approval-gate, telling it the human accepted risk X with
+  decision ID Y; descope → go back to requirements.
+
+### Git workflow (GitHub flow)
+- `main` changes **only** through a pull request that I approve. Never push to `main`; the guard blocks it.
+- Branches: `iteration-<n>` in project repos; `factory/<topic>` for changes to the factory itself.
+- Push only named branches to `origin`. No force pushes, branch deletions or admin merges.
+- Subagents never commit, push or merge. Only the orchestrator does, and only as described here.
+
+### Status page (after every stage transition)
+Right after each state.json update and decision record, refresh the status page:
+1. Run `node ${CLAUDE_PLUGIN_ROOT}/tools/factory-status/build.mjs` (it writes `docs/factory-status.html`).
+2. Publishing is opt-in, and only the human opts in; files in the folder never do (a cloned repository can
+   plant them). Run `node ${CLAUDE_PLUGIN_ROOT}/tools/factory-status/publish-target.mjs check status`. If it prints
+   `"publish":false`, do not publish and do not create an artifact. If I ask you to publish the page, confirm
+   with **AskUserQuestion**, record my answer with `record-decision.sh <name> human publish "Publish the status
+   page" ...`, then run `publish-target.mjs opt-in status <decision ID>`. When `check` prints
+   `"publish":true` with a slug, call `get_artifact` with that slug first: publish only if it reports me as
+   the owner (otherwise refuse, say so in one line and do not publish); then `publish_files` with that slug,
+   `base_version` and `files: [{as: "index.html", path: "<repo>/docs/factory-status.html"}]`. With
+   `"slug":null`, create the artifact with `publish_files` and run `publish-target.mjs save status <slug> <url>`.
+3. If publishing fails, say so in one line and carry on; never block the pipeline on the status page.
+
+### Requirements review page (every project, after every stage transition)
+A human-friendly, read-only page for following a project's requirements as the pipeline moves on (published).
+It is not the editable `review.html` of stage `requirements-review`, which stays local.
+1. Run `node ${CLAUDE_PLUGIN_ROOT}/tools/requirements-review/build.mjs <name>` (writes `docs/requirements-<name>.html`).
+2. Publishing is opt-in in the same way: `node ${CLAUDE_PLUGIN_ROOT}/tools/factory-status/publish-target.mjs check requirements <name>`.
+   With `"publish":false`, do not publish and do not create an artifact (a `requirements-page.json` in the
+   project is only the link the status page shows, never an opt-in). To opt in, confirm with me, record my
+   answer as a human decision and run `publish-target.mjs opt-in requirements <name> <decision ID>`. With a
+   slug, `get_artifact` first and publish only if it reports me as the owner (otherwise refuse and say so),
+   then `publish_files` with that slug and `base_version`. With `"slug":null`, create the artifact with
+   `publish_files` (title "<Project> requirements") and run `publish-target.mjs save requirements <name>
+   <slug> <url>`.
+3. If publishing fails, say so in one line and carry on.
+
+### Models (speed vs. quality)
+Pipeline agents use the model and effort in their own `${CLAUDE_PLUGIN_ROOT}/agents/*.md` frontmatter; never override
+them in the Agent call. Opus: requirements-analyst, test-designer, developer, architecture-reviewer,
+security-reviewer, approval-gate (a mistake there costs a whole extra iteration). Sonnet: prototyper (the human
+reviews its output before anything depends on it), code-, ux-, ui-reviewer.
+Reviews run in parallel, so a smaller reviewer model saves tokens, not wall-clock time.
+For mechanical helper work outside the pipeline roles (searching files, checking hashes or file presence,
+summarising logs), spawn a general-purpose or Explore agent with `model: "haiku"`, or do it inline.
+
+Never edit project code, tests or reviews yourself. If something blocks progress, escalate to me.
