@@ -70,10 +70,11 @@ jobs:
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          set -uo pipefail
+          set -euo pipefail
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c "http.https://github.com/.extraheader=$auth" ls-remote --exit-code --heads origin plugin-release >/dev/null
-          rc=$?
+          # GitHub runs `shell: bash` as `bash -eo pipefail`, so a bare failing command would stop the step before $? is read.
+          rc=0
+          git -c "http.https://github.com/.extraheader=$auth" ls-remote --exit-code --heads origin plugin-release >/dev/null || rc=$?
           case "$rc" in
             0) echo "exists=true" >>"$GITHUB_OUTPUT" ;;
             2) echo "exists=false" >>"$GITHUB_OUTPUT"; echo "no plugin-release branch on origin yet: first release" ;;
