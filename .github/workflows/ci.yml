@@ -1,5 +1,13 @@
 name: factory-ci
 # SMB-SUP-4: every action is pinned by full commit SHA (tag in the comment); Renovate keeps them current.
+# Checkouts (terk-claude-plugin iteration 6): this repository uses SHA-256 objects. actions/checkout initialises a
+# SHA-1 repository and fetches "+<sha>:<ref>", which fails with "couldn't find remote ref <64-hex sha>" (git also
+# mis-parses that refspec form for 64-hex IDs). Every checkout is therefore the same plain-git step: it reads the
+# object format from the remote (40 or 64 hex IDs, so SHA-1 repositories such as other projects work too),
+# fetches the commit or ref into FETCH_HEAD (shallow unless FULL) and checks it out detached. The token reaches
+# git only through GIT_CONFIG_* in that step's environment and is never written to .git/config (the equivalent of
+# persist-credentials: false). Steps that push add the bot token the same way, for that step only.
+# tests/unit/ci-checkout.test.mjs runs the step against local SHA-1 and SHA-256 repositories.
 on:
   # renovate/** : Renovate tests its branch before a branch auto-merge (renovate.json automergeType: branch), so
   # the checks (the Desktop check gate included) run on exactly the ref that would reach main (ARCH-1).
@@ -12,8 +20,20 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { persist-credentials: false }
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: ".", FULL: "1" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: "26" }
       - name: Guides match commands, agents and subcommands
@@ -40,8 +60,8 @@ jobs:
         env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
       - name: Semgrep SAST (explicit rule packs, fails on findings)
         run: pipx run semgrep==1.188.0 scan --metrics=off --error --config p/javascript --config p/nodejs --config p/owasp-top-ten --config p/secrets --config .semgrep/bash.yml --config p/dockerfile --config p/github-actions bin lib tools images .claude/hooks .github
-      # terk-claude-plugin FR-009 AC-3/AC-4, NFR-001, ARCH-1: a change of the supported Claude Code version needs a
-      # passed Desktop check record before it can merge, so main always stays releasable. The published release
+      # terk-claude-plugin FR-009 AC-3/AC-4, A-19, NFR-001, ARCH-1: a move of the supported Claude Code version to a
+      # new minor or major line needs a passed Desktop check record for that line before it can merge, so main always stays releasable. The published release
       # is read-only input here; before the first release there is none and the release job gates instead.
       # ARCH-5 / CODE-3 (iteration 4): "first release" is decided as in the release job, by git ls-remote
       # --exit-code (exit 2 = no plugin-release branch). Any other error, or a failed checkout, fails the job.
@@ -61,8 +81,19 @@ jobs:
           esac
       - name: Published plugin release (input to the Desktop check gate)
         if: steps.published.outputs.exists == 'true'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { ref: plugin-release, path: published-release, persist-credentials: false }
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: plugin-release, DIR: published-release, FULL: "" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
       - name: Claude Code pin change needs a Desktop check record (desktop-gate.mjs)
         run: node tools/build-plugin/desktop-gate.mjs --published published-release
 
@@ -70,10 +101,34 @@ jobs:
     # The locked workbench acceptance tests live in the panel repository and run against this checkout.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { path: factory, persist-credentials: false }
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { repository: "${{ vars.VAIVA_PANEL_REPO || 'andresaavik5/vaiva' }}", ref: "${{ vars.VAIVA_PANEL_REF || 'main' }}", path: panel, persist-credentials: false }
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: factory, FULL: "" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+      - name: Check out the panel repository (object format read from the remote)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ vars.VAIVA_PANEL_REPO || 'andresaavik5/vaiva' }}", REF: "${{ vars.VAIVA_PANEL_REF || 'main' }}", DIR: panel, FULL: "" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version-file: panel/.nvmrc }
       - working-directory: panel
@@ -88,10 +143,34 @@ jobs:
     # workbench release cannot break existing projects (migration check). Outputs are asserted.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { persist-credentials: false }
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { repository: "${{ vars.HEALTH_CHECK_REPO || 'andresaavik5/health-check' }}", path: health-check-copy, persist-credentials: false }
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: ".", FULL: "" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+      - name: Check out the health-check repository (object format read from the remote)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ vars.HEALTH_CHECK_REPO || 'andresaavik5/health-check' }}", REF: HEAD, DIR: health-check-copy, FULL: "" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: "26" }
       - name: Migration check on health-check
@@ -120,8 +199,20 @@ jobs:
     env:
       IMAGE: registry.riigipilv.ee/vaiva/workbench-${{ matrix.profile }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { persist-credentials: false }
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: ".", FULL: "" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
       - name: Base images must be digest-pinned (placeholders waived until GitLab, decision 4BA148DF)
         run: |
           if grep -nE '@sha256:([0-9a-f])\1{63}' images/workbench-${{ matrix.profile }}/Dockerfile; then
@@ -168,15 +259,30 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: read }
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { token: "${{ secrets.FACTORY_BOT_TOKEN }}" }
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: ".", FULL: "" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with: { pattern: "digest-*", path: digest, merge-multiple: true }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: "26" }
       - name: Write back, commit, PR with auto-merge
-        env: { GH_TOKEN: "${{ secrets.FACTORY_BOT_TOKEN }}" }
+        env: { GH_TOKEN: "${{ secrets.FACTORY_BOT_TOKEN }}", BOT_TOKEN: "${{ secrets.FACTORY_BOT_TOKEN }}" }
         run: |
+          # The bot token reaches git for this step only (never written to .git/config).
+          b64="$(printf 'x-access-token:%s' "$BOT_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
           args=""
           for p in typescript java-spring; do [ -f "digest/$p" ] && args="$args --$p $(cat "digest/$p")"; done
           [ -n "$args" ] || { echo "no new digests"; exit 0; }
@@ -196,10 +302,26 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: read }
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { token: "${{ secrets.FACTORY_BOT_TOKEN }}", fetch-depth: 0 }
-      - name: Tag the next patch version
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: ".", FULL: "1" }
         run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+      - name: Tag the next patch version
+        env: { BOT_TOKEN: "${{ secrets.FACTORY_BOT_TOKEN }}" }
+        run: |
+          # The bot token reaches git for this step only (never written to .git/config).
+          b64="$(printf 'x-access-token:%s' "$BOT_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
           last="$(git tag --list 'v*.*.*' --sort=-v:refname | head -n1)"
           IFS=. read -r maj min pat <<<"${last#v}"
           next="v${maj:-0}.${min:-0}.$(( ${pat:-0} + 1 ))"
@@ -215,8 +337,20 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: read }
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { token: "${{ secrets.FACTORY_BOT_TOKEN }}", fetch-depth: 0 }
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: ".", FULL: "1" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
       - name: Release gate - no placeholder digests (decision 4BA148DF keeps this refusal)
         run: |
           if grep -nE '@sha256:([0-9a-f])\1{63}' images/*/Dockerfile vaiva.lock.json kit/vaiva-dev.lock.json; then
@@ -232,7 +366,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: "26" }
       - name: Publish the assembled kit to kit-release
+        env: { BOT_TOKEN: "${{ secrets.FACTORY_BOT_TOKEN }}" }
         run: |
+          # The bot token reaches git for this step only (never written to .git/config).
+          b64="$(printf 'x-access-token:%s' "$BOT_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
           git config user.name "vaiva-factory-bot"; git config user.email "vaiva-factory-bot@users.noreply.github.com"
           git fetch origin kit-release:kit-release || true
           node tools/build-kit/release.mjs --repo . --branch kit-release --message "vaiva-dev kit for ${GITHUB_REF_NAME}"
@@ -243,8 +381,9 @@ jobs:
     # software-factory plugin. If a packaged file changed, release.mjs commits the tree (with its CycloneDX SBOM,
     # sbom.cdx.json) to plugin-release with a higher version and the annotated tag software-factory-v<version>,
     # both signed keyless with gitsign (Sigstore, this workflow's OIDC identity). An unchanged plugin is not
-    # republished. A release that changes the supported Claude Code version needs a passed Desktop check record
-    # (tools/build-plugin/desktop-checks/); without one release.mjs fails and names the version. Existing tags
+    # republished. A release that moves the supported Claude Code version to a new minor or major line needs a
+    # passed Desktop check record for that line (tools/build-plugin/desktop-checks/, A-19); without one release.mjs
+    # fails and names the line (for example 2.2.x). Existing tags
     # are never moved: the push has no force, and the rulesets in .github/rulesets/ refuse moves and deletions.
     # SEC-006, SEC-F-2: only this job can write plugin-release and software-factory-v* tags. It runs in the
     # GitHub Environment plugin-release, whose deployment branch policy allows only main, and pushes with the
@@ -266,8 +405,20 @@ jobs:
     defaults:
       run: { shell: bash }
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { fetch-depth: 0 }
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: ".", FULL: "1" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: "26" }
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
@@ -281,15 +432,19 @@ jobs:
       - name: Build, SBOM, signed commit and signed tag; push both with the release deploy key
         env:
           RELEASE_DEPLOY_KEY: ${{ secrets.PLUGIN_RELEASE_DEPLOY_KEY }}
+          TOKEN: ${{ github.token }}
           # github.com's published ED25519 host key (SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU).
           GITHUB_HOST_KEY: "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
         run: |
           set -euo pipefail
           git config user.name "factory-release-bot"; git config user.email "factory-release-bot@users.noreply.github.com"
           git config gpg.format x509; git config gpg.x509.program gitsign
+          # The read-only workflow token reaches only these two reads of origin (never written to .git/config).
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          origin_git() { GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64" git "$@"; }
           # Only a missing release branch (the first release) is tolerated; any other fetch error fails the job.
-          if git ls-remote --exit-code --heads origin plugin-release >/dev/null; then
-            git fetch origin plugin-release:plugin-release
+          if origin_git ls-remote --exit-code --heads origin plugin-release >/dev/null; then
+            origin_git fetch origin plugin-release:plugin-release
           else
             echo "no plugin-release branch on origin yet: first release"
           fi
@@ -317,8 +472,20 @@ jobs:
     needs: [checks]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { persist-credentials: false }
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: ".", FULL: "" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: "26" }
       - name: Install phase and run phase for both profiles

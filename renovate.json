@@ -43,7 +43,7 @@
       "groupName": "semgrep"
     },
     {
-      "description": "Claude Code pin (vaiva.lock.json claudeCode, shared by the workbench and the software-factory plugin): a change needs a passed Desktop check record before it merges (terk-claude-plugin FR-009 AC-3, ADR-F-005). Never auto-merged; batched weekly so the human check happens at most once a week.",
+      "description": "Claude Code pin (vaiva.lock.json claudeCode, shared by the workbench and the software-factory plugin): a move to a new minor or major line needs a passed Desktop check record for that line before it merges; a patch-level change within a checked line does not (terk-claude-plugin FR-009 AC-3/AC-4, A-19, ADR-F-005). Never auto-merged; batched weekly so the human check happens at most once a week.",
       "matchDepNames": [
         "@anthropic-ai/claude-code"
       ],

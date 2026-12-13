@@ -14,8 +14,8 @@ The same pipeline (agents, commands, role guards and decision trail, without the
 as a Claude Code plugin that works in any folder, including the Code tab of the Claude desktop app. See the
 [plugin install and use guide](tools/build-plugin/plugin/README.md). CI builds it from this repository
 (`tools/build-plugin/`, ADR-F-005) and publishes every change to the `plugin-release` branch, with a signed
-tag `software-factory-v<version>` per release. A release that changes the supported Claude Code version waits
-for a recorded Desktop check (`tools/build-plugin/desktop-checks/`). Maintainers check the branch and tag
+tag `software-factory-v<version>` per release. A release that moves the supported Claude Code version to a new
+minor or major line (for example 2.1.x to 2.2.0) waits for a recorded Desktop check (`tools/build-plugin/desktop-checks/`). Maintainers check the branch and tag
 protection with `tools/build-plugin/check-rulesets.sh`.
 
 ## Use

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// CI `checks` job (terk-claude-plugin FR-009 AC-3/AC-4, NFR-001, ARCH-1, ADR-F-005): fails a pull request or a
-// Renovate branch when the supported Claude Code version (`claudeCode` in vaiva.lock.json) differs from the one
-// in the published release and there is no passed Desktop check record for it, so main always stays
-// releasable. The same gate runs again in the release job (release.mjs), as defence in depth.
+// CI `checks` job (terk-claude-plugin FR-009 AC-3/AC-4, A-19, NFR-001, ARCH-1, ADR-F-005): fails a pull request
+// or a Renovate branch when the supported Claude Code version (`claudeCode` in vaiva.lock.json) is in another
+// minor line (major.minor) than the one in the published release and there is no passed Desktop check record
+// for that line, so main always stays releasable. A patch-level change within the line passes.
+// The same gate runs again in the release job (release.mjs), as defence in depth.
 // Usage: node tools/build-plugin/desktop-gate.mjs [--published <checkout of plugin-release>]
 // Prints one JSON line; exit 1 when the gate fails. Before the first release there is nothing to compare with,
-// so it passes and the release job asks for the record of the current pin.
+// so it passes and the release job asks for a record for the current pin's line.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ROOT, supportedClaudeCode } from './build.mjs';

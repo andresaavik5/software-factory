@@ -26,13 +26,19 @@ describe("item 3 / ARCH-1: the Desktop check gate runs before a Claude Code bump
   }
   const passed = (cc) => ({ claudeCode: cc, result: "passed", decision: "ABC", date: "2026-12-12" });
 
-  test("a changed pin without a record fails; with a passed record it passes", () => {
-    assert.match(desktopGateProblem(repo("2.2.0"), "2.1.0"), /no Desktop check record.*2\.2\.0/);
+  test("a pin moved to a new minor or major line fails without a record for that line; with a passed record it passes", () => {
+    assert.match(desktopGateProblem(repo("2.2.0"), "2.1.0"), /no passed Desktop check record for the 2\.2\.x line/);
+    assert.match(desktopGateProblem(repo("3.1.0"), "2.1.0"), /3\.1\.x line/);
     assert.equal(desktopGateProblem(repo("2.2.0", passed("2.2.0")), "2.1.0"), null);
     assert.match(desktopGateProblem(repo("2.2.0", { ...passed("2.2.0"), result: "failed" }), "2.1.0"), /did not pass/);
   });
-  test("an unchanged pin needs no record (factory fixes release with no manual step)", () => {
+  test("an unchanged pin or a patch-level change in the same line needs no record (A-19, no manual step)", () => {
     assert.equal(desktopGateProblem(repo("2.1.0"), "2.1.0"), null);
+    assert.equal(desktopGateProblem(repo("2.1.346"), "2.1.0"), null);
+    assert.equal(desktopGateProblem(repo("2.1.0"), "2.1.5-rc.1"), null);
+  });
+  test("before the first release the current line needs a record", () => {
+    assert.match(desktopGateProblem(repo("2.1.0"), null), /2\.1\.x line/);
   });
   test("the published version is read from the release tree's marketplace entry", () => {
     const files = { ".claude-plugin/marketplace.json": JSON.stringify({ plugins: [{ name: "software-factory", source: "./software-factory" }] }), "software-factory/scripts/claude-code-version": "2.1.0\n" };
@@ -57,20 +63,24 @@ describe("item 3 / ARCH-1: the Desktop check gate runs before a Claude Code bump
     assert.equal(first.status, 0);
     assert.match(first.stdout, /no published release yet/);
   });
-  test("the CI step fails on a changed pin that has no record, and names the version", () => {
+  test("the CI step fails on a pin in another minor line that has no record, and names the line", () => {
     const r = gate("0.0.1");
     const hasRecord = desktopGateProblem(ROOT, "0.0.1") === null;
     assert.equal(r.status, hasRecord ? 0 : 1, r.stdout + r.stderr);
-    if (!hasRecord) assert.match(r.stdout, new RegExp(`no Desktop check record for it.*claude-code-${CURRENT.replace(/\./g, "\\.")}`));
+    const line = CURRENT.split(/[.-]/).slice(0, 2).join("\\.");
+    if (!hasRecord) assert.match(r.stdout, new RegExp(`no passed Desktop check record for the ${line}\\.x line`));
   });
-
+  test("the CI step passes on a patch-level change in the published line", () => {
+    const [a, b] = CURRENT.split(/[.-]/);
+    assert.equal(gate(`${a}.${b}.9999`).status, 0);
+  });
   test("the checks job runs the gate, also on the branch Renovate tests before a branch auto-merge", () => {
     const ci = read(".github/workflows/ci.yml");
     assert.match(ci, /push: \{ branches: \[main, "renovate\/\*\*"\]/);
     assert.match(ci, /^\s+pull_request:/m);
     const checks = ci.slice(ci.indexOf("  checks:"), ci.indexOf("\n  workbench-acceptance:"));
     assert.match(checks, /node tools\/build-plugin\/desktop-gate\.mjs --published published-release/);
-    assert.match(checks, /ref: plugin-release, path: published-release, persist-credentials: false/);
+    assert.match(checks, /REF: plugin-release, DIR: published-release/);
   });
   test("iteration 4 item 2 (ARCH-5, CODE-3): only a missing plugin-release branch skips the comparison; any other error fails", () => {
     const ci = read(".github/workflows/ci.yml");
@@ -79,7 +89,7 @@ describe("item 3 / ARCH-1: the Desktop check gate runs before a Claude Code bump
     assert.match(checks, /git -c "[^"]+" ls-remote --exit-code --heads origin plugin-release/);
     assert.match(checks, /2\) echo "exists=false"/);
     assert.match(checks, /\*\) echo "::error::[^"]*"; exit 1 ;;/);
-    assert.match(checks, /if: steps\.published\.outputs\.exists == 'true'\n\s+uses: actions\/checkout@/);
+    assert.match(checks, /if: steps\.published\.outputs\.exists == 'true'\n\s+shell: bash\n\s+env: \{ TOKEN: [^\n]*REF: plugin-release/);
   });
   test("Renovate never auto-merges a Claude Code bump, labels it and batches it weekly", () => {
     const rules = JSON.parse(read("renovate.json")).packageRules;
