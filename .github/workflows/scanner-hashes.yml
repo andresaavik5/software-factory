@@ -14,6 +14,9 @@ on:
     paths: ["tools/security-scan/scanners.json", "templates/project/.github/security-scan/scanners.json"]
 permissions:
   contents: read
+# Gate 8 ARCH-3: a Renovate push and its pull request both start this workflow on the same commit. One run per
+# branch at a time; the second finds the hashes already on the branch and stops (see the last step).
+concurrency: { group: "scanner-hashes-${{ github.head_ref || github.ref_name }}", cancel-in-progress: false }
 
 jobs:
   fill:
@@ -54,6 +57,12 @@ jobs:
           fi
           b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          # ARCH-3: an earlier run may already have pushed the same hashes to the branch; then there is nothing to do.
+          git fetch -q --no-tags --depth=1 origin "refs/heads/$BRANCH"
+          if git diff --quiet FETCH_HEAD -- tools/security-scan/scanners.json templates/project/.github/security-scan/scanners.json; then
+            echo "The branch already has these hashes."
+            exit 0
+          fi
           git add tools/security-scan/scanners.json templates/project/.github/security-scan/scanners.json
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "Scanner archive hashes for the new pins (from the releases' checksums files, SEC-009)"

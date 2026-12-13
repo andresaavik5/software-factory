@@ -123,7 +123,7 @@ describe("item 2 / SEC-F-2: only the release job on main can write plugin-releas
     const ci = read(".github/workflows/ci.yml");
     const job = ci.slice(ci.indexOf("  plugin-release:"), ci.indexOf("\n  sandbox-smoke:"));
     assert.match(job, /^\s+environment: plugin-release$/m);
-    assert.match(job, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
+    assert.match(job, /\n {4}if: .*github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
     assert.match(job, /contents: read/);
     assert.doesNotMatch(job, /contents: write/);
     assert.match(job, /secrets\.PLUGIN_RELEASE_DEPLOY_KEY/);

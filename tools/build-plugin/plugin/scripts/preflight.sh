@@ -17,8 +17,13 @@ MIN_NODE_MAJOR=26 MIN_JQ_WINDOWS=1.7.1 MIN_GIT_FOR_WINDOWS=2.50.1 MIN_PYTHON=3.1
 . "$here/scanners.sh"
 sf_read_minimums
 failed=0
+warned=0
 
-say() { printf '%s\n' "$*"; }
+# Every line goes through say; a "warn" line is remembered for the final verdict (gate 8 UX-1).
+say() {
+  case "$*" in warn\ *) warned=1 ;; esac
+  printf '%s\n' "$*"
+}
 version_of() { "$@" 2>&1 | grep -Eo '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1; }
 # ver_ge <a> <b>: version a >= version b (numeric, up to three parts).
 ver_ge() {
@@ -227,4 +232,8 @@ if [[ "$failed" == 1 ]]; then
   say "Preflight failed: install or update the tools marked FAIL above, then run /factory-preflight again."
   exit 1
 fi
-say "Preflight passed."
+if [[ "$warned" == 1 ]]; then
+  say "Preflight passed with warnings: see the lines marked warn above."
+else
+  say "Preflight passed."
+fi

@@ -2,7 +2,8 @@
 Date: 2026-12-13 · Author (agent): developer · Status: proposed · Requirement IDs: terk-claude-plugin FR-002 AC-1 to
 AC-6, FR-009 AC-2 and AC-5, FR-010 AC-4, FR-011 AC-5, FR-014 AC-3, FR-015, FR-016, NFR-002, NFR-005 to NFR-007,
 NFR-010, SEC-002, SEC-005, SEC-008, A-20 to A-29 · Decisions: requirements v4 sign-off AB62956C (human), iteration 8
-setup 2361D8AF (human) and the developer decisions of iteration 8 · Amends: ADR-F-005
+setup 2361D8AF, iteration 9 6EA3B1B1 and AFC715B4 (human) and the developer decisions of iterations 8
+and 9 · Amends: ADR-F-005
 
 ## Context
 Requirements v4 add Windows 11 on x64 as a supported platform, natively, without WSL. Claude Code on Windows
@@ -83,10 +84,63 @@ for hooks on Windows (A-21) and how the commands detect a live guard (SEC-008).
   download page, and never runs an installer. `/factory-preflight` asks the user, and Claude runs only the
   printed command after a yes and the permission prompt (FR-002 AC-5, AC-6).
 - **Windows CI (NFR-010).** The `windows` job in `ci.yml` runs on `windows-latest` with `shell: bash`. It turns
-  off `core.autocrlf` before any checkout, checks out this repository and the project's locked tests with the
-  same plain-git step as the other jobs, verifies the test lock, installs gitleaks as a pinned Go module, uses
-  the image's jq (or a pinned jq from Chocolatey when it is missing or older than the minimum), and runs the
-  build, guard, Windows, preflight, workspace and commands acceptance tests. `plugin-release` needs it.
+  off `core.autocrlf` before any checkout, checks out this repository with the same plain-git step as the other
+  jobs, uses the image's jq (or a pinned jq from Chocolatey when it is missing or older than the minimum), runs
+  the scanner install and its canaries (FR-017 AC-7), and, once the tests repository is configured (next point),
+  fetches the locked tests, verifies the test lock, scans them and runs the build, guard, Windows, preflight,
+  workspace and commands acceptance tests. `plugin-release` needs it.
+- **The locked tests as a gate only once configured (iteration 9; human decisions 6EA3B1B1 option B and
+  AFC715B4).** Gate 8 found that the job fetched the tests from a default repository that does not exist, so
+  every CI run and every plugin release would stop (SEC-F-3, ARCH-2). The locked tests now live in the private
+  repository `andresaavik5/software-factory-plugin-acceptance-tests` (tests only, no `.factory/`, fresh history),
+  which the public factory's `github.token` cannot read. The job reads three settings and has no defaults:
+  - repository variable `PLUGIN_ACCEPTANCE_TESTS_REPO`: `owner/name` of the tests repository;
+  - repository variable `PLUGIN_ACCEPTANCE_TESTS_REF`: the full commit ID (40 or 64 hex) to test against, never
+    a branch or tag, so a push to the tests repository cannot change what gates a release;
+  - repository secret `PLUGIN_ACCEPTANCE_TESTS_DEPLOY_KEY`: the private half of a **read-only deploy key** added
+    to the tests repository only.
+
+  With none of them set, the step "Are the locked Windows tests configured?" prints a warning and the fetch,
+  lock, scan and test steps are skipped; the job (and so the release) passes on the factory's own Windows checks.
+  With all three set and valid, those steps run and any failure stops the release. Any half or malformed
+  configuration (a branch name, a short ID, a missing secret, an odd repository name) fails the job, so a typo
+  cannot silently switch the gate off. A pull request from a fork, which gets no secrets, skips the tests with a
+  warning; they run again on the merge to main, before any release. Turning the gate on is therefore pure
+  configuration; moving to newer tests is a change of `PLUGIN_ACCEPTANCE_TESTS_REF`.
+- **Why a deploy key and not a fine-grained token (AFC715B4).** A deploy key is bound to exactly one repository,
+  can be made read-only, belongs to no person's account and does not expire, so there is no rotation toil and no
+  wider reach if it leaks. A fine-grained personal access token is tied to the owner's account, must be renewed
+  when it expires (a release stops on the day it lapses), and its repository scope is a setting that can be
+  widened later. The cost of SSH is one pinned host key: the step pins GitHub's published ed25519 host key with
+  `StrictHostKeyChecking=yes` (GitHub rotates it rarely and announces it; a rotation fails the fetch, the safe
+  side). Handling: only the fetch step receives the secret, through `env`; it writes it to a file in a private
+  temporary folder (`umask 077`), unsets the variable, passes only the file path to ssh (`GIT_SSH_COMMAND`), and
+  removes the folder on exit, also on failure. The key is never in argv, the clone's git config or the log
+  (GitHub also masks it). The "configured" step sees only whether the secret is set. This also takes the
+  SEC-F-8 follow-up (no credential in argv) for this step.
+- **Scanning the locked tests (SEC-F-1).** When the tests are configured, the job runs the shared, unchanged
+  `tools/security-scan/scan.mjs` on the fetched tests with the scanners the install step put on the PATH, after the
+  lock check and before running them; INCOMPLETE or a blocking finding fails the job (SMB-SUP-5). Until the tests
+  are configured, they are not scanned in CI: that gap is the accepted risk of human decision 6EA3B1B1 (option B).
+  **Open human decision:** whether the `ci-scan-*` rules (a CI copy of the scan in the scanned repository) apply
+  to a tests-only repository. As the rules stand, the scan of the tests repository reports them as blocking
+  (gate 8 found SCAN-fc73a705, SCAN-b0c68880, SCAN-8b34b572), so switching the gate on turns the job red until
+  the human either decides that those rules do not apply to it (recorded as a decision, then a reviewed
+  suppression), or the tests repository carries the unchanged `.github/security-scan/` copy and a workflow that
+  runs it. The gitleaks false positives in the old history (SCAN-a055bed7, SCAN-6fcedd30) do not recur in the
+  fresh history.
+- **Turning the gate on (one time, by a repository admin; record it as a human decision).**
+  1. Settle the open `ci-scan-*` question above, or the first configured run fails on the scan.
+  2. Generate a key pair: `ssh-keygen -t ed25519 -N "" -C plugin-acceptance-tests -f plugin-acceptance-tests-key`.
+  3. In the tests repository, add `plugin-acceptance-tests-key.pub` as a deploy key named
+     `software-factory-ci` **without** write access (Settings, Deploy keys).
+  4. In `software-factory`, add the repository secret `PLUGIN_ACCEPTANCE_TESTS_DEPLOY_KEY` with the private
+     key (Settings, Secrets and variables, Actions), then delete both local key files.
+  5. Add the repository variables `PLUGIN_ACCEPTANCE_TESTS_REPO` = `andresaavik5/software-factory-plugin-acceptance-tests`
+     and `PLUGIN_ACCEPTANCE_TESTS_REF` = the full commit ID of the locked tests (`git rev-parse HEAD` in the tests
+     repository).
+  6. Re-run factory-ci on a branch: the `windows` job must show the fetch, lock, scan and test steps as run and
+     green. To switch the gate off again, delete all three settings (deleting only some fails the job).
 
 ## Alternatives considered (including "do nothing" and "write it ourselves")
 - Do nothing (WSL only, v3): withdrawn by the signed-off v4 requirements.
@@ -122,6 +176,6 @@ for hooks on Windows (A-21) and how the commands detect a live guard (SEC-008).
     "Developer ID Installer" certificate rather than a hard-coded team ID.
   - Timings on the Windows runner (NFR-007 budgets: < 1 s inside, < 200 ms outside a workspace).
   - The runner image's Git for Windows (at least 2.50.1) and jq (at least 1.7.1) versions.
-  - The CI job reads the locked tests from `vars.TERK_PLUGIN_TESTS_REPO` (default
-    `andresaavik5/terk-claude-plugin`, ref `vars.TERK_PLUGIN_TESTS_REF`, default `main`) with the workflow
-    token, so that repository must be readable by it (public, or the variables pointed at a readable copy).
+  - That the deploy-key fetch, the lock check, the scan and the tests pass on the runner once the three settings
+    are in place (iteration 9: tested locally against a file remote only). Until then Windows releases ship
+    without the automatic Windows test proof (accepted, human 6EA3B1B1).

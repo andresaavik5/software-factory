@@ -157,10 +157,47 @@ jobs:
           npm run test:acceptance:workbench
         env: { VAIVA_FACTORY_DIR: "${{ github.workspace }}/factory" }
 
+  scanner-changes:
+    # Gate 8 ARCH-2 (FR-017 AC-7): does this push or pull request change the scanner pins, the install commands or
+    # the preflight? Pull requests and other branches compare with their merge base on main, a push to main with
+    # the commit before it. Any doubt (no base, a new branch, an unknown commit) answers "true", so the install runs.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: ".", FULL: "1" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+      - name: Scanner files changed?
+        id: diff
+        shell: bash
+        env: { EVENT: "${{ github.event_name }}", BEFORE: "${{ github.event.before }}" }
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then base="$BEFORE"; else base="$(git merge-base refs/remotes/origin/main HEAD 2>/dev/null || true)"; fi
+          changed="$(bash tools/build-plugin/scanner-files-changed.sh "$base" HEAD)"
+          echo "scanner files changed: $changed"
+          echo "changed=$changed" >>"$GITHUB_OUTPUT"
+
   scanner-install-macos:
     # terk-claude-plugin FR-017 AC-7, NFR-010 (v5, ADR-F-007): the scanner install on a clean hosted macOS runner
     # (Apple silicon). The Windows half runs in the windows job. The plugin release needs both, so a scanner pin or
-    # an install command that does not work on a supported platform never reaches users.
+    # an install command that does not work on a supported platform never reaches users. Gate 8 ARCH-2: it runs only
+    # when scanner-changes says the scanner files changed; plugin-release accepts it skipped only then.
+    needs: [scanner-changes]
+    if: needs.scanner-changes.outputs.changed == 'true'
     runs-on: macos-15
     timeout-minutes: 30
     defaults:
@@ -205,9 +242,14 @@ jobs:
     # terk-claude-plugin NFR-010, FR-015 (v4, ADR-F-006): the plugin's build checks, hook and guard tests, the FR-015
     # Windows tests, the preflight tests and the decision-trail tests on GitHub's hosted Windows runner, under Git
     # for Windows' bash (shell: bash), the way Claude Code runs hooks on Windows. The plugin release needs this job.
-    # The locked acceptance tests live in the project repository (TERK_PLUGIN_TESTS_REPO, a public repository or one
-    # the workflow token can read) and run against this checkout. Git on the runner converts line endings to CRLF
-    # by default (core.autocrlf=true); it is turned off before any checkout, so the tests see the committed bytes.
+    # The locked acceptance tests live in a separate PRIVATE repository (human decisions 6EA3B1B1, AFC715B4). They
+    # run only once it is configured: repository variables PLUGIN_ACCEPTANCE_TESTS_REPO (owner/name) and
+    # PLUGIN_ACCEPTANCE_TESTS_REF (a full commit ID, never a branch) and the secret PLUGIN_ACCEPTANCE_TESTS_DEPLOY_KEY
+    # (a read-only deploy key of that one repository). Until then the tests are skipped with a warning, so a tests
+    # repository that is not reachable cannot stop CI or a release; a half configuration fails the job. When they
+    # run, the shared scan.mjs scans them first (SMB-SUP-5). The factory's own Windows checks (the scanner install
+    # and its canaries) always run. Git on the runner converts line endings to CRLF by default
+    # (core.autocrlf=true); it is turned off before any checkout, so the tests see the committed bytes.
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -221,23 +263,38 @@ jobs:
           git config --global core.eol lf
           git config --global user.name "factory-ci"
           git config --global user.email "factory-ci@users.noreply.github.com"
+      # Option B (human 6EA3B1B1): the locked tests are a gate only once configured. Values reach the script through
+      # env only; this step is not given the deploy key itself, only whether it is set.
+      - name: Are the locked Windows tests configured? (decision 6EA3B1B1, ADR-F-006)
+        id: tests
+        shell: bash
+        env:
+          TESTS_REPO: "${{ vars.PLUGIN_ACCEPTANCE_TESTS_REPO }}"
+          TESTS_REF: "${{ vars.PLUGIN_ACCEPTANCE_TESTS_REF }}"
+          HAS_KEY: "${{ secrets.PLUGIN_ACCEPTANCE_TESTS_DEPLOY_KEY != '' }}"
+          FORK_PR: "${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}"
+        run: |
+          set -euo pipefail
+          if [ -z "$TESTS_REPO" ] && [ -z "$TESTS_REF" ] && [ "${HAS_KEY:-false}" != true ]; then
+            echo "::warning::The locked Windows acceptance tests are not configured yet, so they are skipped (human decision 6EA3B1B1, ADR-F-006). The factory's own Windows checks still run."
+            echo "enabled=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$TESTS_REPO" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || { echo "::error::PLUGIN_ACCEPTANCE_TESTS_REPO must be owner/name"; exit 1; }
+          [[ "$TESTS_REF" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || { echo "::error::PLUGIN_ACCEPTANCE_TESTS_REF must be a full commit ID (40 or 64 hex), not a branch or tag"; exit 1; }
+          if [ "${HAS_KEY:-false}" != true ]; then
+            if [ "${FORK_PR:-false}" = true ]; then
+              echo "::warning::A pull request from a fork gets no secrets, so the locked Windows acceptance tests are skipped here; they run on the merge to main before any release."
+              echo "enabled=false" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::PLUGIN_ACCEPTANCE_TESTS_DEPLOY_KEY is not set, but the tests repository variables are"
+            exit 1
+          fi
+          echo "enabled=true" >>"$GITHUB_OUTPUT"
       - name: Check out this repository (SHA-256 objects, credentials not persisted)
         shell: bash
         env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: factory, FULL: "" }
-        run: |
-          set -euo pipefail
-          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
-          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
-          url="$GITHUB_SERVER_URL/$REPO.git"
-          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
-          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
-          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
-          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
-          git fetch -q --no-tags ${depth:-} origin "$REF"
-          git checkout -q --detach FETCH_HEAD
-      - name: Check out the plugin's acceptance tests (object format read from the remote)
-        shell: bash
-        env: { TOKEN: "${{ github.token }}", REPO: "${{ vars.TERK_PLUGIN_TESTS_REPO || 'andresaavik5/terk-claude-plugin' }}", REF: "${{ vars.TERK_PLUGIN_TESTS_REF || 'main' }}", DIR: plugin-tests, FULL: "" }
         run: |
           set -euo pipefail
           b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
@@ -278,10 +335,48 @@ jobs:
         run: |
           t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
           bash factory/tools/build-plugin/ci-install-scanners.sh "$t/scanner-plugin/software-factory"
+      # AFC715B4: the tests repository is private and this repository is public, so github.token cannot read it.
+      # A read-only deploy key of that one repository (ADR-F-006): it is written to a private temporary file that
+      # is removed when the step ends, never to argv or the log; GitHub's published host key is pinned.
+      - name: Fetch the locked acceptance tests (read-only deploy key, commit pinned; ADR-F-006)
+        if: steps.tests.outputs.enabled == 'true'
+        shell: bash
+        env:
+          REPO: "${{ vars.PLUGIN_ACCEPTANCE_TESTS_REPO }}"
+          REF: "${{ vars.PLUGIN_ACCEPTANCE_TESTS_REF }}"
+          DEPLOY_KEY: "${{ secrets.PLUGIN_ACCEPTANCE_TESTS_DEPLOY_KEY }}"
+          DIR: plugin-tests
+        run: |
+          set -euo pipefail
+          umask 077
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
+          d="$(mktemp -d "$t/tests-ssh.XXXXXX")"
+          trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" >"$d/key"
+          unset DEPLOY_KEY
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >"$d/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i '$d/key' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile='$d/known_hosts'"
+          case "${#REF}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::the ref is not a full commit ID"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "git@github.com:$REPO.git"
+          git fetch -q --no-tags --depth=1 origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$REF" ] || { echo "::error::the fetched commit is not PLUGIN_ACCEPTANCE_TESTS_REF"; exit 1; }
       - name: The acceptance tests are the locked ones
+        if: steps.tests.outputs.enabled == 'true'
         working-directory: plugin-tests
         run: shasum -a 256 -c tests/acceptance/.lock
+      # SEC-F-1 (gate 8): the checked-out tests get the same static scans as everything else (SMB-SUP-5), with the
+      # scanners the install step above put on the PATH. INCOMPLETE or a blocking finding fails the job.
+      - name: Static security scans of the locked tests (shared scan.mjs)
+        if: steps.tests.outputs.enabled == 'true'
+        run: |
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
+          rc=0
+          node factory/tools/security-scan/scan.mjs plugin-tests --out "$t/tests-scan" || rc=$?
+          cat "$t/tests-scan/SUMMARY.md" >>"$GITHUB_STEP_SUMMARY" || true
+          exit "$rc"
       - name: Plugin acceptance tests on Windows (build, hooks and guard, FR-015, preflight, decision trail)
+        if: steps.tests.outputs.enabled == 'true'
         working-directory: plugin-tests
         env: { FACTORY_DIR: "${{ github.workspace }}/factory" }
         run: |
@@ -541,9 +636,10 @@ jobs:
     # actor and the repository has one deploy key with write access (tools/build-plugin/check-rulesets.sh). The
     # workflow token stays read-only, so no other workflow or pull request can write those refs.
     # v4 (NFR-010): a Windows failure blocks the release like any other. v5 (FR-017 AC-7): so does a scanner
-    # install that fails on macOS (scanner-install-macos) or Windows (windows).
-    needs: [checks, windows, scanner-install-macos]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # install that fails on macOS (scanner-install-macos) or Windows (windows). Gate 8 ARCH-2: the macOS install
+    # may be skipped only when scanner-changes ran and found no scanner change; any other skip or failure stops it.
+    needs: [checks, windows, scanner-changes, scanner-install-macos]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.checks.result == 'success' && needs.windows.result == 'success' && needs.scanner-changes.result == 'success' && (needs.scanner-install-macos.result == 'success' || (needs.scanner-install-macos.result == 'skipped' && needs.scanner-changes.outputs.changed == 'false')) }}
     runs-on: ubuntu-latest
     environment: plugin-release
     timeout-minutes: 20

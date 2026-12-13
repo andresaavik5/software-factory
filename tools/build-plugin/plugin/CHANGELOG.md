@@ -16,6 +16,8 @@ automatic entry at the top. Planned changes are listed here by the maintainer wi
   starts without them) and, on Windows and macOS, offers to install them for you only, after you agree: gitleaks
   and trivy from their GitHub releases, each download checked against its expected SHA-256; semgrep in a private
   Python environment (Python 3.14 is installed first if needed). A new session finds them without any PATH change.
+- `/factory-preflight` ends with "Preflight passed with warnings" when it printed any warning, so a missing
+  scanner is not hidden behind a plain "passed".
 - Project names that Windows reserves (`con`, `prn`, `aux`, `nul`, `com1`-`com9`, `lpt1`-`lpt9`) are refused.
 - The release branch carries `.gitattributes` (`* -text`), so a Windows clone keeps the committed bytes.
 

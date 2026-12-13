@@ -70,11 +70,17 @@ how the hashes reach scanners.json (SEC-009), and how the stage 4a message point
 ## Consequences
 - No new runtime or npm dependency; curl, a SHA-256 tool, tar and Python's venv are already on both platforms.
 - Every scanner pin move asks each plugin user once to re-install (at most monthly). Old versions are removed.
-- **Open (needs a run on real machines or network):** the expected hashes are not in scanners.json yet. Until
-  `scanner-hashes.yml` (or a maintainer running `node tools/build-plugin/scanner-hashes.mjs --write` with network
-  access) fills them in on the iteration-8 branch, the install refuses to run (no hash, nothing installed) and two
-  acceptance tests fail. Not verified here: that semgrep 1.188.0 runs natively on the `windows-latest` runner and
-  finds its canary (A-33; if not, stop and ask the human), the exact Windows release asset names, `unzip` or
-  `tar.exe` on the runner, the runner's Python (the CI script falls back to its tool cache), and that the workflow
-  token may start factory-ci with `gh workflow run`.
-- macOS runner minutes are billed at a higher rate; the job runs on every pull request and push to main.
+- The expected hashes for gitleaks 8.30.1 and trivy 0.77.0 are in scanners.json and its template copy (commit
+  1547eb8, filled from the releases' checksums files under human decision D00D2BD7). Later pin moves get theirs
+  from `scanner-hashes.yml`. Since iteration 9 (gate 8 ARCH-3) that workflow runs once per branch at a time
+  (`concurrency`), and a run that finds the same hashes already on the branch stops without pushing, so the
+  Renovate push and its pull request no longer race.
+- **Open (needs a run on real machines or network):** that semgrep 1.188.0 runs natively on the `windows-latest`
+  runner and finds its canary (A-33; if not, stop and ask the human), the exact Windows release asset names,
+  `unzip` or `tar.exe` on the runner, the runner's Python (the CI script falls back to its tool cache), and that
+  the workflow token may start factory-ci with `gh workflow run`.
+- macOS runner minutes are billed at a higher rate. Since iteration 9 (gate 8 ARCH-2) `scanner-install-macos`
+  runs only when the new `scanner-changes` job finds a change to the scanner pins, the install commands, the
+  preflight, the plugin's scripts or hooks, the build or `ci.yml` (`tools/build-plugin/scanner-files-changed.sh`,
+  which answers "run" whenever it cannot tell). `plugin-release` accepts the job as skipped only when
+  `scanner-changes` succeeded and reported no change. The `windows` job still runs the install every time.
