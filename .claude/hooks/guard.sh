@@ -112,7 +112,7 @@ norm_r() {
   [[ "$p" != /* ]] && p="$2/$p"
   case $- in *f*) f=1 ;; esac
   set -f
-  local IFS=/
+  local IFS=/  # nosemgrep: bash.lang.security.ifs-tampering.ifs-tampering -- function-local IFS (local), restored on return
   for x in $p; do
     if [[ -n "$SF_WIN" ]]; then
       case "$x" in
@@ -165,10 +165,10 @@ canon_cmd() {
   local re='^([^/]*[<>|&;("'"'"'=])?([^<>|&;()"'"'"']*/[^<>|&;()"'"'"']*)(.*)$'
   case $- in *f*) f=1 ;; esac
   set -f
-  local IFS=$'\n'
+  local IFS=$'\n'  # nosemgrep: bash.lang.security.ifs-tampering.ifs-tampering -- function-local IFS (local), restored on return
   lines=($1)
   for line in "${lines[@]}"; do
-    IFS=$' \t'
+    IFS=$' \t'  # nosemgrep: bash.lang.security.ifs-tampering.ifs-tampering -- the function-local IFS declared above, restored on return
     words=($line)
     for ((i = 0; i < ${#words[@]}; i++)); do
       w="${words[i]}"
@@ -516,7 +516,7 @@ scan_cmd() {
     if [[ "$mode" == names ]]; then
       # A glob component that can match .claude (.c*, .cla?de) counts as naming it.
       if [[ "$t" == *[*?[]* ]]; then
-        local IFS=/ x
+        local IFS=/ x  # nosemgrep: bash.lang.security.ifs-tampering.ifs-tampering -- function-local IFS (local), restored on return
         for x in $t; do
           [[ "$x" == .*[*?[]* ]] && [[ .claude == $x ]] && { set +f; return 0; }
         done
@@ -675,6 +675,23 @@ if [[ "$agent" != "test-designer" ]]; then
   if $is_write && [[ "$lpath" == */tests/acceptance/* ]]; then block "only the test-designer may write acceptance tests"; fi
   if [[ "$tool" == "Bash" ]] && grep -q 'tests/acceptance' <<<"$lcmd" && mutates; then block "only the test-designer may modify acceptance tests"; fi
 fi
+
+# ---------- Static scan results and the test-database administrator URL (SMB-SUP-5, least privilege) ----------
+# Scan results are written only by tools/security-scan/scan.mjs (run by the orchestrator, and by the approval gate
+# into scans/gate/); no agent edits them. Its manifest hashes every output, so a change is also caught by --verify.
+# Matched on the canonical path, so a backslash or mixed-case path on Windows counts too (v4).
+if $is_write && [[ "$lpath" =~ /\.factory/iterations/[0-9]+/scans/ ]]; then
+  block "scan results are written only by tools/security-scan/scan.mjs; agents may not edit them"
+fi
+# Reviewers and the gate use the reviewer database role (test-db-url-review), never the administrator URL.
+case "$agent" in
+  *-reviewer|approval-gate)
+    adm_re='test-db-url([^-a-zA-Z0-9_]|$)'
+    case "$tool" in
+      Read|Grep|Glob|NotebookRead) grep -Eq "$adm_re" <<<"$read_path" && block "reviewers and the gate use ~/.config/software-factory/test-db-url-review, not the administrator URL" ;;
+      Bash) grep -Eq "$adm_re" <<<"$cmd" && block "reviewers and the gate use ~/.config/software-factory/test-db-url-review, not the administrator URL" ;;
+    esac ;;
+esac
 
 # ---------- Role rules ----------
 if $is_write && [[ "$lpath" == */tests/acceptance/.lock ]] && [[ "$agent" != "test-designer" ]]; then

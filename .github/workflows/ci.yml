@@ -13,6 +13,9 @@ on:
   # the checks (the Desktop check gate included) run on exactly the ref that would reach main (ARCH-1).
   push: { branches: [main, "renovate/**"], tags: ["v*"] }
   pull_request:
+  # scanner-hashes.yml commits the expected scanner archive hashes to a branch with the workflow token, which starts
+  # no new run; it starts this workflow on that branch instead (terk-claude-plugin SEC-009, NFR-001).
+  workflow_dispatch:
 permissions:
   contents: read
 
@@ -49,17 +52,32 @@ jobs:
       - name: Factory plugin builds (references, no terminal, constitution, versions, gitleaks; ADR-F-005)
         shell: bash
         env:
-          GITLEAKS_VERSION: v8.24.0
+          GITLEAKS_VERSION: v8.30.1
         run: |
           set -euo pipefail
           # Pinned gitleaks module version, verified against the Go checksum database (sum.golang.org); Renovate-managed.
           go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
           export PATH="$(go env GOPATH)/bin:$PATH"
           node tools/build-plugin/build.mjs --out dist/plugin
-      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
-        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
-      - name: Semgrep SAST (explicit rule packs, fails on findings)
-        run: pipx run semgrep==1.188.0 scan --metrics=off --error --config p/javascript --config p/nodejs --config p/owasp-top-ten --config p/secrets --config .semgrep/bash.yml --config p/dockerfile --config p/github-actions bin lib tools images .claude/hooks .github
+      # SMB-SUP-5: the same static scans as the factory's security review and approval gate: one script, one list
+      # of scanners, versions and rules (tools/security-scan/scanners.json). The job fails when any scanner is
+      # missing, at another version, misses its planted canary, or reports a blocking finding.
+      - name: Install the pinned scanners (versions from tools/security-scan/scanners.json)
+        shell: bash
+        run: |
+          set -euo pipefail
+          v() { node -p "require('./tools/security-scan/scanners.json').scanners['$1'].version"; }
+          pipx install "semgrep==$(v semgrep)"
+          go install "github.com/zricethezav/gitleaks/v8@v$(v gitleaks)"
+          go install "github.com/aquasecurity/trivy/cmd/trivy@v$(v trivy)"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Static security scans (semgrep, gitleaks, trivy)
+        shell: bash
+        run: |
+          rc=0
+          node tools/security-scan/scan.mjs . --out "$RUNNER_TEMP/security-scan" || rc=$?
+          cat "$RUNNER_TEMP/security-scan/SUMMARY.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
       # terk-claude-plugin FR-009 AC-3/AC-4, A-19, NFR-001, ARCH-1: a move of the supported Claude Code version to a
       # new minor or major line needs a passed Desktop check record for that line before it can merge, so main always stays releasable. The published release
       # is read-only input here; before the first release there is none and the release job gates instead.
@@ -139,6 +157,50 @@ jobs:
           npm run test:acceptance:workbench
         env: { VAIVA_FACTORY_DIR: "${{ github.workspace }}/factory" }
 
+  scanner-install-macos:
+    # terk-claude-plugin FR-017 AC-7, NFR-010 (v5, ADR-F-007): the scanner install on a clean hosted macOS runner
+    # (Apple silicon). The Windows half runs in the windows job. The plugin release needs both, so a scanner pin or
+    # an install command that does not work on a supported platform never reaches users.
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run: { shell: bash }
+    steps:
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: factory, FULL: "" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "26" }
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with: { go-version: "1.27.5", cache: false }
+      # FR-017 AC-7 (v5): the plugin's own scanner install, from scratch, as a user gets it after saying yes in
+      # /factory-preflight: semgrep (private venv, pip --only-binary), gitleaks and trivy (GitHub release archive,
+      # SHA-256 checked against scanners.json). Then the preflight must report the three pinned versions and the
+      # plugin's scan.mjs, in a new workspace session, must detect each scanner's canary. Runs before anything puts a
+      # scanner on the PATH. The build's own secret scan uses a gitleaks kept off the PATH.
+      - name: Build the plugin for the scanner install (gitleaks for the build only, not on the PATH)
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
+          v="$(node -p "require('./factory/tools/security-scan/scanners.json').scanners.gitleaks.version")"
+          GOBIN="$t/build-gitleaks" go install "github.com/zricethezav/gitleaks/v8@v$v"
+          PATH="$t/build-gitleaks:$PATH" node factory/tools/build-plugin/build.mjs --out "$t/scanner-plugin"
+      - name: Install semgrep, gitleaks and trivy with the commands the preflight prints, then the preflight and scan.mjs canaries
+        run: |
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
+          bash factory/tools/build-plugin/ci-install-scanners.sh "$t/scanner-plugin/software-factory"
+
   windows:
     # terk-claude-plugin NFR-010, FR-015 (v4, ADR-F-006): the plugin's build checks, hook and guard tests, the FR-015
     # Windows tests, the preflight tests and the decision-trail tests on GitHub's hosted Windows runner, under Git
@@ -151,7 +213,6 @@ jobs:
     defaults:
       run: { shell: bash }
     env:
-      GITLEAKS_VERSION: v8.24.0
       JQ_WINDOWS_VERSION: "1.8.1"
     steps:
       - name: Keep committed line endings (no CRLF conversion in checkouts)
@@ -192,17 +253,31 @@ jobs:
         with: { node-version: "26" }
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with: { go-version: "1.27.5", cache: false }
-      - name: Tools (gitleaks as a pinned Go module; jq from the image, or a pinned jq when it is missing or too old)
+      - name: Tools (jq from the image, or a pinned jq when it is missing or too old; gitleaks comes from the scanner install)
         run: |
           set -euo pipefail
-          go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
-          echo "$(go env GOPATH)\\bin" >> "$GITHUB_PATH"
           min="$(sed -n 's/^MIN_JQ_WINDOWS=//p' factory/tools/build-plugin/plugin/scripts/minimum-versions)"
           have="$(jq --version 2>/dev/null | sed 's/^jq-//' || true)"
           if [ -z "$have" ] || [ "$(printf '%s\n%s\n' "$min" "$have" | sort -V | head -n1)" != "$min" ]; then
             choco install jq --version="$JQ_WINDOWS_VERSION" -y --no-progress
           fi
           bash --version | head -n1; git --version; jq --version; node --version
+      # FR-017 AC-7 (v5): the plugin's own scanner install, from scratch, as a user gets it after saying yes in
+      # /factory-preflight: semgrep (private venv, pip --only-binary), gitleaks and trivy (GitHub release archive,
+      # SHA-256 checked against scanners.json). Then the preflight must report the three pinned versions and the
+      # plugin's scan.mjs, in a new workspace session, must detect each scanner's canary. Runs before anything puts a
+      # scanner on the PATH. The build's own secret scan uses a gitleaks kept off the PATH.
+      - name: Build the plugin for the scanner install (gitleaks for the build only, not on the PATH)
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
+          v="$(node -p "require('./factory/tools/security-scan/scanners.json').scanners.gitleaks.version")"
+          GOBIN="$t/build-gitleaks" go install "github.com/zricethezav/gitleaks/v8@v$v"
+          PATH="$t/build-gitleaks:$PATH" node factory/tools/build-plugin/build.mjs --out "$t/scanner-plugin"
+      - name: Install semgrep, gitleaks and trivy with the commands the preflight prints, then the preflight and scan.mjs canaries
+        run: |
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
+          bash factory/tools/build-plugin/ci-install-scanners.sh "$t/scanner-plugin/software-factory"
       - name: The acceptance tests are the locked ones
         working-directory: plugin-tests
         run: shasum -a 256 -c tests/acceptance/.lock
@@ -465,8 +540,9 @@ jobs:
     # release deploy key, held only as that environment's secret. Deploy keys are the rulesets' only bypass
     # actor and the repository has one deploy key with write access (tools/build-plugin/check-rulesets.sh). The
     # workflow token stays read-only, so no other workflow or pull request can write those refs.
-    # v4 (NFR-010): a Windows failure blocks the release like any other.
-    needs: [checks, windows]
+    # v4 (NFR-010): a Windows failure blocks the release like any other. v5 (FR-017 AC-7): so does a scanner
+    # install that fails on macOS (scanner-install-macos) or Windows (windows).
+    needs: [checks, windows, scanner-install-macos]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: plugin-release
@@ -477,7 +553,7 @@ jobs:
       id-token: write
     env:
       GITSIGN_VERSION: v0.13.0
-      GITLEAKS_VERSION: v8.24.0
+      GITLEAKS_VERSION: v8.30.1
     defaults:
       run: { shell: bash }
     steps:

@@ -170,7 +170,8 @@ function build(name, overviewPath) {
   for (const rr of R.risks) {
     const ids = new Set([...(rr.text + ' ' + rr.title).matchAll(HEX), ...rr.heading.matchAll(HEX)].map((m) => m[0]));
     const ds = [...ids].map(find).filter(Boolean);
-    for (const d of all) if (d.actor === 'human' && new RegExp(`\\b${rr.id}\\b`).test(`${d.decision} ${d.rationale}`) && !ds.includes(d)) ds.push(d);
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- rr.id is parsed as RR-\d+ (parse.mjs) and every regex metacharacter is escaped as well
+    for (const d of all) if (d.actor === 'human' && new RegExp(`\\b${rr.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(`${d.decision} ${d.rationale}`) && !ds.includes(d)) ds.push(d);
     rr.accepted = /accept/i.test(rr.heading + ' ' + rr.title + ' ' + rr.text) || ds.length > 0;
     rr.decisions = ds.sort((a, b) => String(a.ts).localeCompare(String(b.ts))).map(brief);
     delete rr.heading;

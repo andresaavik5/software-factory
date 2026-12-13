@@ -1,34 +1,33 @@
 #!/usr/bin/env bash
 # Factory preflight (FR-002, NFR-005, NFR-006): lists the required tools with their versions, checks the declared
-# minimum versions (scripts/minimum-versions), warns about missing optional tools and states the minimum Claude
-# Code version. Platforms (v4): macOS, Linux and Windows 11 on x64 through Git for Windows; Windows on Arm is
+# minimum versions (scripts/minimum-versions), checks the static scanners against the pinned versions (v5), warns
+# about missing optional tools and states the minimum Claude Code version. Platforms (v4): macOS, Linux and Windows 11 on x64 through Git for Windows; Windows on Arm is
 # warned about as untested.
 # Exit 0 = ready (warnings allowed), 1 = something required is missing or too old. Compatible with macOS bash 3.2
 # and the bash 5 of Git for Windows.
 # Reads nothing but the tools' version output, the platform (uname, OS and PROCESSOR_* variables) and this
 # plugin's own files; writes nothing. It never downloads or installs anything (SEC-005): it prints the pinned
-# install command, and /factory-preflight asks the user before Claude runs it (FR-002 AC-5).
+# install commands, and /factory-preflight asks the user before Claude runs them (FR-002 AC-5, FR-017 AC-1).
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 min_claude="$(cat "$here/claude-code-version" 2>/dev/null)"
 min_claude="${min_claude:-unknown}"
-# Minimum versions, declared once (NFR-005).
-MIN_NODE_MAJOR=26 MIN_JQ_WINDOWS=1.7.1 MIN_GIT_FOR_WINDOWS=2.50.1
-while IFS='=' read -r k v; do
-  v="${v%$'\r'}"
-  case "$k" in MIN_NODE_MAJOR | MIN_JQ_WINDOWS | MIN_GIT_FOR_WINDOWS) [[ "$v" =~ ^[0-9][0-9.]*$ ]] && printf -v "$k" '%s' "$v" ;; esac
-done <"$here/minimum-versions" 2>/dev/null
+# Minimum versions, declared once in scripts/minimum-versions (NFR-005); the scanner helpers are shared with the
+# install command and the SessionStart hook (scripts/scanners.sh).
+MIN_NODE_MAJOR=26 MIN_JQ_WINDOWS=1.7.1 MIN_GIT_FOR_WINDOWS=2.50.1 MIN_PYTHON=3.11 PYTHON_VERSION=3
+. "$here/scanners.sh"
+sf_read_minimums
 failed=0
 
 say() { printf '%s\n' "$*"; }
 version_of() { "$@" 2>&1 | grep -Eo '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1; }
 # ver_ge <a> <b>: version a >= version b (numeric, up to three parts).
 ver_ge() {
-  local IFS=. i
-  local -a a b
-  a=($1) b=($2)
+  local a="$1." b="$2." i x y
   for i in 0 1 2; do
-    ((${a[i]:-0} > ${b[i]:-0})) && return 0
-    ((${a[i]:-0} < ${b[i]:-0})) && return 1
+    x="${a%%.*}" y="${b%%.*}"
+    a="${a#*.}" b="${b#*.}"
+    ((${x:-0} > ${y:-0})) && return 0
+    ((${x:-0} < ${y:-0})) && return 1
   done
   return 0
 }
@@ -63,6 +62,7 @@ esac
 JQ_PAGE=https://jqlang.org/download/
 NODE_PAGE=https://nodejs.org/en/download
 GIT_PAGE=https://gitforwindows.org
+PYTHON_PAGE=https://www.python.org/downloads
 hint() {
   case "$platform:$1" in
     windows:jq) say "     install: winget install --exact --id jqlang.jq   (download page: $JQ_PAGE)" ;;
@@ -81,7 +81,6 @@ hint() {
       fi
       ;;
     macos:git) say "     install: xcode-select --install (Apple's command line tools include git)" ;;
-    macos:*) [[ "$has_brew" == 1 ]] && say "     install: brew install $1" || say "     install: see the tool's download page" ;;
     *:jq) say "     install: sudo apt-get install jq (Debian/Ubuntu) or sudo dnf install jq (Fedora)   (download page: $JQ_PAGE)" ;;
     *:node) say "     install: Node.js ${MIN_NODE_MAJOR} LTS from your package manager or $NODE_PAGE" ;;
     *:git) say "     install: sudo apt-get install git (Debian/Ubuntu) or sudo dnf install git (Fedora)" ;;
@@ -136,16 +135,90 @@ if command -v node >/dev/null 2>&1; then
 fi
 
 # ---------- optional tools ----------
-for t in gh semgrep gitleaks trivy syft cosign; do
+for t in gh syft cosign; do
   if command -v "$t" >/dev/null 2>&1; then
     v="$(version_of "$t" --version)"
     [[ -z "$v" ]] && v="$(version_of "$t" version)"
     say "ok   $t ${v:-installed} (optional)"
   else
-    say "warn $t not found (optional; the reviewers use it when present)."
-    hint "$t"
+    say "warn $t not found (optional; the factory works without it and does not install it for you)."
   fi
 done
+
+# ---------- static scanners (FR-002 AC-3, FR-017; requirements v5) ----------
+# The static scan stage needs semgrep, gitleaks and trivy at exactly the versions pinned in the plugin's
+# tools/security-scan/scanners.json (A-30): without them no review starts. Missing or different is a warning here,
+# so the requirements and test stages can still run. The scanners installed for this user (install-scanner.sh) are
+# looked up first, as a new session sees them (scanner-path.sh). On macOS and Windows the preflight prints one
+# pinned install command per scanner; /factory-preflight asks the user once before Claude runs them. It never runs
+# them itself, and it asks Python only for its version (SEC-005).
+sf_platform
+scanner_root="$(sf_scanner_root)"
+sp="$(sf_scanner_path)"
+[[ -n "$sp" ]] && PATH="$sp:$PATH"
+plugin_root="$(cd "$here/.." && pwd)"
+# On Windows the command is printed with a C:/… path, which Git Bash and Windows programs both understand.
+print_root="$(cygpath -m "$plugin_root" 2>/dev/null)" || print_root=""
+[[ -n "$print_root" ]] || print_root="$plugin_root"
+need=""
+for t in $SF_SCANNERS; do
+  want="$(sf_pin "$t")"
+  va=--version
+  [[ "$t" == gitleaks ]] && va=version
+  if command -v "$t" >/dev/null 2>&1; then
+    v="$(version_of "$t" "$va")"
+    if [[ -n "$want" && "$v" == "$want" ]]; then
+      say "ok   $t $v (static scans, pinned version)"
+      continue
+    fi
+    say "warn $t ${v:-?} is installed, but the static scans need $t ${want:-at the pinned version}: no review can start until $t ${want} is installed."
+  else
+    say "warn $t not found: the static scans need $t ${want:-at the pinned version}; no review can start until it is installed."
+  fi
+  need="$need $t"
+done
+if [[ -n "$need" ]]; then
+  case "$SF_OS" in
+    macos | windows)
+      say "     install: /factory-preflight can install the pinned versions for you, for this user only, into"
+      say "     $scanner_root (one folder per tool and version; no administrator rights, no PATH or settings change)."
+      if [[ " $need " == *" semgrep "* ]] && ! sf_find_python >/dev/null 2>&1; then
+        say "     semgrep needs Python ${MIN_PYTHON} or newer, and none was found on PATH. Install Python ${PYTHON_VERSION} first:"
+        if [[ "$SF_OS" == windows ]]; then
+          say "     install Python: winget install --exact --id Python.Python.${PYTHON_VERSION} --scope user   (download page: $PYTHON_PAGE/windows/)"
+        elif [[ "$has_brew" == 1 ]]; then
+          say "     install Python: brew install python@${PYTHON_VERSION}   (download page: $PYTHON_PAGE/macos/)"
+        else
+          say "     install Python: the Python ${PYTHON_VERSION} macOS installer (.pkg) from $PYTHON_PAGE/macos/. Check it first with"
+          say "     pkgutil --check-signature <file>.pkg: it must be signed with the Developer ID Installer certificate of the"
+          say "     Python Software Foundation; delete the file if it is not, otherwise open it in the macOS Installer."
+        fi
+      fi
+      for t in $need; do
+        say "     install $t $(sf_pin "$t"): bash '$print_root/scripts/install-scanner.sh' $t"
+      done
+      ;;
+    *)
+      say "     install (Linux, do it yourself): put each scanner at the pinned version on your PATH, for example in"
+      say "     $scanner_root. Check every download against the SHA-256 below before you unpack it."
+      for t in $need; do
+        want="$(sf_pin "$t")"
+        case "$t" in
+          semgrep)
+            say "     semgrep $want: python3 -m venv $scanner_root/semgrep/$want/venv"
+            say "       then: $scanner_root/semgrep/$want/venv/bin/pip install --only-binary :all: semgrep==$want"
+            say "       and put $scanner_root/semgrep/$want/venv/bin/semgrep on your PATH (Python ${MIN_PYTHON} or newer)."
+            ;;
+          *)
+            h="$(sf_hash "$t" "$SF_KEY")"
+            say "     $t $want: $(sf_release_url "$t" "$want")$(sf_asset "$t" "$want" "$SF_KEY")"
+            say "       expected SHA-256: ${h:-not in scanners.json for $SF_KEY: compare with the checksums file of the release}"
+            ;;
+        esac
+      done
+      ;;
+  esac
+fi
 
 say "info Claude Code: minimum supported version $min_claude. Compare with the version Claude Code shows"
 say "     (claude --version in a terminal; the Claude desktop app's Code tab uses the same engine)."

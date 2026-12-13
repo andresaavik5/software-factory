@@ -1,0 +1,68 @@
+{
+  "$comment": "The one list of static security scanners, their pinned versions and their rules (SMB-SUP-5, SMB-DEP-3). Read by tools/security-scan/scan.mjs, which the orchestrator runs before the stage 4 reviews, the approval gate re-runs, and project and factory CI run. Change it only through a factory pull request. Renovate moves the versions (group security-scanners), and tests/unit/security-scan.test.mjs keeps every other copy of these pins equal to them.",
+  "version": 1,
+  "min_release_age_days": 3,
+  "scan_tree": {
+    "$comment": "What is scanned: the files git would commit (tracked, plus untracked files that are not ignored), minus these paths. The same rule locally and in CI.",
+    "exclude": [
+      ".factory"
+    ]
+  },
+  "scanners": {
+    "semgrep": {
+      "version": "1.188.0",
+      "required": true,
+      "rulesets": [
+        "p/default",
+        "p/owasp-top-ten",
+        "p/secrets",
+        "p/supply-chain",
+        "p/javascript",
+        "p/typescript",
+        "p/nodejs",
+        "p/nodejsscan",
+        "p/java",
+        "p/dockerfile",
+        "p/github-actions"
+      ],
+      "local_rules_dir": ".semgrep",
+      "excluded_rules": [
+        {
+          "id": "package_managers.npm.npm-missing-minimum-release-age.npm-missing-minimum-release-age",
+          "reason": "Demands 7 days; the factory policy is 3 days (SMB-DEP-8, human decision 2026-12-13). Replaced by the scan's own check release-age-npm, which enforces at least 3."
+        },
+        {
+          "id": "package_managers.renovate.renovate-missing-minimum-release-age.renovate-missing-minimum-release-age",
+          "reason": "Demands 7 days; the factory policy is 3 days (SMB-DEP-8, human decision 2026-12-13). Replaced by the scan's own check release-age-renovate, which enforces at least 3."
+        }
+      ],
+      "blocking_severities": [
+        "ANY"
+      ]
+    },
+    "gitleaks": {
+      "version": "8.30.1",
+      "required": true,
+      "blocking_severities": [
+        "ANY"
+      ]
+    },
+    "trivy": {
+      "version": "0.77.0",
+      "required": true,
+      "scanners": "vuln,misconfig,secret",
+      "blocking_severities": [
+        "HIGH",
+        "CRITICAL"
+      ]
+    },
+    "npm-audit": {
+      "version": "any",
+      "required": "when package-lock.json exists",
+      "blocking_severities": [
+        "high",
+        "critical"
+      ]
+    }
+  }
+}

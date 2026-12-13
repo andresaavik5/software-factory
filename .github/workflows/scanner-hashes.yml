@@ -1,0 +1,61 @@
+name: scanner-hashes
+# terk-claude-plugin SEC-009 (v5, human decision 67A2CACC, ADR-F-007): when a branch moves a scanner pin in
+# tools/security-scan/scanners.json (Renovate's security-scanners group, at most monthly), this workflow reads the
+# gitleaks and trivy releases' checksums files and writes the expected SHA-256 of each platform's archive next to
+# the pin, in scanners.json and its unchanged template copy. Nobody types a hash in. It commits them to the same
+# branch and starts factory-ci there (a push made with the workflow token starts no workflow by itself).
+# Every action is pinned by full commit SHA (SMB-SUP-4). The checkout is the same plain-git step as in ci.yml (this
+# repository uses SHA-256 objects); the token reaches git only through GIT_CONFIG_* in each step's environment.
+on:
+  push:
+    branches: ["renovate/**"]
+    paths: ["tools/security-scan/scanners.json"]
+  pull_request:
+    paths: ["tools/security-scan/scanners.json", "templates/project/.github/security-scan/scanners.json"]
+permissions:
+  contents: read
+
+jobs:
+  fill:
+    # Same-repository branches only: a fork's pull request gets no write token.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Check out the branch (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.event.pull_request.head.sha || github.sha }}", DIR: ".", FULL: "" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "26" }
+      - name: Expected hashes from the releases' checksums files into scanners.json (both copies)
+        run: node tools/build-plugin/scanner-hashes.mjs --write
+      - name: Commit them to the same branch and start factory-ci there
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", GH_TOKEN: "${{ github.token }}", BRANCH: "${{ github.head_ref || github.ref_name }}" }
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- tools/security-scan/scanners.json templates/project/.github/security-scan/scanners.json; then
+            echo "The expected hashes already match the releases."
+            exit 0
+          fi
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          git add tools/security-scan/scanners.json templates/project/.github/security-scan/scanners.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Scanner archive hashes for the new pins (from the releases' checksums files, SEC-009)"
+          git push -q origin "HEAD:refs/heads/$BRANCH"
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"

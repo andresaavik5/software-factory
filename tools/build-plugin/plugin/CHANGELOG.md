@@ -12,6 +12,10 @@ automatic entry at the top. Planned changes are listed here by the maintainer wi
   let through. `/factory-new` and `/factory-run` check that the guard is running before they write anything.
 - `/factory-preflight` supports Windows, checks the minimum Git for Windows, jq and Node.js versions, and offers
   to install what is missing (winget on Windows, Homebrew or the Node.js installer on macOS) only after you agree.
+- `/factory-preflight` checks semgrep, gitleaks and trivy against the versions the static scans pin (no review
+  starts without them) and, on Windows and macOS, offers to install them for you only, after you agree: gitleaks
+  and trivy from their GitHub releases, each download checked against its expected SHA-256; semgrep in a private
+  Python environment (Python 3.14 is installed first if needed). A new session finds them without any PATH change.
 - Project names that Windows reserves (`con`, `prn`, `aux`, `nul`, `com1`-`com9`, `lpt1`-`lpt9`) are refused.
 - The release branch carries `.gitattributes` (`* -text`), so a Windows clone keeps the committed bytes.
 

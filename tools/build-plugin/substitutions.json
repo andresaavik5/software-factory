@@ -4,6 +4,7 @@
   { "from": ".claude/agents/", "to": "${CLAUDE_PLUGIN_ROOT}/agents/" },
   { "from": "tools/factory-status/", "to": "${CLAUDE_PLUGIN_ROOT}/tools/factory-status/" },
   { "from": "tools/requirements-review/", "to": "${CLAUDE_PLUGIN_ROOT}/tools/requirements-review/" },
+  { "from": "tools/security-scan/", "to": "${CLAUDE_PLUGIN_ROOT}/tools/security-scan/" },
   { "from": "templates/", "to": "${CLAUDE_PLUGIN_ROOT}/templates/" },
   { "from": "`standards/", "to": "`${CLAUDE_PLUGIN_ROOT}/standards/" },
   { "from": "`platform/`", "to": "`${CLAUDE_PLUGIN_ROOT}/platform/`" },

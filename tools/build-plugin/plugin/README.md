@@ -70,9 +70,10 @@ Open Claude Code (or the desktop app's Code tab) in the folder you want to work 
 
     /factory-preflight
 
-It lists bash, jq, git and Node.js with their versions (on Windows also Git for Windows), warns about missing optional scanners
-(gh, semgrep, gitleaks, trivy, syft, cosign) and states the minimum Claude Code version. Install
-anything it reports as missing before you start.
+It lists bash, jq, git and Node.js with their versions (on Windows also Git for Windows), checks semgrep,
+gitleaks and trivy against the versions the static scans need (the reviews do not start without them) and offers
+to install them, warns about missing optional tools (gh, syft, cosign) and states the minimum Claude Code version.
+Install anything it reports as missing or at another version before you start.
 
 ## 3. Your first project
 In an empty folder (or any folder you keep your factory projects in):
@@ -113,11 +114,14 @@ changes, a maintainer first checks the release in the Claude desktop app. To get
     claude plugin marketplace update terk
     claude plugin update software-factory@terk
 
-Then restart Claude Code. Your projects are not touched by an update.
+Then restart Claude Code. Your projects are not touched by an update. When an update moves the security
+scanners to newer versions (at most once a month), `/factory-preflight` offers to install them again.
 
 ## 5. Uninstall
 
     claude plugin uninstall software-factory@terk
     claude plugin marketplace remove terk
 
-Your projects under `projects/` stay where they are.
+Your projects under `projects/` stay where they are. The security scanners that `/factory-preflight`
+installed for you stay too; to remove them, delete `~/.local/share/software-factory/scanners` (macOS, Linux) or
+`%LOCALAPPDATA%\software-factory\scanners` (Windows).
