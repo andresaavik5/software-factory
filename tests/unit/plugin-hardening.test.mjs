@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { assertSafeOut } from "../../tools/build-plugin/build.mjs";
-import { desktopCheckProblem } from "../../tools/build-plugin/release.mjs";
+import { desktopCheckProblem, minorLine } from "../../tools/build-plugin/release.mjs";
 import { safeWriteFile } from "../../tools/workspace.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -449,13 +449,28 @@ describe("release gate and build output (FR-009 AC-3, FR-011 AC-3, CODE-2)", () 
     return R;
   }
   const good = { claudeCode: "2.1.1", result: "passed", decision: "ABC", date: "2026-12-12" };
-  test("only a passed record for exactly that version, with a decision ID, unlocks the release", () => {
+  test("only a passed record in the version's minor line, with a decision ID, unlocks the release (A-19)", () => {
     assert.equal(desktopCheckProblem(checks(good), "2.1.1"), null);
-    assert.match(desktopCheckProblem(checks(null), "2.1.1"), /no Desktop check record.*2\.1\.1/);
+    assert.equal(desktopCheckProblem(checks(good), "2.1.346"), null, "a record covers its whole minor line");
+    assert.equal(desktopCheckProblem(checks(good), "2.1.0-rc.2"), null, "pre-release suffixes are ignored");
+    assert.match(desktopCheckProblem(checks(null), "2.1.1"), /no passed Desktop check record for the 2\.1\.x line/);
     assert.match(desktopCheckProblem(checks({ ...good, result: "failed" }), "2.1.1"), /did not pass/);
     assert.match(desktopCheckProblem(checks({ ...good, decision: " " }), "2.1.1"), /no human decision/);
     assert.match(desktopCheckProblem(checks({ ...good, decision: undefined }), "2.1.1"), /no human decision/);
-    assert.match(desktopCheckProblem(checks({ ...good, claudeCode: "2.1.2" }), "2.1.1"), /not 2\.1\.1/);
+    assert.match(desktopCheckProblem(checks({ ...good, claudeCode: "2.1.2" }), "2.1.1"), /not 2\.1\.1/, "file name and claudeCode must agree");
+    assert.match(desktopCheckProblem(checks(good), "2.2.0"), /2\.2\.x line/, "another minor line does not count");
+    assert.match(desktopCheckProblem(checks(good), "3.1.0"), /3\.1\.x line/, "another major line does not count");
+  });
+  test("a line-named record (claude-code-2.2.x.json) covers its line", () => {
+    const R = checks(null);
+    writeFileSync(join(R, "tools/build-plugin/desktop-checks/claude-code-2.2.x.json"), JSON.stringify({ ...good, claudeCode: "2.2.x" }));
+    assert.equal(desktopCheckProblem(R, "2.2.9"), null);
+    assert.match(desktopCheckProblem(R, "2.3.0"), /2\.3\.x line/);
+  });
+  test("minorLine keeps major.minor only", () => {
+    assert.equal(minorLine("2.1.346"), "2.1");
+    assert.equal(minorLine("2.2.0-rc.1"), "2.2");
+    assert.equal(minorLine("2.2.x"), "2.2");
   });
   test("the build refuses to replace the repository, a folder above it, or a non-empty folder that is not a build", () => {
     assert.throws(() => assertSafeOut(ROOT, ROOT), /repository or a folder above/);

@@ -1,5 +1,5 @@
 # ADR-F-005: The factory as a Claude Code plugin, built from this repository
-Date: 2026-12-12 (amended in iteration 2 for requirements v2, in iteration 3 for the gate's rework items 1-6, in iteration 4 for option A of the iteration 3 escalation, human decision DB3141B6, in iteration 5 for the iteration 4 gate's rework items 1-5, human decision B37D0560, and at release of iteration 5 to state the guard's known gaps and the human's risk acceptance, human decisions 8680C1BF and 37773C57) · Author (agent): developer · Status: accepted · Requirement IDs: terk-claude-plugin FR-001 to FR-014, NFR-001, NFR-002, NFR-005, NFR-008, SEC-002, SEC-004, SEC-006, SEC-007, A-06, A-07, A-09, A-10 · Decisions: 6472DDD0, 4BC6733B, A032B98A, 63622199, F1A191C6; iteration 2: 83C8F726 (human, release model), 427E45BB, 41CA3508, 9CC07B79, 7B2B5269, F4088106, 8AE1FB4F, 3AD05794, EB1D2125; iteration 3: 7217B26E, 4CEF9DF0, 7C42F9A8, 4E9CA628, 546885B7, 6B2D7463; iteration 4: DB3141B6 (human) and the developer decisions of iteration 4; iteration 5: B37D0560 (human) and the developer decisions of iteration 5; release of iteration 5: 8680C1BF and 37773C57 (human, risk acceptance)
+Date: 2026-12-12 (amended in iteration 2 for requirements v2, in iteration 3 for the gate's rework items 1-6, in iteration 4 for option A of the iteration 3 escalation, human decision DB3141B6, in iteration 5 for the iteration 4 gate's rework items 1-5, human decision B37D0560, and at release of iteration 5 to state the guard's known gaps and the human's risk acceptance, human decisions 8680C1BF and 37773C57, and in iteration 6 for requirements v3, the Desktop check per Claude Code minor line, human decision D0D8E3B1, and for SHA-256 checkouts in CI, and at merge of iteration 6 to state the guard's hook-timeout fail-open and the Renovate SMB-DEP-4 deviation, human decision 1869463A after gate escalation BD151DEA) · Author (agent): developer · Status: accepted · Requirement IDs: terk-claude-plugin FR-001 to FR-014, NFR-001, NFR-002, NFR-005, NFR-008, SEC-002, SEC-004, SEC-006, SEC-007, A-06, A-07, A-09, A-10, A-19 · Decisions: 6472DDD0, 4BC6733B, A032B98A, 63622199, F1A191C6; iteration 2: 83C8F726 (human, release model), 427E45BB, 41CA3508, 9CC07B79, 7B2B5269, F4088106, 8AE1FB4F, 3AD05794, EB1D2125; iteration 3: 7217B26E, 4CEF9DF0, 7C42F9A8, 4E9CA628, 546885B7, 6B2D7463; iteration 4: DB3141B6 (human) and the developer decisions of iteration 4; iteration 5: B37D0560 (human) and the developer decisions of iteration 5; release of iteration 5: 8680C1BF and 37773C57 (human, risk acceptance); iteration 6: D0D8E3B1 and 3339CBF3 (human, requirements v3) and the developer decisions of iteration 6; merge of iteration 6: 1869463A (human, risk acceptance), BD151DEA (gate escalation)
 ## Context
 The factory ran only from a clone: agents, commands and hooks are project files in `.claude/`, and every
 script stores project data next to itself. The `terk-claude-plugin` project (signed-off requirements v1)
@@ -86,8 +86,8 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
       `.claude`, any redirection operator, and a path that a link leads into a protected folder. A relative
       path is covered only when it is resolved against the hook's real cwd, that is when the command has no
       `cd`/`pushd` before it; a relative path after `cd`/`pushd` is **not** covered (see below).
-    - **Not covered: known gaps, accepted for release (iteration 5).** Each of these, except the latency
-      item, lets a subagent write a protected folder (the workspace's `.claude/settings.json`, for example with `disableAllHooks: true`, or
+    - **Not covered: known gaps, accepted for release (iteration 5, extended at merge of iteration 6).** Each
+      of these lets a subagent write a protected folder (the workspace's `.claude/settings.json`, for example with `disableAllHooks: true`, or
       the installed plugin's `guard.sh` and `audit-log.sh`) or act as the human, and so turn the guard and the
       audit log off:
       - **Relative paths after `cd`/`pushd` (iteration 5 SEC-F-1 = ARCH-1, high, a regression against
@@ -106,14 +106,25 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
       - **ANSI-C quoting of the human-only checks (iteration 5 CODE-1, medium).** Quote removal leaves the
         `$` of `$'…'`, so `record-decision.sh demo h$'u'man …`, `… $'human' …` and
         `publish-target.mjs $'opt-in' …` record a decision as the human or opt in to publishing.
-      - **Latency (iteration 5 ARCH-2, low).** The redirection and `cd` scan forks per target, so a long chained
-        command (12 segments) takes about 113 ms, above NFR-007's 100 ms per call. Typical calls stay at
-        55-65 ms. This is a performance gap, not a bypass.
+      - **Latency and hook time-out (iteration 5 ARCH-2; iteration 6 SEC-F-1 = ARCH-5, high, needs
+        validation).** The redirection and `cd` scan forks per target, so a long chained command (12 segments)
+        takes about 113 ms, above NFR-007's 100 ms per call; typical calls stay at 55-65 ms. Iteration 5 called
+        this "a performance gap, not a bypass". **That was wrong.** The guard's run time grows much faster than
+        linearly with the number of command segments (roughly cubic; in `scan_cmd`/`phys_path`): 100, 200 and
+        300 segments take about 2, 7 and 25 s (reproduced by the gate), 400 segments (about 12 KB) about 63 s,
+        and 1000 did not finish within 2 minutes. Neither `tools/build-plugin/plugin/hooks/hooks.json` nor
+        `.claude/settings.json` sets a hook `timeout`, so Claude Code's default applies, and Claude Code treats
+        a timed-out PreToolUse hook as a non-blocking error. A command padded with a few hundred harmless
+        segments before a blocked write (`… ; echo '{"disableAllHooks":true}' > .claude/settings.json`, or a
+        write to the installed plugin's `guard.sh`) can therefore outlast the hook and **fail open**, which is
+        a bypass. Unchecked on Claude Code 2.1.0: the exact default time-out and whether the tool really runs
+        after a time-out. The locked acceptance helper `runHooks` also reads a timed-out hook (status null) as
+        exit 0, so the acceptance tests cannot catch it.
       - **Paths built at run time (the residual since iteration 4).** A variable other than those above
         (`~/.cl$d`; a `.claude` word with a variable fails closed, but a variable holding the whole path does
         not), command substitution, a `python3 -c` or `node -e` string, a script written elsewhere and then
         run, or a link created that way; also `hu${E}man` in the human-only checks.
-    - **Risk acceptance (human decisions 8680C1BF and 37773C57, risk high).** The human accepted these gaps
+    - **Risk acceptance (human decisions 8680C1BF and 37773C57, risk high; extended by 1869463A).** The human accepted these gaps
       and chose to release the iteration-5 code as is (gate option B, after escalation 9B754100); only this
       ADR was corrected. The baseline items SMB-AI-3, SMB-OWASP-5 and SMB-AI-7 stay failed for the guard.
       The data is internal (SEC-001) and the attack needs a local agent. Removing the step-aside means no
@@ -121,6 +132,10 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
       naming, including the installed plugin's hooks. **The backstops are outside the agent's reach:** the
       acceptance-test hash lock, the five independent reviews, the approval gate and the human's approval of
       every merge to `main` (the plugin is reinstalled from the signed release, not from the local folder).
+      At merge of iteration 6 the gate escalated (BD151DEA) because the hook-timeout fail-open (iteration 6
+      SEC-F-1 = ARCH-5) was outside 8680C1BF, which relied on this ADR calling the latency harmless. The human
+      extended the acceptance to it (decision 1869463A, risk high) and merged iteration 6 as is (gate option
+      B); the guard is unchanged in iteration 6, and only this ADR was corrected.
     - **Recommended for users (the hard boundary).** Turn on Claude Code's Bash sandbox (`/sandbox`), which
       limits shell writes to the working folder and so keeps them out of `~/.claude/`. Add `permissions.deny`
       rules for the file tools: `Edit(~/.claude/**)` in the user settings (`~/.claude/settings.json`; at least
@@ -130,7 +145,7 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
       they hold against the gaps above as far as they reach: the deny rules bind the file tools, and the
       sandbox binds shell writes outside the working folder. Whether the sandbox also applies the `Edit` deny
       rules to shell writes inside the working folder (the workspace's `.claude/`) is to be checked on each
-      supported Claude Code version as part of the Desktop check; where it does not, those shell writes are
+      supported Claude Code minor line as part of the Desktop check; where it does not, those shell writes are
       covered only by the guard. A project settings file with
       `disableAllHooks: true` is a Claude Code switch for all hooks that the plugin cannot override; the
       guard tries to keep subagents from writing the project settings of the workspace and of the folder
@@ -144,6 +159,19 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
       every cwd seen), SEC-F-2, SEC-F-3 and CODE-1, each with unit tests.
       (3) ARCH-2 latency. (4) The install guide's guard paragraph names only run-time-built paths and should
       list these gaps too.
+      (5) Fix the hook-timeout fail-open (iteration 6 SEC-F-1 = ARCH-5, gate BD151DEA option A item 1), fail
+      closed: inside a factory workspace `guard.sh` first checks the command size, before any parsing, and
+      blocks (exit 2, "split the command") a Bash command over a fixed limit (for example over 16 KB or over
+      64 `;`/`&&`/`|`/newline separators); an internal deadline well below the hook time-out exits 2; the
+      hooks set an explicit `timeout` in `hooks.json` and `.claude/settings.json`; then fix the super-linear
+      loop in `scan_cmd`/`phys_path` (one pass per segment, cached `phys_path`). Unit tests: a 1000-segment
+      command exits 2 in under 2 s, a 100-segment command finishes in under 1 s. Separately, the test-designer
+      (only with the human's agreement, since it changes locked tests) makes `runHooks` report a timed-out
+      hook (status null) as a failure, not as "allowed".
+      (6) Split the Renovate Claude Code rule by `matchUpdateTypes` (ARCH-1, SMB-DEP-4, gate BD151DEA option A
+      item 2): minor and major bumps keep the label, the weekly schedule and manual merge; patch bumps get no
+      `needs-desktop-check` label and no weekly schedule, and either auto-merge or stay manual with the
+      reason (512DF8B6) in the rule description; a unit test asserts the patch rule.
   - Tampering through links (SEC-F-1, CWE-59). Hooks, the recorder and the page tools write only to paths
     inside the workspace with no symbolic-link part (`safe_append` in `workspace.sh`, `safeWriteFile` in
     `tools/workspace.mjs`). They refuse hard-linked log files, and Node opens files with `O_NOFOLLOW`. A
@@ -190,25 +218,45 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
   deploy key (see Protection).
   - **Immutable tags.** If the tag for the new version exists, the release fails before writing anything.
     It never moves or deletes a tag.
-  - **Desktop check gate (FR-009 AC-3/AC-4).** The release tree records its supported Claude Code version
-    in `scripts/claude-code-version`, the `claudeCode` pin in `vaiva.lock.json`. When that version differs
-    from the last published release (or nothing is published yet), the release needs a passed record for
-    exactly that version: `tools/build-plugin/desktop-checks/claude-code-<version>.json`, holding
+  - **Desktop check gate (FR-009 AC-3/AC-4, A-19; requirements v3).** The release tree records its supported
+    Claude Code version in `scripts/claude-code-version`, the `claudeCode` pin in `vaiva.lock.json`. A
+    Desktop check covers a **minor line** (major.minor): versions are compared on their major and minor
+    numbers only, and patch numbers and pre-release suffixes are ignored (`minorLine` in `release.mjs`).
+    When the supported version is in another line than the last published release (for example 2.1.x to
+    2.2.0 or 3.0.0; 2.1.x to 3.1.0 is another line too), or nothing is published yet, the release needs a
+    passed record for that line. A record is `tools/build-plugin/desktop-checks/claude-code-<version>.json`,
+    where `<version>` is the full version the check ran on (`2.2.0`, `2.2.0-rc.1`), holding
     `{ "claudeCode": "<version>", "result": "passed", "decision": "<human decision ID>", "date": "YYYY-MM-DD" }`.
-    Otherwise it fails, names the version and publishes nothing. A factory fix on an unchanged Claude Code
-    version needs no manual step. The check procedure is in `tools/build-plugin/desktop-checks/README.md`.
+    It counts when the file name and `claudeCode` name the same version, that version is in the new line,
+    `result` is `passed` and `decision` is not empty; a record on `2.2.0` unlocks `2.2.5`. A line-named
+    record (`claude-code-2.2.x.json`, `"claudeCode": "2.2.x"`) also counts. Without one the release fails,
+    names the missing line (`2.2.x`) and publishes nothing. A factory fix, or a patch-level Claude Code
+    change such as 2.1.0 to 2.1.346, needs no manual step: the comparison is with the last published
+    release, not with the records. The check procedure is in `tools/build-plugin/desktop-checks/README.md`.
+    v2 asked for a record per exact version; the human widened it to the minor line (D0D8E3B1) so a weekly
+    Claude Code patch bump does not need a manual Desktop session each time.
   - **`main` stays releasable (iteration 3 ARCH-1, NFR-001, decision 83C8F726).** The same gate runs before
     a merge: the CI `checks` job reads a read-only checkout of `plugin-release` and runs
-    `tools/build-plugin/desktop-gate.mjs`, which fails when `claudeCode` differs from the published version and there
-    is no passed record. It runs on every pull request and on pushes to `renovate/**`, the branch Renovate
+    `tools/build-plugin/desktop-gate.mjs`, which fails when `claudeCode` is in another minor line than the
+    published version and there is no passed record for that line. It runs on every pull request and on pushes to `renovate/**`, the branch Renovate
     tests before a branch auto-merge. Renovate never auto-merges `@anthropic-ai/claude-code`: the bump opens
-    a pull request labelled `needs-desktop-check`, batched weekly (`before 6am on monday`). So a pin change
-    reaches `main` only together with its record, and security fixes keep releasing with no manual step.
+    a pull request labelled `needs-desktop-check`, batched weekly (`before 6am on monday`). So a pin change to
+    a new line reaches `main` only together with its record, and security fixes keep releasing with no manual step.
+    - **SMB-DEP-4 deviation, accepted (iteration 6 ARCH-1, medium; human decision 1869463A after gate
+      escalation BD151DEA).** SMB-DEP-4 asks for patch and minor updates to auto-merge with no schedule hold-back.
+      The rule above still applies to **every** Claude Code bump, patch bumps included, although under v3 a
+      patch bump within a checked minor line (2.1.0 to 2.1.346) needs no Desktop check and passes the CI gate.
+      So Claude Code patch bumps wait up to a week, need a human merge and carry a `needs-desktop-check` label
+      they no longer need. The human accepted this deviation for the merge of iteration 6. Context: the pin is
+      shared with the VAIVA workbench (see "One Claude Code pin"), and the human kept it at 2.1.0 (512DF8B6)
+      because raising it forces workbench users onto that exact version through `bin/vaiva doctor`, so a manual
+      merge of a pin change is a human choice that affects workbench users too. The fix is follow-up (6) under
+      "Tracked follow-ups".
     The release-time check stays as defence in depth. Before the first release there is nothing to compare
-    with; the release job then asks for the record of the current pin.
+    with; the release job then asks for a record for the current pin's line.
   - **One Claude Code pin (ARCH-7).** The plugin follows the workbench pin, `claudeCode` in
     `vaiva.lock.json`, rather than a pin of its own: both run on the same people's Claude Code, so one pin
-    means one Renovate rule and one Desktop check per version instead of two pins to keep in step.
+    means one Renovate rule and one Desktop check per minor line instead of two pins to keep in step.
   - **Protection (SEC-006).** `.github/rulesets/plugin-release-branch.json` refuses deletion, force pushes
     and updates of `plugin-release`. `.github/rulesets/software-factory-tags.json` refuses creation,
     deletion and moves of `software-factory-v*`. Only the release job on `main` can write them: their one
@@ -227,6 +275,15 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
        repository secret.
     4. Apply both rulesets: `gh api -X POST repos/<owner>/<repo>/rulesets --input .github/rulesets/<file>.json`.
     5. Run `tools/build-plugin/check-rulesets.sh <owner>/<repo>`; every line must start with `ok:`.
+  - **CI checkouts (iteration 6).** This repository uses SHA-256 objects, and `actions/checkout` initialises a
+    SHA-1 repository and fetches `+<sha>:<ref>`, which fails ("couldn't find remote ref <64-hex sha>"). Every
+    checkout in `ci.yml` is therefore the same plain-git step, with no action dependency: it reads the object
+    format from the remote (so SHA-1 repositories work too), runs `git init --object-format=<format>`, fetches
+    the commit or ref into `FETCH_HEAD` (shallow unless the job needs history) and checks it out detached. The
+    token reaches git only through `GIT_CONFIG_*` in that step's environment and is never written to
+    `.git/config` (persist-credentials off). Steps that push pass the bot token the same way, for that step
+    only. `tests/unit/ci-checkout.test.mjs` runs the step from `ci.yml` against local SHA-1 and SHA-256
+    repositories.
   - **Users.** The guide installs with `claude plugin marketplace add <repo>.git#plugin-release` and
     `claude plugin install software-factory@terk` (user scope, so the Desktop Code tab loads it too). It
     also covers a pinned install from `#software-factory-v<version>` and switching back. Its verification
@@ -249,8 +306,8 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
   · Patch frequency: every merge to main that changes a packaged file. · Exit cost: low (delete
   `tools/build-plugin/` and the job; the clone is unaffected).
 - Residual risks, checked manually as part of the Desktop check, which runs only when the supported Claude
-  Code version changes (requirements v2 FR-009 AC-3; CONTRACT section 8): that the pinned Claude Code
-  version expands `${CLAUDE_PLUGIN_ROOT}` and `@file` in plugin commands and `${CLAUDE_PLUGIN_ROOT}` in
+  Code version moves to a new minor or major line (requirements v3 FR-009 AC-3, A-19; CONTRACT section 8): that the pinned Claude Code
+  line expands `${CLAUDE_PLUGIN_ROOT}` and `@file` in plugin commands and `${CLAUDE_PLUGIN_ROOT}` in
   plugin agents (the model otherwise sees the literal path), and the Desktop Code-tab smoke test. Checked
   once, for the first release: the `<git url>#<ref>` marketplace form, the gitsign signature on the first
   CI release, `$CLAUDE_ENV_FILE` for plugin SessionStart hooks, and the admin setup above.

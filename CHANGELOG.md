@@ -9,6 +9,11 @@
   and show the allowed project-name form. The scripts and page tools refuse invalid names with that form.
 - Guard: namespaced plugin agent names (`software-factory:<agent>`) get the same rules (only this plugin's
   prefix is stripped), and unparsable hook input is blocked (fail closed).
+- Plugin releases (requirements v3, iteration 6): a Desktop check record covers its Claude Code minor line
+  (major.minor), so a patch-level Claude Code change (2.1.0 to 2.1.346) releases with no manual step; only a
+  move to a new minor or major line needs a record for that line, and the failure names it (`2.2.x`).
+- CI: every checkout of this repository works with its SHA-256 object format (iteration 6).
+- Known gaps, accepted at merge of iteration 6 (human decision 1869463A, gate escalation BD151DEA): a padded Bash command can outlast the guard hook and fail open (SEC-F-1 = ARCH-5), and Renovate still holds Claude Code patch bumps for a weekly manual merge (SMB-DEP-4, ARCH-1). ADR-F-005 is corrected and lists both fixes as follow-ups.
 - Plugin releases (requirements v2): each release gets a signed, immutable tag `software-factory-v<version>`;
   a release that changes the supported Claude Code version needs a passed Desktop check record
   (`tools/build-plugin/desktop-checks/`); rulesets for the release branch and tags in `.github/rulesets/`,

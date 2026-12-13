@@ -8,14 +8,14 @@
 //   maintainer raised it; otherwise the last published patch version + 1, with an automatic CHANGELOG entry.
 // - Every published release gets the annotated tag software-factory-v<version> on its commit. An existing tag
 //   is never moved or deleted: if the tag for the new version exists, the release fails and publishes nothing.
-// - Desktop check gate: when the supported Claude Code version differs from the one in the last published
-//   release (or there is none yet), the release needs a passed Desktop check record for exactly that version
-//   in tools/build-plugin/desktop-checks/claude-code-<version>.json (format: ADR-F-005).
+// - Desktop check gate (A-19): when the supported Claude Code version is in another minor line (major.minor)
+//   than the one in the last published release (or there is none yet), the release needs a passed Desktop
+//   check record for that line in tools/build-plugin/desktop-checks/claude-code-<version>.json (ADR-F-005).
 // - --sign signs the commit and the tag with the git signing configuration in effect (CI: gitsign).
 // Usage: node tools/build-plugin/release.mjs [--repo .] [--branch plugin-release] [--sign]
 // The last stdout line is JSON: {"branch", "commit", "version", "changed", "tag"}.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,25 +41,38 @@ export const bumpPatch = (v) => {
 /** The version to build first: the last published one, unless the source version is higher. */
 export const baseVersion = (published, source) => (published && cmpSemver(published, source) >= 0 ? published : source);
 
+/** A-19: the minor line (major.minor) of a version; patch numbers and pre-release suffixes are ignored. */
+export const minorLine = (v) => String(v ?? '').split(/[.-]/).slice(0, 2).join('.');
+
 /**
- * FR-009 AC-3: why the Desktop check record for Claude Code `version` does not unlock a release, or null when
- * it does. A record counts only if its file name and `claudeCode` are that version, `result` is "passed" and
- * `decision` (the human decision ID) is not empty.
+ * FR-009 AC-3, A-19: why no Desktop check record unlocks a release on Claude Code `version`, or null when one does.
+ * A record covers the minor line of the version it names. It counts only if its file name and `claudeCode` name
+ * the same version, that version is in the line of `version`, `result` is "passed" and `decision` (the human
+ * decision ID) is not empty. A line-named record (claude-code-2.2.x.json, claudeCode "2.2.x") also works.
  */
 export function desktopCheckProblem(root, version) {
-  const file = `${CHECKS_DIR}/claude-code-${version}.json`;
-  const how = `run the Desktop check (ADR-F-005) for Claude Code ${version}, record it as a human decision and commit ${file}`;
-  if (!existsSync(join(root, file))) return `the supported Claude Code version is now ${version}, and there is no Desktop check record for it (${file}); ${how}`;
-  let rec;
-  try {
-    rec = JSON.parse(readFileSync(join(root, file), 'utf8'));
-  } catch {
-    return `${file} is not valid JSON; ${how}`;
+  const line = minorLine(version);
+  const dir = join(root, CHECKS_DIR);
+  const how = `run the Desktop check (ADR-F-005) on Claude Code ${line}.x, record it as a human decision and commit ${CHECKS_DIR}/claude-code-<version>.json`;
+  const rejected = [];
+  const files = existsSync(dir) ? readdirSync(dir).filter((f) => /^claude-code-.+\.json$/.test(f)).sort() : [];
+  for (const f of files) {
+    const named = f.slice('claude-code-'.length, -'.json'.length);
+    if (minorLine(named) !== line) continue;
+    let rec;
+    try {
+      rec = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+    } catch {
+      rejected.push(`${f} is not valid JSON`);
+      continue;
+    }
+    if (rec?.claudeCode !== named) rejected.push(`${f} names Claude Code ${rec?.claudeCode}, not ${named}`);
+    else if (rec.result !== 'passed') rejected.push(`the Desktop check in ${f} did not pass (result: ${rec.result})`);
+    else if (typeof rec.decision !== 'string' || !rec.decision.trim()) rejected.push(`${f} names no human decision ID`);
+    else return null;
   }
-  if (rec?.claudeCode !== version) return `${file} is for Claude Code ${rec?.claudeCode}, not ${version}; ${how}`;
-  if (rec.result !== 'passed') return `the Desktop check for Claude Code ${version} did not pass (result: ${rec.result}); fix the plugin and ${how}`;
-  if (typeof rec.decision !== 'string' || !rec.decision.trim()) return `${file} names no human decision ID for the Desktop check of Claude Code ${version}; ${how}`;
-  return null;
+  const why = rejected.length ? ` (${rejected.join('; ')})` : '';
+  return `the supported Claude Code version is now ${version}, and there is no passed Desktop check record for the ${line}.x line${why}; ${how}`;
 }
 
 /**
@@ -75,14 +88,16 @@ export function publishedClaudeCode(read) {
 }
 
 /**
- * FR-009 AC-3/AC-4, ARCH-1: why `root` cannot be released, or null. Only a change of the supported Claude Code
- * version (`claudeCode` in vaiva.lock.json) against the published release needs a passed Desktop check record;
- * an unchanged version never does. Used by the release job and, before a merge, by the CI `checks` job, so a
- * Claude Code bump without a record fails its pull request and never reaches main.
+ * FR-009 AC-3/AC-4, A-19, ARCH-1: why `root` cannot be released, or null. Only a move of the supported Claude
+ * Code version (`claudeCode` in vaiva.lock.json) to another minor line than the published release's needs a
+ * passed Desktop check record for the new line; the same version or a patch-level change (2.1.0 to 2.1.346)
+ * never does. Before the first release (`publishedCC` null) the current line needs a record. Used by the
+ * release job and, before a merge, by the CI `checks` job, so a bump to a new line without a record fails its
+ * pull request and never reaches main.
  */
 export function desktopGateProblem(root, publishedCC) {
   const cc = supportedClaudeCode(root);
-  return cc === publishedCC ? null : desktopCheckProblem(root, cc);
+  return publishedCC && minorLine(cc) === minorLine(publishedCC) ? null : desktopCheckProblem(root, cc);
 }
 
 export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = false } = {}) {
@@ -121,8 +136,7 @@ export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = fal
       version = bumpPatch(published);
       tree = treeFor(version);
     }
-    // FR-009 AC-3/AC-4: a new supported Claude Code version needs a passed Desktop check; an unchanged one does
-    // not. The CI checks job runs the same gate on every pull request (desktop-gate.mjs); this is defence in depth.
+    // FR-009 AC-3/AC-4: a new Claude Code minor line needs a passed Desktop check; the same line does not. The CI checks job runs the same gate on every pull request (desktop-gate.mjs); this is defence in depth.
     const problem = desktopGateProblem(ROOT, publishedCC);
     if (problem) throw new Error(`release blocked, nothing published: ${problem}`);
     // FR-011 AC-3: tags are immutable. Check before anything is written, so a collision publishes nothing.
