@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Software factory setup guide</title>
-<meta name="claude:search" content="A step-by-step, illustrated guide for installing the software factory plugin in the Claude desktop app, written for people who have never used a terminal. Each step shows a drawing of the app window with the button to click, a copy button for the one line to paste, and what you should see. It also covers starting a first project, updating, uninstalling and fixing common problems.">
+<meta name="claude:search" content="A step-by-step, illustrated guide for installing the software factory plugin in the Claude desktop app, written for people who have never used a terminal. Each step says which button to click, links to the matching page of Anthropic's official desktop guide with its screenshots, a copy button for the one line to paste, and what you should see. It also covers starting a first project, updating, uninstalling and fixing common problems.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
@@ -42,6 +42,12 @@ nav a:hover,nav a:focus-visible{background:var(--panel)}
 .step .see b{color:var(--ink)}
 .tip{color:var(--soft);font-size:15.5px}
 @media(max-width:900px){.step{grid-template-columns:48px minmax(0,1fr)}.step .art{grid-column:1/-1}.num{font-size:40px}}
+.hsteps{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:h}
+.hsteps li{counter-increment:h;display:flex;align-items:center;gap:14px;background:#16224f;border:1px solid #2c3a7a;border-radius:12px;padding:14px 16px;font:600 19px "Red Hat Display",sans-serif;color:#eef1fb}
+.hsteps li::before{content:counter(h);font:800 30px/1 "Red Hat Display",sans-serif;color:var(--teal);min-width:1.2em}
+.ref{display:block;border:2px solid var(--blue);border-radius:14px;padding:18px 20px;text-decoration:none;color:var(--ink);background:var(--win)}
+.ref b{display:block;color:var(--blue);font-size:18px;margin-bottom:4px}.ref span{color:var(--soft)}
+.ref:hover,.ref:focus-visible{background:var(--panel)}
 .copy{display:flex;align-items:stretch;gap:0;margin:10px 0;border:2px solid var(--blue);border-radius:12px;overflow:hidden;background:var(--win)}
 .copy code{flex:1;background:none;padding:12px 14px;font-size:15px;border-radius:0;display:block}
 .copy button{flex:none;min-width:96px;min-height:44px;border:0;background:var(--blue);color:#fff;font:600 16px "Red Hat Text",sans-serif;cursor:pointer}
@@ -106,17 +112,7 @@ footer a{color:#9fb0ff}
   <p class="lead">No terminal and no coding needed. You click a few buttons, paste one line, and then talk to Claude as usual. It takes about ten minutes.</p>
   <ul class="chips"><li>Mac</li><li>Claude desktop app</li><li>About 10 minutes</li><li>One line to paste</li></ul>
  </div>
- <div class="app" aria-label="Drawing of the Claude desktop app with the Code tab selected">
-  <div class="bar"><i></i><i></i><i></i><span>Claude</span></div>
-  <div class="body">
-   <div class="sb"><div class="on">Code</div><div>Chat</div><div>Projects</div><div>Artifacts</div></div>
-   <div class="main">
-    <div class="msg me">/factory-new shopping-list A shared shopping list for our household</div>
-    <div class="msg">Project created. A few questions so I get the requirements right…</div>
-    <div class="box"><span class="ph">Reply to Claude…</span><div class="row"><span class="plus">+</span><span class="pill">Local</span><span class="pill">Factory projects</span></div></div>
-   </div>
-  </div>
- </div>
+ <ol class="hsteps"><li>Make a folder</li><li>Open it in the Code tab</li><li>Paste one line</li><li>Install from the + menu</li><li>Start your first project</li></ol>
 </div></header>
 
 <nav><div class="scroll">
@@ -142,13 +138,7 @@ footer a{color:#9fb0ff}
    <p>Open <b>Finder</b>, click <b>Documents</b> in the sidebar, then choose <b>File → New Folder</b>. Name it <b>Factory projects</b>.</p>
    <p class="tip">Everything the factory makes is saved in this folder, on your Mac. You can use any name.</p>
   </div>
-  <div class="art"><div class="app">
-   <div class="bar"><i></i><i></i><i></i><span>Documents</span></div>
-   <div class="finder">
-    <div class="sb"><div>Desktop</div><div>Documents</div><div>Downloads</div></div>
-    <div class="files"><div class="fold"><b></b>Invoices</div><div class="fold"><b></b>Photos</div><div class="fold new"><b></b>Factory projects</div></div>
-   </div>
-  </div></div>
+  <div class="art"><p class="tip">Finder is part of macOS; no Claude screen for this step.</p></div>
  </div>
 
  <div class="step">
@@ -159,16 +149,7 @@ footer a{color:#9fb0ff}
    <ol class="plain"><li>Click the first one and choose the top entry under <b>Local</b>.</li><li>Click the second one, choose <b>Open folder…</b> and pick <b>Factory projects</b>.</li></ol>
    <div class="see">You should see <b>Local</b> and <b>Factory projects</b> under the message box.</div>
   </div>
-  <div class="art"><div class="app">
-   <div class="bar"><i></i><i></i><i></i><span>Claude</span></div>
-   <div class="body">
-    <div class="sb"><div class="ring">Code</div><div>Chat</div><div>Projects</div></div>
-    <div class="main">
-     <div class="menu" style="align-self:flex-start"><div>Local</div><div class="hl">Open folder…</div><div>Recent folders</div></div>
-     <div class="box"><span class="ph">Ask Claude to build something…</span><div class="row"><span class="plus">+</span><span class="pill ring">Local</span><span class="pill ring">Choose folder</span></div></div>
-    </div>
-   </div>
-  </div></div>
+  <div class="art"><a class="ref" href="https://code.claude.com/docs/en/desktop-quickstart"><b>See this step in Anthropic's guide</b><span>Desktop quickstart: opening a folder in the Code tab</span></a></div>
  </div>
 
  <div class="step">
@@ -180,17 +161,7 @@ footer a{color:#9fb0ff}
    <p>This tells Claude where the factory lives. It does not install anything yet.</p>
    <div class="see">Claude confirms that the marketplace <b>terk</b> was added.</div>
   </div>
-  <div class="art"><div class="app">
-   <div class="bar"><i></i><i></i><i></i><span>Claude</span></div>
-   <div class="body">
-    <div class="sb"><div class="on">Code</div><div>Chat</div><div>Projects</div></div>
-    <div class="main">
-     <div class="msg me">/plugin marketplace add https://github.com/…/software-factory.git#plugin-release</div>
-     <div class="msg">Added marketplace <b>terk</b>.</div>
-     <div class="box"><span class="ph">Reply to Claude…</span><div class="row"><span class="plus">+</span><span class="pill">Local</span><span class="pill">Factory projects</span></div></div>
-    </div>
-   </div>
-  </div></div>
+  <div class="art"><a class="ref" href="https://code.claude.com/docs/en/plugins/install"><b>See this step in Anthropic's guide</b><span>Install and manage plugins: adding a marketplace</span></a></div>
  </div>
 
  <div class="step">
@@ -202,16 +173,7 @@ footer a{color:#9fb0ff}
    <p class="tip">No + menu? Paste this line instead and press Return:</p>
    <div class="copy"><code id="c2">/plugin install software-factory@terk</code><button type="button" data-copy="c2">Copy</button></div>
   </div>
-  <div class="art"><div class="app">
-   <div class="bar"><i></i><i></i><i></i><span>Claude</span></div>
-   <div class="body">
-    <div class="sb"><div class="on">Code</div><div>Chat</div><div>Projects</div></div>
-    <div class="main">
-     <div class="dlg"><b>software-factory</b><span class="tip" style="font-size:13px">The software factory pipeline: requirements, locked tests, development, five reviews and an approval gate.</span><span style="font-size:13px">Install for: <b>your user account</b></span><span class="btn ring">Install</span></div>
-     <div class="row"><span class="plus ring">+</span><div class="menu"><div>Add folder</div><div class="hl">Plugins › Browse plugins</div></div></div>
-    </div>
-   </div>
-  </div></div>
+  <div class="art"><a class="ref" href="https://code.claude.com/docs/en/desktop"><b>See this step in Anthropic's guide</b><span>Claude Code desktop: Install plugins (the + menu)</span></a></div>
  </div>
 
  <div class="step">
@@ -223,9 +185,7 @@ footer a{color:#9fb0ff}
    <div class="see">You should see a short list of tools with <b>ok</b> next to each, and <b>Preflight passed</b>. Lines marked <b>warn</b> are optional; you can ignore them.</div>
    <p class="tip">If your Mac asks to install the "command line developer tools", click <b>Install</b>, wait until it finishes, and run the check again.</p>
   </div>
-  <div class="art"><div class="term">
-   ok   bash 3.2<br>ok   git 2.39<br>ok   jq 1.7<br>ok   node 26.1<br>warn semgrep not found (optional)<br><span class="ok">Preflight passed.</span>
-  </div></div>
+  <div class="art"><a class="ref" href="https://code.claude.com/docs/en/desktop-quickstart"><b>See this step in Anthropic's guide</b><span>Desktop quickstart: starting a new session</span></a></div>
  </div>
 </div></section>
 
@@ -271,7 +231,7 @@ footer a{color:#9fb0ff}
 </div></section>
 
 <footer class="band"><div class="wrap">
- <p>Software factory plugin, marketplace <b>terk</b>, plugin <b>software-factory</b>. Works on macOS and Linux; on Windows use WSL. Technical install notes for people who use a terminal: <a href="https://github.com/andresaavik5/software-factory/blob/main/tools/build-plugin/plugin/README.md">plugin README on GitHub</a>.</p>
+ <p>Screenshots of the Claude desktop app are in Anthropic's official guides: <a href="https://code.claude.com/docs/en/desktop-quickstart">desktop quickstart</a>, <a href="https://code.claude.com/docs/en/desktop">Claude Code desktop</a> and <a href="https://code.claude.com/docs/en/plugins/install">installing plugins</a>. Software factory plugin, marketplace <b>terk</b>, plugin <b>software-factory</b>. Works on macOS and Linux; on Windows use WSL. Technical install notes for people who use a terminal: <a href="https://github.com/andresaavik5/software-factory/blob/main/tools/build-plugin/plugin/README.md">plugin README on GitHub</a>.</p>
 </div></footer>
 
 <script>
