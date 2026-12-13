@@ -121,6 +121,12 @@ After **every** verdict, commit the iteration on branch `iteration-<n>` and push
   failure as the rework list). Only when every check is green, ask me with **AskUserQuestion** whether to merge. **Never merge without my explicit yes.** Record my answer
   (`record-decision.sh <name> human merge ...`); only on yes run `gh pr merge <pr> --squash --delete-branch`
   (Claude Code will also prompt me for that command). If `gh` is unavailable, give me the PR link instead.
+  After the merge (whether or not `--delete-branch` managed to delete the branch), list what can go: run
+  `git fetch --prune origin`, then `node tools/factory-status/stale-branches.mjs`. It lists the branches on
+  `origin` whose work is already in `main` or inside a branch that is still needed (merged pull requests,
+  earlier `iteration-<n>` branches a later one contains), keeps `main`, `plugin-release`, branches with an
+  open pull request and anything whose work exists nowhere else, and prints one `git push origin --delete ...`
+  command. Show me the list and the command for me to run (as `! <command>`); never run it yourself.
 - **REWORK**: if n < 3, set iteration=n+1 and stage=`development`, show me a 5-line summary of the
   rework list, and **continue automatically**. If n = 3, treat it as ESCALATE.
 - **ESCALATE**: set status=`awaiting_human`. **STOP all agent work.** Present the gate's escalation
@@ -134,7 +140,10 @@ After **every** verdict, commit the iteration on branch `iteration-<n>` and push
 ### Git workflow (GitHub flow)
 - `main` changes **only** through a pull request that I approve. Never push to `main`; the guard blocks it.
 - Branches: `iteration-<n>` in project repos; `factory/<topic>` for changes to the factory itself.
-- Push only named branches to `origin`. No force pushes, branch deletions or admin merges.
+- Push only named branches to `origin`. No force pushes, branch deletions or admin merges. Branch deletion is
+  mine: after a merge you list the deletable branches with `tools/factory-status/stale-branches.mjs` and I run
+  the command it prints. GitHub's "Automatically delete head branches" setting also deletes a branch when its
+  pull request merges.
 - Subagents never commit, push or merge. Only the orchestrator does, and only as described here.
 
 ### Status page (after every stage transition)
