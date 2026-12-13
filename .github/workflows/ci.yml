@@ -47,30 +47,20 @@ jobs:
         run: node --test tests/unit/
       - name: Kit plugin assembles from kit/manifest.json (ARCH-5)
         run: node tools/build-kit/build.mjs --out dist/kit
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
-        with: { go-version: "1.27.5", cache: false }
-      - name: Factory plugin builds (references, no terminal, constitution, versions, gitleaks; ADR-F-005)
-        shell: bash
-        env:
-          GITLEAKS_VERSION: v8.30.1
-        run: |
-          set -euo pipefail
-          # Pinned gitleaks module version, verified against the Go checksum database (sum.golang.org); Renovate-managed.
-          go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
-          export PATH="$(go env GOPATH)/bin:$PATH"
-          node tools/build-plugin/build.mjs --out dist/plugin
       # SMB-SUP-5: the same static scans as the factory's security review and approval gate: one script, one list
       # of scanners, versions and rules (tools/security-scan/scanners.json). The job fails when any scanner is
       # missing, at another version, misses its planted canary, or reports a blocking finding.
-      - name: Install the pinned scanners (versions from tools/security-scan/scanners.json)
+      # terk-claude-plugin iteration 10 (ADR-F-007): every CI job gets its scanners from tools/ci/install-pinned-scanner.sh,
+      # never `go install` (a Go build reports no version, so scan.mjs could not prove the pin: SCAN INCOMPLETE).
+      # gitleaks and trivy are the release archives checked against the SHA-256 pinned in scanners.json.
+      - name: Install the pinned scanners (versions and archive hashes from tools/security-scan/scanners.json)
         shell: bash
         run: |
           set -euo pipefail
-          v() { node -p "require('./tools/security-scan/scanners.json').scanners['$1'].version"; }
-          pipx install "semgrep==$(v semgrep)"
-          go install "github.com/zricethezav/gitleaks/v8@v$(v gitleaks)"
-          go install "github.com/aquasecurity/trivy/cmd/trivy@v$(v trivy)"
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          bash tools/ci/install-pinned-scanner.sh tools/security-scan/scanners.json "$RUNNER_TEMP/scanners" semgrep gitleaks trivy
+          echo "$RUNNER_TEMP/scanners" >> "$GITHUB_PATH"
+      - name: Factory plugin builds (references, no terminal, constitution, versions, gitleaks; ADR-F-005)
+        run: node tools/build-plugin/build.mjs --out dist/plugin
       - name: Static security scans (semgrep, gitleaks, trivy)
         shell: bash
         run: |
@@ -159,8 +149,11 @@ jobs:
 
   scanner-changes:
     # Gate 8 ARCH-2 (FR-017 AC-7): does this push or pull request change the scanner pins, the install commands or
-    # the preflight? Pull requests and other branches compare with their merge base on main, a push to main with
-    # the commit before it. Any doubt (no base, a new branch, an unknown commit) answers "true", so the install runs.
+    # the preflight? Pull requests and other branches compare with their merge base on main. A push to main compares
+    # with the commit the last plugin release was built from (iteration 10, gate 9 ARCH-1): a scanner change whose
+    # macOS install never ran (no hosted runner, so the job was cancelled and nothing was released) still counts on
+    # every later push until a release goes out. Any doubt (no base, no release yet, a new branch, an unknown
+    # commit) answers "true", so the install runs.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -183,10 +176,15 @@ jobs:
       - name: Scanner files changed?
         id: diff
         shell: bash
-        env: { EVENT: "${{ github.event_name }}", BEFORE: "${{ github.event.before }}" }
+        env: { EVENT: "${{ github.event_name }}" }
         run: |
           set -euo pipefail
-          if [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then base="$BEFORE"; else base="$(git merge-base refs/remotes/origin/main HEAD 2>/dev/null || true)"; fi
+          if [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            # The plugin release script ends every release commit message with "Built by <script> from <commit>.".
+            base="$( (git log -1 --format=%B refs/remotes/origin/plugin-release 2>/dev/null || true) | sed -n 's/^Built by tools\/build-plugin\/release\.mjs from \([0-9a-f]*\)\.$/\1/p' | head -n1)"
+          else
+            base="$(git merge-base refs/remotes/origin/main HEAD 2>/dev/null || true)"
+          fi
           changed="$(bash tools/build-plugin/scanner-files-changed.sh "$base" HEAD)"
           echo "scanner files changed: $changed"
           echo "changed=$changed" >>"$GITHUB_OUTPUT"
@@ -196,6 +194,11 @@ jobs:
     # (Apple silicon). The Windows half runs in the windows job. The plugin release needs both, so a scanner pin or
     # an install command that does not work on a supported platform never reaches users. Gate 8 ARCH-2: it runs only
     # when scanner-changes says the scanner files changed; plugin-release accepts it skipped only then.
+    # Iteration 10 (ADR-F-007): GitHub may fail to give this job a hosted macOS arm64 runner ("not acquired by Runner
+    # of type hosted", capacity constraints); it then ends cancelled with no steps. timeout-minutes counts only from
+    # the start, so it cannot shorten that wait. A cancelled job is never a success: the pull request check stays
+    # red, plugin-release does not run, and scanner-changes keeps answering "true" on later pushes to main until a
+    # release goes out. The fix is "Re-run failed jobs" on that run (ADR-F-007, "When the macOS job gets no runner").
     needs: [scanner-changes]
     if: needs.scanner-changes.outputs.changed == 'true'
     runs-on: macos-15
@@ -219,8 +222,6 @@ jobs:
           git checkout -q --detach FETCH_HEAD
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: "26" }
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
-        with: { go-version: "1.27.5", cache: false }
       # FR-017 AC-7 (v5): the plugin's own scanner install, from scratch, as a user gets it after saying yes in
       # /factory-preflight: semgrep (private venv, pip --only-binary), gitleaks and trivy (GitHub release archive,
       # SHA-256 checked against scanners.json). Then the preflight must report the three pinned versions and the
@@ -230,8 +231,7 @@ jobs:
         run: |
           set -euo pipefail
           t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
-          v="$(node -p "require('./factory/tools/security-scan/scanners.json').scanners.gitleaks.version")"
-          GOBIN="$t/build-gitleaks" go install "github.com/zricethezav/gitleaks/v8@v$v"
+          bash factory/tools/ci/install-pinned-scanner.sh factory/tools/security-scan/scanners.json "$t/build-gitleaks" gitleaks
           PATH="$t/build-gitleaks:$PATH" node factory/tools/build-plugin/build.mjs --out "$t/scanner-plugin"
       - name: Install semgrep, gitleaks and trivy with the commands the preflight prints, then the preflight and scan.mjs canaries
         run: |
@@ -308,8 +308,6 @@ jobs:
           git checkout -q --detach FETCH_HEAD
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: "26" }
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
-        with: { go-version: "1.27.5", cache: false }
       - name: Tools (jq from the image, or a pinned jq when it is missing or too old; gitleaks comes from the scanner install)
         run: |
           set -euo pipefail
@@ -328,8 +326,7 @@ jobs:
         run: |
           set -euo pipefail
           t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
-          v="$(node -p "require('./factory/tools/security-scan/scanners.json').scanners.gitleaks.version")"
-          GOBIN="$t/build-gitleaks" go install "github.com/zricethezav/gitleaks/v8@v$v"
+          bash factory/tools/ci/install-pinned-scanner.sh factory/tools/security-scan/scanners.json "$t/build-gitleaks" gitleaks
           PATH="$t/build-gitleaks:$PATH" node factory/tools/build-plugin/build.mjs --out "$t/scanner-plugin"
       - name: Install semgrep, gitleaks and trivy with the commands the preflight prints, then the preflight and scan.mjs canaries
         run: |
@@ -649,7 +646,6 @@ jobs:
       id-token: write
     env:
       GITSIGN_VERSION: v0.13.0
-      GITLEAKS_VERSION: v8.30.1
     defaults:
       run: { shell: bash }
     steps:
@@ -671,10 +667,13 @@ jobs:
         with: { node-version: "26" }
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with: { go-version: "1.27.5", cache: false }
-      - name: Install gitleaks and gitsign (pinned Go module versions, verified against sum.golang.org)
+      # gitleaks for the build's secret scan: the pinned release archive, SHA-256 checked (tools/ci/install-pinned-scanner.sh,
+      # iteration 10). gitsign: pinned Go module version, verified against sum.golang.org.
+      - name: Install gitleaks (pinned release, scanners.json) and gitsign (pinned Go module)
         run: |
           set -euo pipefail
-          go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
+          bash tools/ci/install-pinned-scanner.sh tools/security-scan/scanners.json "$RUNNER_TEMP/scanners" gitleaks
+          echo "$RUNNER_TEMP/scanners" >> "$GITHUB_PATH"
           go install "github.com/sigstore/gitsign@${GITSIGN_VERSION}"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: Build, SBOM, signed commit and signed tag; push both with the release deploy key

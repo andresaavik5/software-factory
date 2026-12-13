@@ -84,3 +84,70 @@ how the hashes reach scanners.json (SEC-009), and how the stage 4a message point
   preflight, the plugin's scripts or hooks, the build or `ci.yml` (`tools/build-plugin/scanner-files-changed.sh`,
   which answers "run" whenever it cannot tell). `plugin-release` accepts the job as skipped only when
   `scanner-changes` succeeded and reported no change. The `windows` job still runs the install every time.
+  *(Iteration 10: the repository is public, so hosted macOS minutes are free; the diff still keeps the job off
+  the critical path when nothing changed, which matters given the runner shortage below.)*
+
+## Amendment, iteration 10 (human decisions 70ACF026 and 4D768B30): CI installs and the macOS runner
+### One CI installer for the pinned scanners
+- **Problem.** PR #15 (run 49142602171) ended `SCAN INCOMPLETE` in the `checks` job: CI built gitleaks and trivy
+  with `go install`, and such a build prints no version (`gitleaks ? is installed; the pinned version is 8.30.1`), so
+  `scan.mjs` could not prove that the pinned version ran. The project template's CI had the same steps.
+- **Decision.** Every CI job that needs a scanner runs `tools/ci/install-pinned-scanner.sh <scanners.json> <bin dir>
+  <tool>...`: the factory `checks` job (all three, before the plugin build that needs gitleaks), the build's gitleaks
+  in `scanner-install-macos` and `windows` (kept off the PATH, so the plugin's own install still starts clean),
+  `plugin-release` (gitleaks), and, through an unchanged copy in `templates/project/.github/security-scan/`, the
+  project template's scan and both image scans. gitleaks and trivy come from the upstream release archive, unpacked
+  only if its SHA-256 equals the hash pinned in scanners.json for that platform (the same table and the same archive
+  names as the plugin's install, SEC-009). semgrep comes from a private venv with `pip install --only-binary :all:`
+  (A-32). Each tool must then report the pin. CI has no scanner version of its own any more: `GITLEAKS_VERSION` and
+  its Renovate Go-module manager are gone, and `setup-go` remains only for gitsign in `plugin-release`.
+- **Why not the suggested diff** (release binaries checked against the release's own checksums file): that file
+  comes from the same place as the archive, so it proves only an intact download. The hash pinned in scanners.json
+  was fixed after the 3-day release age and is the one users get (SEC-009), so CI now checks the same bytes.
+- **Why not the plugin's `install-scanner.sh`.** It refuses Linux by design (FR-017 AC-6), writes the per-user
+  folder that `ci-install-scanners.sh` must find empty, and its user messages are part of the requirements. The
+  installer cannot live in the plugin's `tools/security-scan/` either: plugin scripts may not use the network
+  (SEC-005). A unit test keeps the installer's archive names equal to the plugin's `sf_asset` for every platform,
+  and the template copy equal to the source.
+- **Residual risk.** semgrep's own Python dependencies stay unpinned and are not held back by the 3-day release age
+  (SMB-DEP-8). Human decision 4D768B30: the accepted risk A-32 covers this too, in CI and in the plugin install.
+  A project that edits its copy of the installer is not caught by `scan.mjs`, which checks only scan.mjs and
+  scanners.json. The scan still fails unless each scanner reports the pin and finds its canary.
+
+### When the macOS job gets no runner
+- **What happened.** In run 49142602171 `scanner-install-macos` (runs-on `macos-15`, Apple silicon) was queued at
+  17:47:03 and ended `cancelled` at 18:02:04 with no runner name and no steps. Its annotations, read with
+  `gh run view`, say: "The job was not acquired by Runner of type hosted even after multiple attempts" and "Due to
+  capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+- **Cause: outside the repository.** GitHub's hosted macOS arm64 pool had no free runner. Nothing in the repository
+  cancels the job: `ci.yml` has no workflow `concurrency` group (only `plugin-release` has one, and it never
+  cancels), `macos-15` is a valid hosted label, and `timeout-minutes: 30` counts only from the job's start. The
+  repository is public, so billing or a spending limit cannot hold the job back.
+- **What the repository now guarantees.**
+  - A cancelled job is never a success. On a pull request its check is red. On a push to main `plugin-release`
+    does not run, because it accepts the macOS install only as `success`, or as `skipped` when `scanner-changes`
+    reported no change.
+  - A missed install can no longer turn green later (gate 9 ARCH-1). On a push to main, `scanner-changes` now
+    compares with the commit the last plugin release was built from (`Built by tools/build-plugin/release.mjs from
+    <commit>.` in the release commit), not with the commit before the push. A scanner change whose macOS install
+    never ran keeps answering "true" on every later push until a release built after it goes out. No release yet,
+    or a release commit that names no commit, also answers "true".
+  - No job is marked `continue-on-error` and none has a fallback runner, so the install cannot pass without running.
+- **What the human does when it happens.** Open the run and choose "Re-run failed jobs". That queues the macOS job
+  again and, on main, `plugin-release` after it. If it keeps failing, check githubstatus.com (Actions) for macOS
+  incidents.
+- **What the human must check on GitHub** (not visible or changeable from the repository):
+  1. The branch protection or ruleset for `main`: its required status checks include `checks`, `windows`,
+     `scanner-changes` and `scanner-install-macos`. GitHub counts a skipped job as passed, which matches the release
+     rule. If `scanner-install-macos` is not required, a pull request whose macOS install was cancelled can still be
+     merged; the release on main then waits until the install passes.
+  2. Repository settings, Actions, General: GitHub-hosted runners are allowed, and no policy limits macOS labels.
+  3. The account's Actions usage: no other workflows hold the macOS concurrency (5 macOS jobs at a time on the
+     Free plan).
+- **Not done, offered as an option.** `macos-15-intel` would test the Intel archives instead of Apple silicon, and
+  GitHub is retiring its Intel images, so the job stays on `macos-15`. A self-hosted Mac is excluded (NFR-010).
+
+### Known CI gaps, unchanged
+`migration` and `workbench-acceptance` fail when they check out the health-check and panel repositories
+(`HEALTH_CHECK_REPO`, `VAIVA_PANEL_REPO`). These are CI setup gaps outside this project, and this round leaves
+them as they are.

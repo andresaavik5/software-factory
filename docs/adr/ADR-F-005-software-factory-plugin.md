@@ -303,10 +303,12 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
   for no manual step.
 - syft for the SBOM: an extra tool to list files that are all first-party.
 ## Consequences: security & maintenance cost
-- New dependencies (direct/transitive): none at runtime (NFR-002). CI installs gitleaks and gitsign with
-  `go install` at pinned module versions (`GITLEAKS_VERSION`, `GITSIGN_VERSION`), verified against the Go
-  checksum database (sum.golang.org). Go comes from `actions/setup-go` pinned by commit SHA at a pinned
-  version. Renovate manages all three, with no manual checksum step.
+- New dependencies (direct/transitive): none at runtime (NFR-002). CI installs gitsign with `go install` at a
+  pinned module version (`GITSIGN_VERSION`), verified against the Go checksum database (sum.golang.org). Go comes
+  from `actions/setup-go` pinned by commit SHA at a pinned version. *(Amended by ADR-F-007, iteration 10:)*
+  gitleaks is no longer a Go module pin. CI installs it, like semgrep and trivy, from
+  `tools/security-scan/scanners.json` with `tools/ci/install-pinned-scanner.sh` (the release archive, checked
+  against the pinned SHA-256). Renovate manages all of them, with no manual checksum step.
   · Maintainer health: both are Sigstore / gitleaks projects already in the factory's toolset.
   · Patch frequency: every merge to main that changes a packaged file. · Exit cost: low (delete
   `tools/build-plugin/` and the job; the clone is unaffected).

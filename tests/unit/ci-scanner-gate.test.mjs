@@ -50,6 +50,7 @@ describe("scanner-files-changed.sh (FR-017 AC-7: the macOS scanner install runs 
     "tools/build-plugin/plugin/scripts/minimum-versions",
     "tools/build-plugin/plugin/commands/factory-preflight.md",
     "tools/build-plugin/ci-install-scanners.sh",
+    "tools/ci/install-pinned-scanner.sh",
     ".github/workflows/ci.yml",
   ]) {
     test(`a change to ${f} means run`, () => {
@@ -234,5 +235,61 @@ describe("plugin-release and the conditional macOS scanner install (gate 8 ARCH-
     ]) {
       assert.ok(cond.includes(need), `the release condition has ${need}:\n${cond}`);
     }
+  });
+});
+
+// Iteration 10 (gate 9 ARCH-1, human 70ACF026): PR #15's scanner-install-macos got no hosted runner and was cancelled.
+// On main that skips the release; the next push must not then skip the install because it compares with the push
+// before it. A push to main compares with the commit the last plugin release was built from.
+describe("scanner-changes on a push to main compares with the last plugin release (iteration 10)", () => {
+  const DIFF = "Scanner files changed?";
+  /** A main history plus, optionally, a plugin-release commit that names the commit it was built from. */
+  function mainRepo() {
+    const r = repo();
+    mkdirSync(join(r.dir, "tools/build-plugin"), { recursive: true });
+    writeFileSync(join(r.dir, "tools/build-plugin/scanner-files-changed.sh"), readFileSync(SCRIPT));
+    writeFileSync(join(r.dir, ".git/info/exclude"), "tools/build-plugin/scanner-files-changed.sh\n");
+    const release = (from) => {
+      const tree = git(r.dir, "mktree", "--missing");
+      const c = execFileSync("git", ["-C", r.dir, "commit-tree", tree, "-m", `software-factory plugin 1.0.1\n\nBuilt by tools/build-plugin/release.mjs from ${from}.`], { encoding: "utf8", env: { ...process.env, ...GIT_ENV }, input: "" }).trim();
+      git(r.dir, "update-ref", "refs/remotes/origin/plugin-release", c);
+    };
+    return { ...r, release };
+  }
+  const onMain = (dir) => runStep(DIFF, { EVENT: "push", GITHUB_REF: "refs/heads/main", ...GIT_ENV }, dir);
+
+  test("a scanner change whose macOS install never ran still counts on the next, unrelated push", () => {
+    const r = mainRepo();
+    r.release(r.base);
+    r.commit({ "tools/security-scan/scanners.json": "{}\n" }); // push A: macOS cancelled, no release
+    r.commit({ "docs/a.md": "x\n" }); // push B
+    const s = onMain(r.dir);
+    assert.equal(s.status, 0, s.text);
+    assert.match(s.out, /^changed=true$/m);
+  });
+
+  test("after a release built from the latest commit, an unrelated push skips the install", () => {
+    const r = mainRepo();
+    const a = r.commit({ "tools/security-scan/scanners.json": "{}\n" });
+    r.release(a);
+    r.commit({ "docs/a.md": "x\n" });
+    const s = onMain(r.dir);
+    assert.equal(s.status, 0, s.text);
+    assert.match(s.out, /^changed=false$/m);
+  });
+
+  test("no plugin release yet, or a release that does not name its commit: the install runs", () => {
+    const r = mainRepo();
+    r.commit({ "docs/a.md": "x\n" });
+    let s = onMain(r.dir);
+    assert.equal(s.status, 0, s.text);
+    assert.match(s.out, /^changed=true$/m);
+    r.release("unknown");
+    s = onMain(r.dir);
+    assert.match(s.out, /^changed=true$/m);
+  });
+
+  test("the step no longer reads the commit before the push", () => {
+    assert.doesNotMatch(step(DIFF).env + step(DIFF).run, /BEFORE|event\.before/);
   });
 });

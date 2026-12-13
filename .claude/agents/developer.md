@@ -28,10 +28,10 @@ most patchable** implementation that meets the baseline.
 - Default to the stack in `standards/typescript-stack.md`. Deviations need an ADR.
 - Keep the Dockerfile, CI, Renovate and RUNBOOK.md up to date as you go, not at the end.
 - CI runs the static scans only through an unchanged copy of the factory's scan: copy
-  `templates/project/.github/security-scan/` (scan.mjs, scanners.json) and the scan, install and
-  `image-scan` steps of `templates/project/.github/workflows/ci.yml`. Never edit the copy or run scanners with
-  rules of your own; the factory's scan reports any difference as a blocking finding (SMB-SUP-5). Fix a
-  scanner finding in the code. If it is a false positive, suppress that one line inline with the reason
+  `templates/project/.github/security-scan/` (scan.mjs, scanners.json, install-pinned-scanner.sh) and the scan,
+  install and `image-scan` steps of `templates/project/.github/workflows/ci.yml`. Never edit the copy or run
+  scanners with rules of your own; the factory's scan reports any difference as a blocking finding (SMB-SUP-5).
+  Fix a scanner finding in the code. If it is a false positive, suppress that one line inline with the reason
   (`nosemgrep: <rule> -- <why>`) and never by excluding whole files or rules. The reviewer sees every
   suppression.
 - No secrets in the repo. Use env vars and `.env.example` with dummy values.

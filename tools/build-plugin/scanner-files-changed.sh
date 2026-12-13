@@ -20,7 +20,7 @@ while IFS= read -r f; do
     tools/security-scan/* | templates/project/.github/security-scan/* | \
       tools/build-plugin/plugin/scripts/* | tools/build-plugin/plugin/commands/factory-preflight.md | \
       tools/build-plugin/plugin/hooks/* | tools/build-plugin/ci-install-scanners.sh | \
-      tools/build-plugin/scanner-files-changed.sh | tools/build-plugin/build.mjs | .github/workflows/ci.yml)
+      tools/build-plugin/scanner-files-changed.sh | tools/build-plugin/build.mjs | tools/ci/* | .github/workflows/ci.yml)
       run
       ;;
   esac

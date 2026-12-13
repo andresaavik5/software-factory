@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+- CI and the project template install semgrep, gitleaks and trivy one way, `tools/ci/install-pinned-scanner.sh`
+  (projects: `.github/security-scan/install-pinned-scanner.sh`), from the versions and SHA-256 hashes in
+  scanners.json. `go install` builds report no version, so the static scan stayed INCOMPLETE in CI (iteration 10,
+  ADR-F-007). The macOS scanner install on main now compares with the last plugin release, so a run whose macOS
+  job got no hosted runner cannot let a later push release the untested change.
 - The factory as the `software-factory` Claude Code plugin (marketplace `terk`), built from this repository
   by `tools/build-plugin/` and published by CI to the `plugin-release` branch on every change (ADR-F-005).
   Projects live in the folder Claude is opened in; the plugin's hooks do nothing elsewhere and always
