@@ -3,6 +3,18 @@
 CI publishes a patch version automatically whenever a packaged file changes; such releases get an
 automatic entry at the top. Planned changes are listed here by the maintainer with their version.
 
+## 1.1.0
+- Native Windows support: Windows 11 on x64 with Git for Windows (Windows on Arm is untested). Every hook
+  command starts with `bash`, so the scripts also run without an executable bit; paths are compared in one
+  canonical form (drive letters, backslashes, letter case, `.`/`..`, and on Windows trailing dots and spaces,
+  `::$DATA` and 8.3 short names); files with CRLF line endings hash and chain as their LF content.
+- The guard has a deadline shorter than its hook timeout: a call it cannot decide in time is blocked, never
+  let through. `/factory-new` and `/factory-run` check that the guard is running before they write anything.
+- `/factory-preflight` supports Windows, checks the minimum Git for Windows, jq and Node.js versions, and offers
+  to install what is missing (winget on Windows, Homebrew or the Node.js installer on macOS) only after you agree.
+- Project names that Windows reserves (`con`, `prn`, `aux`, `nul`, `com1`-`com9`, `lpt1`-`lpt9`) are refused.
+- The release branch carries `.gitattributes` (`* -text`), so a Windows clone keeps the committed bytes.
+
 ## 1.0.0
 - First release: the factory pipeline (10 agents, `/factory-new`, `/factory-run`, `/factory-status`,
   `/factory-trace`), the role guard, the audit hook and the decision recorder as a Claude Code plugin

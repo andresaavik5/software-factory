@@ -11,6 +11,11 @@
 // - Desktop check gate (A-19): when the supported Claude Code version is in another minor line (major.minor)
 //   than the one in the last published release (or there is none yet), the release needs a passed Desktop
 //   check record for that line in tools/build-plugin/desktop-checks/claude-code-<version>.json (ADR-F-005).
+//   Only macOS records count for this rule (v4, FR-009 AC-3); a record's `platform` field says which platform it
+//   is for, and a record without one is a macOS record.
+// - First Windows release (v4, FR-009 AC-5, ADR-F-006): when the plugin declares Windows support
+//   (tools/build-plugin/plugin/scripts/platforms) and the last published release does not (or there is none), the
+//   release also needs a passed Windows record for the current minor line. Later releases need none.
 // - --sign signs the commit and the tag with the git signing configuration in effect (CI: gitsign).
 // Usage: node tools/build-plugin/release.mjs [--repo .] [--branch plugin-release] [--sign]
 // The last stdout line is JSON: {"branch", "commit", "version", "changed", "tag"}.
@@ -26,6 +31,15 @@ export const TAG_PREFIX = 'software-factory-v';
 export const CHECKS_DIR = 'tools/build-plugin/desktop-checks';
 // Where a release tree records the Claude Code version it supports (written by build.mjs for the preflight).
 const CC_FILE = 'scripts/claude-code-version';
+// Where the plugin declares the platforms it supports, one word per line or space (v4, ADR-F-006).
+export const PLATFORMS_FILE = 'scripts/platforms';
+export const parsePlatforms = (text) => String(text ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+/** The platforms the plugin source in `root` declares. */
+export const sourcePlatforms = (root = ROOT) => {
+  const f = join(root, 'tools/build-plugin/plugin', PLATFORMS_FILE);
+  return existsSync(f) ? parsePlatforms(readFileSync(f, 'utf8')) : [];
+};
+const PLATFORM_NAME = { macos: 'macOS', windows: 'Windows' };
 
 export function cmpSemver(a, b) {
   const pa = a.split(/[.-]/).slice(0, 3).map(Number);
@@ -50,14 +64,17 @@ export const minorLine = (v) => String(v ?? '').split(/[.-]/).slice(0, 2).join('
  * the same version, that version is in the line of `version`, `result` is "passed" and `decision` (the human
  * decision ID) is not empty. A line-named record (claude-code-2.2.x.json, claudeCode "2.2.x") also works.
  */
-export function desktopCheckProblem(root, version) {
+export function desktopCheckProblem(root, version, platform = 'macos') {
   const line = minorLine(version);
   const dir = join(root, CHECKS_DIR);
-  const how = `run the Desktop check (ADR-F-005) on Claude Code ${line}.x, record it as a human decision and commit ${CHECKS_DIR}/claude-code-<version>.json`;
+  const name = PLATFORM_NAME[platform] ?? platform;
+  const file = platform === 'macos' ? 'claude-code-<version>.json' : `claude-code-<version>.${platform}.json`;
+  const how = `run the ${name} Desktop check (ADR-F-005, ADR-F-006) on Claude Code ${line}.x, record it as a human decision and commit ${CHECKS_DIR}/${file} with "platform": "${platform}"`;
   const rejected = [];
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => /^claude-code-.+\.json$/.test(f)).sort() : [];
   for (const f of files) {
-    const named = f.slice('claude-code-'.length, -'.json'.length);
+    // claude-code-<version>.json or claude-code-<version>.<platform>.json; the platform field decides (v4).
+    const named = f.slice('claude-code-'.length, -'.json'.length).replace(/\.(macos|windows)$/, '');
     if (minorLine(named) !== line) continue;
     let rec;
     try {
@@ -66,13 +83,15 @@ export function desktopCheckProblem(root, version) {
       rejected.push(`${f} is not valid JSON`);
       continue;
     }
+    if ((rec?.platform ?? 'macos') !== platform) continue;
     if (rec?.claudeCode !== named) rejected.push(`${f} names Claude Code ${rec?.claudeCode}, not ${named}`);
     else if (rec.result !== 'passed') rejected.push(`the Desktop check in ${f} did not pass (result: ${rec.result})`);
     else if (typeof rec.decision !== 'string' || !rec.decision.trim()) rejected.push(`${f} names no human decision ID`);
     else return null;
   }
   const why = rejected.length ? ` (${rejected.join('; ')})` : '';
-  return `the supported Claude Code version is now ${version}, and there is no passed Desktop check record for the ${line}.x line${why}; ${how}`;
+  const which = platform === 'macos' ? '' : `${name} `;
+  return `the supported Claude Code version is now ${version}, and there is no passed ${which}Desktop check record for the ${line}.x line${why}; ${how}`;
 }
 
 /**
@@ -87,6 +106,25 @@ export function publishedClaudeCode(read) {
   return read(`${src}/${CC_FILE}`).trim() || null;
 }
 
+/** The platforms a published release tree declares ([] when there is no release or it declares none). */
+export function publishedPlatforms(read) {
+  const m = read('.claude-plugin/marketplace.json');
+  if (!m) return [];
+  const entry = JSON.parse(m).plugins.find((p) => p.name === 'software-factory');
+  const src = String(entry?.source ?? './software-factory').replace(/^\.\//, '').replace(/\/$/, '');
+  return parsePlatforms(read(`${src}/${PLATFORMS_FILE}`));
+}
+
+/**
+ * FR-009 AC-5 (v4): why the first release that declares Windows support cannot be published, or null. Needed only
+ * while no published release declares Windows; then a passed Windows record for the current minor line unlocks it.
+ */
+export function windowsGateProblem(root, published) {
+  if (!sourcePlatforms(root).includes('windows') || published.includes('windows')) return null;
+  const problem = desktopCheckProblem(root, supportedClaudeCode(root), 'windows');
+  return problem && `this is the first release that supports Windows, so it needs one passed Windows Desktop check: ${problem}`;
+}
+
 /**
  * FR-009 AC-3/AC-4, A-19, ARCH-1: why `root` cannot be released, or null. Only a move of the supported Claude
  * Code version (`claudeCode` in vaiva.lock.json) to another minor line than the published release's needs a
@@ -95,9 +133,11 @@ export function publishedClaudeCode(read) {
  * release job and, before a merge, by the CI `checks` job, so a bump to a new line without a record fails its
  * pull request and never reaches main.
  */
-export function desktopGateProblem(root, publishedCC) {
+export function desktopGateProblem(root, publishedCC, published = null) {
   const cc = supportedClaudeCode(root);
-  return publishedCC && minorLine(cc) === minorLine(publishedCC) ? null : desktopCheckProblem(root, cc);
+  const mac = publishedCC && minorLine(cc) === minorLine(publishedCC) ? null : desktopCheckProblem(root, cc, 'macos');
+  const win = published === null ? null : windowsGateProblem(root, published);
+  return [mac, win].filter(Boolean).join('; ') || null;
 }
 
 export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = false } = {}) {
@@ -124,10 +164,12 @@ export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = fal
     const parent = tryG(['rev-parse', '--verify', '-q', `refs/heads/${branch}`]);
     let published = null;
     let publishedCC = null;
+    let platforms = [];
     if (parent) {
       const market = JSON.parse(g(['show', `${parent}:.claude-plugin/marketplace.json`]));
       published = market.plugins.find((p) => p.name === 'software-factory')?.version ?? null;
       publishedCC = publishedClaudeCode((f) => tryG(['show', `${parent}:${f}`]));
+      platforms = publishedPlatforms((f) => tryG(['show', `${parent}:${f}`]));
     }
     let version = baseVersion(published, sourceVersion());
     let tree = treeFor(version);
@@ -137,7 +179,8 @@ export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = fal
       tree = treeFor(version);
     }
     // FR-009 AC-3/AC-4: a new Claude Code minor line needs a passed Desktop check; the same line does not. The CI checks job runs the same gate on every pull request (desktop-gate.mjs); this is defence in depth.
-    const problem = desktopGateProblem(ROOT, publishedCC);
+    // FR-009 AC-5: the first release that supports Windows also needs a passed Windows Desktop check.
+    const problem = desktopGateProblem(ROOT, publishedCC, platforms);
     if (problem) throw new Error(`release blocked, nothing published: ${problem}`);
     // FR-011 AC-3: tags are immutable. Check before anything is written, so a collision publishes nothing.
     const tag = `${TAG_PREFIX}${version}`;

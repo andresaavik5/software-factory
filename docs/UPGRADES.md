@@ -11,6 +11,8 @@ quarter, and whenever Renovate opens a `major-upgrade` PR.
 | gitleaks, trivy, syft | `vaiva.lock.json` `scanners` | see lock | Rolling: only the latest release is supported | Renovate (github-releases) PR. Minor and patch auto-merge |
 | semgrep | `vaiva.lock.json` `scanners.semgrep`, CI `pipx run semgrep==…` | 1.188.0 | Rolling | Renovate (pypi), grouped so the lock and every workflow move together |
 | Distroless Node (proxy) | `vaiva.lock.json` `images.proxy` | nodejs26-debian13 | Follows Node 26 and Debian 13 | Renovate digest PR. Switch to the next major together with the Node row |
+| Plugin minimum versions (Node major, jq on Windows, Git for Windows) | `tools/build-plugin/plugin/scripts/minimum-versions`, checked by `/factory-preflight` | 26, 1.7.1, 2.50.1 | Git for Windows: follows Git's security releases | Renovate PR, never auto-merged: raising a minimum makes users update. Raise Git for Windows when a release drops out of Git's security support (ADR-F-006) |
+| jq for the Windows CI job (only when the runner image lacks it) | `.github/workflows/ci.yml` `JQ_WINDOWS_VERSION` | 1.8.1 | Rolling | Renovate (chocolatey) PR |
 
 ## How an upgrade lands
 1. Renovate opens the PR: base images and the proxy digest, the Claude Code version and the scanner versions.

@@ -16,7 +16,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -51,6 +51,38 @@ export const barePaths = (text) => [...text.matchAll(BARE_PATH)].map((m) => m[1]
 /** Paths a plugin text names through ${CLAUDE_PLUGIN_ROOT}. */
 export const pluginRefs = (text) => [...text.matchAll(PLUGIN_REF)].map((m) => m[1].replace(/[.,:;]+$/, '')).filter(Boolean);
 export const interactiveUses = (text) => INTERACTIVE.filter(([re]) => re.test(text)).map(([, what]) => what);
+// FR-009 AC-2 (v4): a hook command starts its script through bash, so it runs without the executable bit and on
+// Windows (Git for Windows' bash; ADR-F-006).
+export const BASH_FIRST = /^\s*(?:"[^"]*[\\/])?bash(?:\.exe)?"?\s+\S/;
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+const MAX_PATH = 100;
+
+/**
+ * FR-010 AC-4 (v4): problems that would break the tree on Windows. `files` are paths relative to the plugin root
+ * with forward slashes; `hasCr` and `isLink` look at one of them. Each problem names the file.
+ */
+export function windowsProblems(files, { hasCr = () => false, isLink = () => false } = {}) {
+  const problems = [];
+  const seen = new Map();
+  const parts = new Set();
+  for (const f of files) {
+    if (isLink(f)) problems.push(`${f}: a symbolic link; Windows needs a privilege to create one, so ship the file itself`);
+    if (hasCr(f)) problems.push(`${f}: a text file with a CR character (Windows line ending); save it with LF line endings`);
+    if (f.length > MAX_PATH) problems.push(`${f}: the path is ${f.length} characters long; keep paths in the plugin within ${MAX_PATH} characters (Windows path budget)`);
+    const segs = f.split('/');
+    segs.forEach((_, i) => parts.add(segs.slice(0, i + 1).join('/')));
+  }
+  for (const p of [...parts].sort()) {
+    const name = p.slice(p.lastIndexOf('/') + 1);
+    if (RESERVED.test(name)) problems.push(`${p}: "${name}" is a reserved name on Windows (con, prn, aux, nul, com1-com9, lpt1-lpt9); rename it`);
+    if (/[<>:"|?*]/.test(name)) problems.push(`${p}: "${name}" contains a character Windows does not allow in names (< > : " | ? *); rename it`);
+    if (/[. ]$/.test(name)) problems.push(`${p}: "${name}" ends in a dot or a space, which Windows drops; rename it`);
+    const k = p.toLowerCase();
+    if (seen.has(k)) problems.push(`${p} and ${seen.get(k)} differ only in letter case, which Windows cannot hold in one folder; rename one`);
+    else seen.set(k, p);
+  }
+  return problems;
+}
 export const changelogVersion = (text) => (text.match(CHANGELOG_VERSION) || [])[1];
 
 /** The CHANGELOG for a release version: an automatic entry on top when CI bumps past the source version. */
@@ -186,6 +218,7 @@ export function buildPlugin({ root = ROOT, out, version } = {}) {
   }
   const commands = Object.values(hooks.hooks ?? {}).flatMap((entries) => entries.flatMap((e) => (e.hooks ?? []).map((h) => h.command)));
   for (const c of commands) if (!/\$\{CLAUDE_PLUGIN_ROOT\}/.test(c)) problems.push(`hooks/hooks.json: the hook command ${c} does not use \${CLAUDE_PLUGIN_ROOT}`);
+  for (const c of commands) if (!BASH_FIRST.test(c)) problems.push(`${SOURCE}/hooks/hooks.json: the hook command ${c} does not start with bash; write it as bash "\${CLAUDE_PLUGIN_ROOT}/…" (FR-009 AC-2, FR-015 AC-1)`);
   for (const f of walk(join(plugin, '.claude/hooks'))) {
     for (const what of interactiveUses(read(join(plugin, '.claude/hooks', f)))) problems.push(`.claude/hooks/${f}: ${what}; hooks must run without a terminal (FR-009 AC-2)`);
   }
@@ -193,12 +226,28 @@ export function buildPlugin({ root = ROOT, out, version } = {}) {
   for (const c of COMMANDS) if (!read(join(plugin, 'commands', `${c}.md`)).includes('@${CLAUDE_PLUGIN_ROOT}/CLAUDE.md')) problems.push(`.claude/commands/${c}.md does not load the constitution (@CLAUDE.md)`);
   if (!readFileSync(join(plugin, 'CLAUDE.md')).equals(readFileSync(join(root, 'CLAUDE.md')))) problems.push('the plugin copy of CLAUDE.md differs from CLAUDE.md');
 
+  // FR-010 AC-4 (v4): the tree must check out and run on Windows. Links are never copied (sourceFiles keeps
+  // regular files only), so a link in the source is simply not shipped.
+  const shipped = walk(plugin).map((f) => f.split(sep).join('/'));
+  problems.push(
+    ...windowsProblems(shipped, {
+      hasCr: (f) => {
+        const b = readFileSync(join(plugin, f));
+        return !b.subarray(0, 8000).includes(0) && b.includes(13);
+      },
+      isLink: (f) => lstatSync(join(plugin, f)).isSymbolicLink(),
+    }),
+  );
+
   const market = {
     name: MARKETPLACE,
     owner: { name: 'terk' },
     plugins: [{ name: manifest.name, source: `./${manifest.name}`, version: v, description: manifest.description }],
   };
   put(join(out, '.claude-plugin/marketplace.json'), `${JSON.stringify(market, null, 2)}\n`, false);
+  // Git must not convert line endings in a checkout of the release branch (FR-015 AC-3): a Windows clone with
+  // core.autocrlf=true gets the committed bytes.
+  put(join(out, '.gitattributes'), '* -text\n', false);
   put(join(out, 'sbom.cdx.json'), `${JSON.stringify(cycloneDx(plugin, manifest), null, 2)}\n`, false);
   if (!problems.length) problems.push(...secretScan(out));
 

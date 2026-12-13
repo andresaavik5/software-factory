@@ -55,6 +55,16 @@
       "schedule": [
         "before 6am on monday"
       ]
+    },
+    {
+      "description": "Minimum tool versions the plugin's preflight enforces (tools/build-plugin/plugin/scripts/minimum-versions; terk-claude-plugin NFR-005, FR-002 AC-4, ADR-F-006). Raising a minimum makes users update, so a maintainer decides; never auto-merged.",
+      "matchFileNames": [
+        "tools/build-plugin/plugin/scripts/minimum-versions"
+      ],
+      "automerge": false,
+      "labels": [
+        "needs-review"
+      ]
     }
   ],
   "customManagers": [
@@ -156,6 +166,29 @@
       ],
       "depNameTemplate": "semgrep",
       "datasourceTemplate": "pypi"
+    },
+    {
+      "customType": "regex",
+      "description": "Minimum jq and Git for Windows versions in the plugin preflight (one place, NFR-005)",
+      "managerFilePatterns": [
+        "/^tools/build-plugin/plugin/scripts/minimum-versions$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) extractVersion=(?<extractVersion>\\S+)\\n[A-Z_]+=(?<currentValue>[0-9.]+)"
+      ],
+      "extractVersionTemplate": "{{{extractVersion}}}"
+    },
+    {
+      "customType": "regex",
+      "description": "jq pinned for the Windows CI job when the runner image lacks it (terk-claude-plugin NFR-010)",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "JQ_WINDOWS_VERSION:\\s*\"(?<currentValue>[0-9.]+)\""
+      ],
+      "depNameTemplate": "jq",
+      "datasourceTemplate": "chocolatey"
     }
   ]
 }

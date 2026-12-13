@@ -1,0 +1,9 @@
+# Minimum tool versions the preflight checks (NFR-005, FR-002 AC-4). Declared once, here; Renovate proposes
+# updates (renovate.json, automerge off: a maintainer decides when to raise a minimum, see docs/UPGRADES.md).
+# MIN_NODE_MAJOR: the Node.js LTS major line. MIN_JQ_WINDOWS: the first jq with a reliable --binary on Windows.
+# MIN_GIT_FOR_WINDOWS: the oldest Git for Windows release still covered by Git's security fixes.
+MIN_NODE_MAJOR=26
+# renovate: datasource=github-releases depName=jqlang/jq extractVersion=^jq-(?<version>.+)$
+MIN_JQ_WINDOWS=1.7.1
+# renovate: datasource=github-releases depName=git-for-windows/git extractVersion=^v(?<version>\d+\.\d+\.\d+)\.windows\.\d+$
+MIN_GIT_FOR_WINDOWS=2.50.1

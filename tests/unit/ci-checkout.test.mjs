@@ -64,7 +64,7 @@ describe("CI checkouts work on SHA-256 repositories (iteration 6)", () => {
   test("no job uses actions/checkout, and every checkout step runs the same script", () => {
     assert.doesNotMatch(CI, /actions\/checkout@/);
     const steps = checkoutSteps();
-    assert.equal(steps.length, 12, steps.map((s) => s.name).join("\n"));
+    assert.equal(steps.length, 14, steps.map((s) => s.name).join("\n"));
     for (const s of steps) assert.equal(s.run, steps[0].run, `${s.name} runs the shared checkout script`);
     for (const s of steps) assert.match(s.env, /^env: \{ TOKEN: "\$\{\{ github\.token \}\}", REPO: [^,]+, REF: [^,]+, DIR: [^,]+, FULL: "1?" \}$/, s.name);
   });

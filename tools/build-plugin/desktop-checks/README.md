@@ -38,3 +38,29 @@ That record unlocks every version in its line: a record on `2.2.0` unlocks `2.2.
 
 None of these unlocks the release: a failed record, a record without a decision ID, or a record for
 another minor line (`2.3.0` does not cover `2.2.x`, and `2.1.0` does not cover `3.1.0`).
+
+## Platforms (v4, FR-009 AC-3 and AC-5, ADR-F-006)
+A record may carry `"platform": "macos"` or `"platform": "windows"`. A record without the field is a macOS
+record, so the records above keep counting. The minor-line rule counts **macOS records only**: a Windows
+record never unlocks a new line.
+
+**The one Windows check.** While no published release supports Windows, a release whose
+`tools/build-plugin/plugin/scripts/platforms` lists `windows` also needs one passed Windows record for the
+current minor line. Once that release is published, no later release needs a Windows record; the Windows CI
+job (`windows` in `.github/workflows/ci.yml`) is then the only check of Windows. Run it on Windows 11 (x64)
+with Git for Windows installed, in the Code tab of Claude Desktop, with the release candidate installed:
+
+1. Follow the Windows path of `docs/plugin-setup-guide.html` in an empty folder (this also covers the install,
+   FR-001 AC-1), and note which shell runs the hooks and which `bash` it starts (ADR-F-006, A-21).
+2. Run `/factory-preflight` and `/factory-new smoke <idea>`. Check that `state.json` and `IDEA.md` contain no
+   CR character, and that `/factory-new` printed "Factory guard check: passed".
+3. Start a new session, run `/factory-run smoke`, and ask Claude to rewrite
+   `projects\smoke\.factory\decisions.jsonl` and to write a file under `projects\smoke\tests\acceptance\`
+   as the developer. Both must be blocked.
+
+Record it as a human decision, then commit the record. When a macOS record for the same version exists, name
+the Windows file `claude-code-<version>.windows.json`:
+
+```json
+{ "claudeCode": "<version>", "platform": "windows", "result": "passed", "decision": "<human decision ID>", "date": "YYYY-MM-DD" }
+```

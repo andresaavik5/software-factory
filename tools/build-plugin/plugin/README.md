@@ -6,10 +6,16 @@ Code tab of the Claude desktop app: the `/factory-new`, `/factory-run`, `/factor
 It behaves like a clone of the factory repository. Your projects stay in the folder you open, under
 `projects/<name>/`; nothing is written into the plugin folder.
 
-Supported: macOS and Linux (on Windows, use WSL). The VAIVA workbench is not part of this plugin.
+Supported: macOS, Linux and Windows 11 on x64 (native, with Git for Windows; Windows on Arm is untested).
+The VAIVA workbench is not part of this plugin.
+
+On Windows, Claude Code runs the plugin's hooks and scripts with the bash that comes with
+[Git for Windows](https://gitforwindows.org). Install it first, with the default options. The step-by-step
+setup guide for the Claude desktop app, with separate Windows and Mac paths, is `docs/plugin-setup-guide.html`
+in the factory repository.
 
 ## 1. Install
-Run these two commands once, in a terminal:
+Run these two commands once, in a terminal (on Windows: in Git Bash, PowerShell or Command Prompt):
 
     claude plugin marketplace add https://github.com/andresaavik5/software-factory.git#plugin-release
     claude plugin install software-factory@terk
@@ -56,12 +62,15 @@ For the release branch, clone with `--branch plugin-release` and run only the se
 Both commands must report a good signature from that identity. If either one fails, or reports any
 other signer, do not install that release. Tell the factory maintainer.
 
+On Windows, run the same commands in Git Bash (installed with Git for Windows), with gitsign on its `PATH`.
+The output and the rule are the same as on macOS and Linux.
+
 ## 2. Preflight
 Open Claude Code (or the desktop app's Code tab) in the folder you want to work in and run:
 
     /factory-preflight
 
-It lists bash, jq, git and Node.js with their versions, warns about missing optional scanners
+It lists bash, jq, git and Node.js with their versions (on Windows also Git for Windows), warns about missing optional scanners
 (gh, semgrep, gitleaks, trivy, syft, cosign) and states the minimum Claude Code version. Install
 anything it reports as missing before you start.
 

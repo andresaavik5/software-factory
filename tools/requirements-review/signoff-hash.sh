@@ -2,7 +2,9 @@
 # Prints the hashes a requirements sign-off is recorded against. One definition, used by the
 # requirements-analyst, the guard (test-designer lock), the approval gate and the review page.
 #   requirements_sha256: SHA-256 of REQUIREMENTS.md without its `Status:` line, so writing the
-#                        status and sign-off decision ID onto that line doesn't change the hash.
+#                        status and sign-off decision ID onto that line doesn't change the hash. A CR before
+#                        each line end is removed first, so a CRLF copy (a Windows checkout or editor) has
+#                        the hash of its LF content and LF files keep theirs (FR-015 AC-5).
 #   prototype_sha256:    SHA-256 of the sorted per-file SHA-256 list of .factory/prototype/, or "none".
 # Usage: signoff-hash.sh <project> | --dir <project dir>     Compatible with macOS bash 3.2.
 set -euo pipefail
@@ -23,10 +25,11 @@ else
 fi
 req="$dir/.factory/requirements/REQUIREMENTS.md"
 [[ -f "$req" ]] || { echo "no REQUIREMENTS.md in $dir" >&2; exit 1; }
-rh="$({ grep -v '^Status:' "$req" || true; } | shasum -a 256 | cut -d' ' -f1)"
+sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+rh="$({ sed $'s/\r$//' "$req" | grep -v '^Status:' || true; } | sha256 | cut -c1-64)"
 ph=none
 if [[ -d "$dir/.factory/prototype" ]] && [[ -n "$(find "$dir/.factory/prototype" -type f | head -n1)" ]]; then
-  ph="$(cd "$dir/.factory/prototype" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1)"
+  ph="$(cd "$dir/.factory/prototype" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | sha256 | cut -c1-64)"
 fi
 echo "requirements_sha256=$rh"
 echo "prototype_sha256=$ph"

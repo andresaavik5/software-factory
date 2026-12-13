@@ -10,7 +10,8 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const GUARD = join(ROOT, ".claude/hooks/guard.sh");
+// SF_HOOKS_DIR may point at another copy of the hooks (default: this repository's .claude/hooks).
+const GUARD = process.env.SF_HOOKS_DIR ? join(process.env.SF_HOOKS_DIR, "guard.sh") : join(ROOT, ".claude/hooks/guard.sh");
 const PARENT = mkdtempSync(join(tmpdir(), "guard-parent-"));
 const WD = join(PARENT, "wd");
 mkdirSync(join(WD, ".git"), { recursive: true });

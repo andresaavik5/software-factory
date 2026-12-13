@@ -47,13 +47,16 @@ describe("item 3 / ARCH-1: the Desktop check gate runs before a Claude Code bump
   });
 
   /** The CI step itself: desktop-gate.mjs against a checkout of the published release. */
-  function gate(publishedCC) {
+  // platforms: what the published release declares (scripts/platforms, v4). By default it already supports
+  // Windows, as after the first Windows release; "" models a release from before v4.
+  function gate(publishedCC, platforms = "macos linux windows") {
     const D = tmp("sf-published");
     if (publishedCC) {
       mkdirSync(join(D, ".claude-plugin"));
       mkdirSync(join(D, "software-factory/scripts"), { recursive: true });
       writeFileSync(join(D, ".claude-plugin/marketplace.json"), JSON.stringify({ plugins: [{ name: "software-factory", source: "./software-factory" }] }));
       writeFileSync(join(D, "software-factory/scripts/claude-code-version"), `${publishedCC}\n`);
+      if (platforms) writeFileSync(join(D, "software-factory/scripts/platforms"), `${platforms}\n`);
     }
     return spawnSync("node", [join(ROOT, "tools/build-plugin/desktop-gate.mjs"), "--published", D], { encoding: "utf8" });
   }
@@ -69,6 +72,12 @@ describe("item 3 / ARCH-1: the Desktop check gate runs before a Claude Code bump
     assert.equal(r.status, hasRecord ? 0 : 1, r.stdout + r.stderr);
     const line = CURRENT.split(/[.-]/).slice(0, 2).join("\\.");
     if (!hasRecord) assert.match(r.stdout, new RegExp(`no passed Desktop check record for the ${line}\\.x line`));
+  });
+  test("iteration 8 (v4, FR-009 AC-5): while the published release does not support Windows, the CI step needs a passed Windows record for the current line", () => {
+    const r = gate(CURRENT, "");
+    const hasWindowsRecord = desktopGateProblem(ROOT, CURRENT, []) === null;
+    assert.equal(r.status, hasWindowsRecord ? 0 : 1, r.stdout + r.stderr);
+    if (!hasWindowsRecord) assert.match(r.stdout, /Windows/);
   });
   test("the CI step passes on a patch-level change in the published line", () => {
     const [a, b] = CURRENT.split(/[.-]/);

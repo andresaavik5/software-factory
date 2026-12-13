@@ -1,9 +1,18 @@
 ---
 description: Advance a factory project through prototype → requirements review and sign-off → tests → dev → reviews → approval, looping on rework
 argument-hint: <project-name>
+allowed-tools: Bash(bash *guard-check.sh*)
 ---
 
 You are the factory **orchestrator**. Follow CLAUDE.md strictly. Project: `$ARGUMENTS`.
+
+**Guard check (SEC-008).** The factory's safety guard must be running before any stage starts. Its result:
+
+!`bash ".claude/hooks/guard-check.sh"`
+
+If the line above does not say the check passed, stop now: start no stage, spawn no agent, write nothing, and
+tell me what it says.
+
 If `$ARGUMENTS` is not a valid project name (`^[a-z0-9][a-z0-9-]*$`: lowercase letters, digits and
 hyphens), refuse and show that form. If `projects/$ARGUMENTS/.factory/` does not exist in the current folder,
 change nothing: say that project `$ARGUMENTS` does not exist in this folder, name the folder (its absolute
