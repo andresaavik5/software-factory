@@ -49,17 +49,32 @@ jobs:
       - name: Factory plugin builds (references, no terminal, constitution, versions, gitleaks; ADR-F-005)
         shell: bash
         env:
-          GITLEAKS_VERSION: v8.24.0
+          GITLEAKS_VERSION: v8.30.1
         run: |
           set -euo pipefail
           # Pinned gitleaks module version, verified against the Go checksum database (sum.golang.org); Renovate-managed.
           go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
           export PATH="$(go env GOPATH)/bin:$PATH"
           node tools/build-plugin/build.mjs --out dist/plugin
-      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
-        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
-      - name: Semgrep SAST (explicit rule packs, fails on findings)
-        run: pipx run semgrep==1.188.0 scan --metrics=off --error --config p/javascript --config p/nodejs --config p/owasp-top-ten --config p/secrets --config .semgrep/bash.yml --config p/dockerfile --config p/github-actions bin lib tools images .claude/hooks .github
+      # SMB-SUP-5: the same static scans as the factory's security review and approval gate: one script, one list
+      # of scanners, versions and rules (tools/security-scan/scanners.json). The job fails when any scanner is
+      # missing, at another version, misses its planted canary, or reports a blocking finding.
+      - name: Install the pinned scanners (versions from tools/security-scan/scanners.json)
+        shell: bash
+        run: |
+          set -euo pipefail
+          v() { node -p "require('./tools/security-scan/scanners.json').scanners['$1'].version"; }
+          pipx install "semgrep==$(v semgrep)"
+          go install "github.com/zricethezav/gitleaks/v8@v$(v gitleaks)"
+          go install "github.com/aquasecurity/trivy/cmd/trivy@v$(v trivy)"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Static security scans (semgrep, gitleaks, trivy)
+        shell: bash
+        run: |
+          rc=0
+          node tools/security-scan/scan.mjs . --out "$RUNNER_TEMP/security-scan" || rc=$?
+          cat "$RUNNER_TEMP/security-scan/SUMMARY.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
       # terk-claude-plugin FR-009 AC-3/AC-4, A-19, NFR-001, ARCH-1: a move of the supported Claude Code version to a
       # new minor or major line needs a passed Desktop check record for that line before it can merge, so main always stays releasable. The published release
       # is read-only input here; before the first release there is none and the release job gates instead.
@@ -402,7 +417,7 @@ jobs:
       id-token: write
     env:
       GITSIGN_VERSION: v0.13.0
-      GITLEAKS_VERSION: v8.24.0
+      GITLEAKS_VERSION: v8.30.1
     defaults:
       run: { shell: bash }
     steps:

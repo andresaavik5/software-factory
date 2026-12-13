@@ -4,6 +4,32 @@ Reviewers check against this list. Each item has an ID so findings can cite it, 
 example `SMB-DEP-2`. **MUST** items that fail are blocking. **SHOULD** items that fail
 need a justification recorded in an ADR.
 
+## Finding severity and status (SEV)
+Every reviewer and the approval gate use this one scale, so whether a finding blocks never depends on who
+reviewed it. Judge the **worst realistic impact** and **how easy the path is**. A scanner's own severity
+is input, not the verdict. When a finding sits between two levels, choose the higher one and say why.
+
+| Severity | Meaning | Gate effect |
+|---|---|---|
+| **critical** | Remote compromise of data or the system without authentication or with any ordinary account; a breach of personal or health data with legal or regulatory exposure; a secret that works in production is exposed. | ESCALATE |
+| **high** | An attacker with a realistic foothold (an ordinary account, a crafted request, a malicious dependency release, a hijacked CI action) can read or change data they should not, take over another account, run code or take the service down. Or a MUST control is missing, so a whole attack class is open (for example no CSRF protection on cookie-authenticated state changes). Or a dependency or image has a known exploitable HIGH or CRITICAL vulnerability (SMB-DEP-3). | REWORK |
+| **medium** | Needs an unlikely precondition, only works chained with another flaw, or the impact is limited: a missing defence-in-depth layer where another control blocks the attack, a leak of non-sensitive internals, a missing rate limit on a non-sensitive path. | Tracked follow-up |
+| **low** | Hardening or hygiene with no plausible path to impact. | Tracked follow-up |
+
+**Status.** Each finding is `confirmed` (the path is shown: code trace, scanner output with the code it
+points at, a failing test, or observed behaviour) or `needs_validation` (the review names the one missing
+fact and the safe check that settles it). Before writing `needs_validation`, the reviewer runs that check
+itself whenever its role allows (reading code, running the tests, starting the app locally).
+`needs_validation` is only for checks it cannot do.
+
+**How the gate treats `needs_validation`** (fail closed):
+- critical + needs_validation counts as critical: ESCALATE.
+- high + needs_validation counts as high: REWORK for the developer. It is done when the fix is in, or
+  when the developer supplies evidence that settles the missing fact (a test, the code path, the config)
+  and the next security review confirms it. If the same item is still unsettled at the end of the next
+  iteration, the gate escalates it to the human instead of sending it round again.
+- medium or low + needs_validation: tracked follow-up, like any medium or low finding.
+
 ## Dependencies (DEP)
 - **SMB-DEP-1 MUST**: Every runtime dependency is justified in an ADR. The ADR covers why the stdlib or
   platform isn't enough, the maintainer health (recent releases, >1 maintainer) and the transitive
@@ -18,6 +44,11 @@ need a justification recorded in an ADR.
 - **SMB-DEP-6 MUST**: Install scripts are blocked (`npm ci --ignore-scripts`) unless an ADR allows them.
 - **SMB-DEP-7 MUST**: Dependencies aren't abandoned. Anything with no release in 18 months gets
   flagged.
+- **SMB-DEP-8 MUST**: A newly published version waits at least **3 days** before it is installed or
+  proposed: `min-release-age=3` in `.npmrc` and `"minimumReleaseAge": "3 days"` in Renovate (top level, and
+  no auto-merging rule lower). An urgent patch overrides it for one install on the command line and records
+  why. Human decision 2026-12-13: 3 days, not the 7 that semgrep's release-age rules ask for. The shared scan
+  turns those two rules off and checks 3 days itself (`release-age-npm`, `release-age-renovate`).
 
 ## Build & supply chain (SUP)
 - **SMB-SUP-1 MUST**: Builds are reproducible from a clean checkout with a single command.
@@ -25,7 +56,12 @@ need a justification recorded in an ADR.
 - **SMB-SUP-3 MUST**: Images are signed (cosign) and carry a provenance attestation (SLSA L2+).
 - **SMB-SUP-4 MUST**: CI actions and base images are pinned by digest or SHA (enforced by `pinact` or
   Renovate digest pinning).
-- **SMB-SUP-5 MUST**: Secret scanning (gitleaks) and SAST (semgrep) run on every change.
+- **SMB-SUP-5 MUST**: Secret scanning (gitleaks), SAST (semgrep) and the dependency, config and secret scan
+  (trivy) run on every change, through the one shared definition in `tools/security-scan/` (pinned versions
+  and one list of rulesets in `scanners.json`). The factory's review, the approval gate and CI all run that
+  script, and project CI runs an unchanged copy from `.github/security-scan/`. A run counts only when the
+  script reports it COMPLETE: every scanner present at the pinned version, its planted canary found, and
+  coverage above zero.
 
 ## Runtime (RUN)
 - **SMB-RUN-1 MUST**: The image is distroless or minimal, runs as non-root with a read-only root

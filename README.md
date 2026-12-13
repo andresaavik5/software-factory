@@ -6,7 +6,9 @@ approved and traceable application. It is optimised for **low long-term patch an
 ## Prerequisites
 - Claude Code, run from this directory (`cd ~/software-factory && claude`).
 - `jq` (present) and **Node.js LTS** (`brew install node@24` or similar). Without Node, generated projects can't run.
-- Recommended scanners for the security reviewer: `brew install semgrep gitleaks trivy syft cosign`.
+- Scanners for the static scan stage (required: a review does not start without them): semgrep, gitleaks and
+  trivy **at the versions pinned in `tools/security-scan/scanners.json`** (the scan refuses other versions), for
+  example `pipx install semgrep==<version>` and the gitleaks and trivy release binaries. Also `syft` and `cosign`.
 - Git: run `xcode-select --install`, then `git init` here and in each project.
 
 ## Use it without cloning: the `software-factory` plugin

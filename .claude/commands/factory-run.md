@@ -71,27 +71,50 @@ and, if n>1, the path to `.factory/iterations/<n-1>/approval.md` and an instruct
 - `DEV_COMPLETE` → stage=`review`.
 
 ### Stage `review`
-Spawn **all five** reviewers **in parallel in a single message**: `architecture-reviewer`,
+**Step 1: static scans (a script, not an agent; SMB-SUP-5).** Before any reviewer starts, run
+`node tools/security-scan/scan.mjs projects/<name> --out projects/<name>/.factory/iterations/<n>/scans/review`.
+It runs the pinned scanners with the one shared list of rules, checks each scanner on a planted canary and
+writes `manifest.json`, `findings.json`, `SUMMARY.md` and `raw/`. Read its first line:
+- `SCAN COMPLETE` (with or without blocking findings): go on. Findings are for the security reviewer to
+  triage, not for you to judge.
+- `SCAN INCOMPLETE`: a scanner is missing, at another version than the pin, missed its canary or failed.
+  **Do not start the reviews.** Set status=`awaiting_human` and show me the problem lines and the fix (install
+  the named scanner at the pinned version from `tools/security-scan/scanners.json`). Ask me with
+  **AskUserQuestion**: **I installed it, run the scan again** · **Stop here for now**. There is no option to
+  review without the scans. Record my answer (`record-decision.sh <name> human review ...`).
+
+**Step 2: reviews.** Spawn **all five** reviewers **in parallel in a single message**: `architecture-reviewer`,
 `security-reviewer`, `code-reviewer`, `ux-reviewer`, `ui-reviewer`.
 Give each the **identical neutral brief**: "Review project projects/<name>, iteration <n>.
 Requirements: .factory/requirements/REQUIREMENTS.md. Sign-off: .factory/requirements/SIGNOFF.json.
-Signed-off prototype: .factory/prototype/ (or: none, no web interface). Write your report to
-.factory/iterations/<n>/reviews/<kind>.md. Test database: the admin URL with credentials is in
-~/.config/software-factory/test-db-url; use it only at runtime, e.g.
-TEST_DATABASE_ADMIN_URL="$(cat ~/.config/software-factory/test-db-url)" ..., and never print, log,
+Signed-off prototype: .factory/prototype/ (or: none, no web interface). Static scan results:
+.factory/iterations/<n>/scans/review/. Write your report to .factory/iterations/<n>/reviews/<kind>.md.
+Test database: the reviewer URL with credentials is in ~/.config/software-factory/test-db-url-review (a role
+that can create and use its own test databases, not an administrator); use it only at runtime, e.g.
+TEST_DATABASE_ADMIN_URL="$(cat ~/.config/software-factory/test-db-url-review)" ..., and never print, log,
 commit or copy its contents." If n>1, append: "Previous gate verdict: .factory/iterations/<n-1>/approval.md
 (it may assign items to your role)." Add nothing else: no summaries of other work and no opinions.
+**Least privilege for the test database:** reviewers and the gate get only the reviewer URL, never the
+administrator URL (`test-db-url`); the guard blocks them from it. If
+`~/.config/software-factory/test-db-url-review` does not exist (check with `test -f`, never read it), stop
+before spawning and ask me to create it: a Postgres role with `LOGIN CREATEDB NOSUPERUSER NOCREATEROLE`
+(add `CREATEROLE` only if the project's test harness creates roles, and say so), and its URL in that file
+with mode 600. Do not fall back to the administrator URL unless I say so; record my answer either way.
 Check that all five report files exist, then set stage=`approval`.
 
 ### Stage `approval`
-Spawn `approval-gate` with the project path and iteration n only. Read its `VERDICT:` line.
+Spawn `approval-gate` with the project path, iteration n and the reviewer test-database URL file
+(`~/.config/software-factory/test-db-url-review`, used as in the reviewers' brief) only. Read its `VERDICT:` line.
 After **every** verdict, commit the iteration on branch `iteration-<n>` and push it
 (`git push -u origin iteration-<n>`), so the work and audit trail are on GitHub and CI runs on it.
 - **PASS**: set stage=`release` and status=`approved`. Show me the summary and the follow-up list. Tell
   me the next step is `platform/` (deployment), which isn't automated until a platform has been chosen.
   Then open a pull request `iteration-<n>` → `main` (`gh pr create`) whose description holds the gate
-  verdict, its decision ID and the follow-up list. Wait for CI (`gh pr checks`), then ask me with
-  **AskUserQuestion** whether to merge. **Never merge without my explicit yes.** Record my answer
+  verdict, its decision ID and the follow-up list. Wait for CI (`gh pr checks`). The checks must include
+  the static scans and the `image-scan` job (the image is scanned only in CI, because the review has no
+  container runtime). If any check fails, do not offer the merge: show me the failure and, for a scan or
+  image-scan failure, treat it as REWORK (a new development iteration, as for a gate REWORK, with the CI
+  failure as the rework list). Only when every check is green, ask me with **AskUserQuestion** whether to merge. **Never merge without my explicit yes.** Record my answer
   (`record-decision.sh <name> human merge ...`); only on yes run `gh pr merge <pr> --squash --delete-branch`
   (Claude Code will also prompt me for that command). If `gh` is unavailable, give me the PR link instead.
 - **REWORK**: if n < 3, set iteration=n+1 and stage=`development`, show me a 5-line summary of the

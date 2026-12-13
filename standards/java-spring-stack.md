@@ -98,7 +98,8 @@ The same tools as the TS profile, with nothing Java-specific added:
   dependency-check (it needs an NVD API key, multi-GB data, a slow run and gives CPE false
   positives) and not osv-scanner (it would duplicate Trivy). Workers use a riigipilv mirror of the
   Trivy DB.
-- **SAST**: `semgrep scan --config auto --error`, which includes the Java and Spring rules, plus
+- **SAST**: semgrep through the shared factory scan (`tools/security-scan/scan.mjs`, rulesets in
+  `scanners.json`, which include `p/java`; never `--config auto`, which needs metrics), plus
   `-Xlint:all -Werror`. SpotBugs/FindSecBugs or Error Prone only via ADR.
 - **Secrets**: gitleaks, plus Trivy's secret scanner.
 
