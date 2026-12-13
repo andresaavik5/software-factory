@@ -95,7 +95,11 @@ TEST_DATABASE_ADMIN_URL="$(cat ~/.config/software-factory/test-db-url-review)" .
 commit or copy its contents." If n>1, append: "Previous gate verdict: .factory/iterations/<n-1>/approval.md
 (it may assign items to your role)." Add nothing else: no summaries of other work and no opinions.
 **Least privilege for the test database:** reviewers and the gate get only the reviewer URL, never the
-administrator URL (`test-db-url`); the guard blocks them from it. If
+administrator URL (`test-db-url`); the guard blocks them from it. **Only when the project uses a database**
+(its acceptance tests or code read `TEST_DATABASE_ADMIN_URL` or `DATABASE_URL`: check with
+`grep -rlE 'TEST_DATABASE_ADMIN_URL|DATABASE_URL' projects/<name>/tests projects/<name>/src`). If it does not,
+leave the test-database sentence out of the brief (and out of the gate's brief), record an orchestrator decision
+that the project has no database, and continue. If it does and
 `~/.config/software-factory/test-db-url-review` does not exist (check with `test -f`, never read it), stop
 before spawning and ask me to create it: a Postgres role with `LOGIN CREATEDB NOSUPERUSER NOCREATEROLE`
 (add `CREATEROLE` only if the project's test harness creates roles, and say so), and its URL in that file
@@ -103,8 +107,8 @@ with mode 600. Do not fall back to the administrator URL unless I say so; record
 Check that all five report files exist, then set stage=`approval`.
 
 ### Stage `approval`
-Spawn `approval-gate` with the project path, iteration n and the reviewer test-database URL file
-(`~/.config/software-factory/test-db-url-review`, used as in the reviewers' brief) only. Read its `VERDICT:` line.
+Spawn `approval-gate` with the project path, iteration n and, for a project with a database, the reviewer
+test-database URL file (`~/.config/software-factory/test-db-url-review`, used as in the reviewers' brief) only. Read its `VERDICT:` line.
 After **every** verdict, commit the iteration on branch `iteration-<n>` and push it
 (`git push -u origin iteration-<n>`), so the work and audit trail are on GitHub and CI runs on it.
 - **PASS**: set stage=`release` and status=`approved`. Show me the summary and the follow-up list. Tell

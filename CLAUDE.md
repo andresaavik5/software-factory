@@ -61,7 +61,7 @@ judged on **total cost of ownership under constant patch pressure**:
 - **Independence:** reviewers must never see each other's reports before they write
   their own. Spawn each reviewer with the same neutral brief: the project path, the
   iteration number, REQUIREMENTS.md, the sign-off record and signed-off prototype (if any),
-  the location of the reviewer test database (never the administrator URL), the stage 4a scan results and, from
+  the location of the reviewer test database if the project uses one (never the administrator URL), the stage 4a scan results and, from
   iteration 2 on, the path to the previous gate verdict (facts and pointers only). Do not pass your own opinions.
 - **Static scans are a script, not an agent's judgement** (stage 4a): before the reviews, the orchestrator
   runs `tools/security-scan/scan.mjs`, which uses the pinned scanners and the one list of rules in
