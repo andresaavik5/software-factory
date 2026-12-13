@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Software factory setup guide</title>
+<meta name="claude:search" content="A step-by-step, illustrated guide for installing the software factory plugin in the Claude desktop app, written for people who have never used a terminal. Each step shows a drawing of the app window with the button to click, a copy button for the one line to paste, and what you should see. It also covers starting a first project, updating, uninstalling and fixing common problems.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1433);--ink:light-dark(#10162e,#eef1fb);--soft:light-dark(#5a6180,#a9b2d6);--navy:#0b1433;--blue:#3b4fd8;--teal:#4fc1c6;--hi:#e8452c;--panel:light-dark(#eef1fb,#121d45);--line:light-dark(#d6dbef,#26336b);--win:light-dark(#f7f8fc,#0f1a3d);--side:light-dark(#eceff8,#0a1230)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.08;margin:0 0 .4em}
+h1{font-size:clamp(34px,5.4vw,52px);font-weight:800}
+h2{font-size:clamp(26px,3.4vw,36px);font-weight:800}
+h3{font-size:21px;font-weight:600}
+p{margin:0 0 .8em;max-width:66ch}
+a{color:var(--blue)}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:var(--panel);padding:.1em .35em;border-radius:5px;overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--navy);color:#eef1fb}
+header .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(20px,4vw,56px);align-items:center}
+header p{color:#c8cff0;font-size:18px}
+.lead{font-size:19px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0;padding:0;list-style:none}
+.chips li{background:#16224f;border:1px solid #2c3a7a;border-radius:99px;padding:6px 14px;font-size:15px;color:#dfe4fb}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .scroll{display:flex;gap:4px;max-width:1240px;margin:0 auto;padding:8px max(5vw,16px)}
+nav a{flex:none;text-decoration:none;color:var(--ink);font-weight:500;font-size:15px;padding:8px 12px;border-radius:8px}
+nav a:hover,nav a:focus-visible{background:var(--panel)}
+.scroll{overflow-x:auto}
+@media(max-width:900px){nav{position:static}header .wrap{grid-template-columns:minmax(0,1fr)}}
+.step{display:grid;grid-template-columns:72px minmax(0,1fr) minmax(0,1.05fr);gap:clamp(16px,3vw,40px);align-items:start;padding-block:clamp(26px,3.5vw,48px);border-top:1px solid var(--line)}
+.step:first-of-type{border-top:0}
+.num{font:800 56px/1 "Red Hat Display",sans-serif;color:var(--blue)}
+.step .see{background:var(--panel);border-radius:12px;padding:12px 16px;font-size:16px;margin-top:12px}
+.step .see b{color:var(--ink)}
+.tip{color:var(--soft);font-size:15.5px}
+@media(max-width:900px){.step{grid-template-columns:48px minmax(0,1fr)}.step .art{grid-column:1/-1}.num{font-size:40px}}
+.copy{display:flex;align-items:stretch;gap:0;margin:10px 0;border:2px solid var(--blue);border-radius:12px;overflow:hidden;background:var(--win)}
+.copy code{flex:1;background:none;padding:12px 14px;font-size:15px;border-radius:0;display:block}
+.copy button{flex:none;min-width:96px;min-height:44px;border:0;background:var(--blue);color:#fff;font:600 16px "Red Hat Text",sans-serif;cursor:pointer}
+.copy button:focus-visible{outline:3px solid var(--hi);outline-offset:-3px}
+/* drawings of the app */
+.app{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--win);box-shadow:0 14px 30px -18px rgba(11,20,51,.55);font-size:14px}
+.bar{display:flex;align-items:center;gap:6px;padding:9px 12px;background:var(--side);border-bottom:1px solid var(--line)}
+.bar i{width:11px;height:11px;border-radius:50%;background:#e8452c;display:block}.bar i+i{background:#f7c844}.bar i+i+i{background:#3fbf6a}
+.bar span{margin-left:10px;color:var(--soft);font-size:13px}
+.body{display:grid;grid-template-columns:120px minmax(0,1fr);min-height:220px}
+.sb{background:var(--side);border-right:1px solid var(--line);padding:10px 8px;display:flex;flex-direction:column;gap:4px}
+.sb div{padding:6px 8px;border-radius:7px;color:var(--soft)}
+.sb .on{background:var(--blue);color:#fff;font-weight:700}
+.sb .ring{outline:3px solid var(--hi);outline-offset:1px;color:var(--ink);font-weight:700}
+.main{padding:14px;display:flex;flex-direction:column;gap:10px;justify-content:flex-end}
+.msg{background:var(--panel);border-radius:10px;padding:8px 10px;max-width:90%}
+.msg.me{align-self:flex-end;background:#dfe4fb;color:#10162e}
+.box{border:1.5px solid var(--line);border-radius:12px;padding:10px;background:var(--bg)}
+.box .ph{color:var(--soft)}
+.row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}
+.pill{border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:13px;color:var(--soft)}
+.pill.ring,.plus.ring{outline:3px solid var(--hi);outline-offset:2px;color:var(--ink);font-weight:700}
+.plus{width:26px;height:26px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-weight:700}
+.menu{border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:6px;width:min(240px,100%);box-shadow:0 10px 22px -14px rgba(11,20,51,.6)}
+.menu div{padding:6px 8px;border-radius:6px}
+.menu .hl{background:var(--panel);outline:2px solid var(--hi);font-weight:700}
+.dlg{border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:12px;display:grid;gap:8px}
+.dlg .btn{justify-self:start;background:var(--blue);color:#fff;border-radius:8px;padding:5px 12px;font-weight:700}
+.dlg .btn.ring{outline:3px solid var(--hi);outline-offset:2px}
+.callout{font-size:13px;color:var(--hi);font-weight:700}
+.finder{display:grid;grid-template-columns:110px minmax(0,1fr);min-height:170px}
+.finder .sb div:nth-child(2){background:var(--panel);color:var(--ink)}
+.files{padding:14px;display:flex;flex-wrap:wrap;gap:16px;align-content:flex-start}
+.fold{width:78px;text-align:center;font-size:12.5px}
+.fold b{display:block;height:52px;border-radius:6px 6px 8px 8px;background:linear-gradient(#7fb6ff,#4a8fe8);position:relative;margin-bottom:4px}
+.fold b::before{content:"";position:absolute;left:6px;top:-7px;width:30px;height:10px;border-radius:4px 4px 0 0;background:#6aa6f7}
+.fold.new b{outline:3px solid var(--hi);outline-offset:2px}
+.term{background:var(--navy);color:#dfe4fb;border-radius:10px;padding:10px 12px;font:13px/1.5 ui-monospace,Menlo,monospace}
+.term .ok{color:var(--teal)}
+/* later sections */
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:clamp(16px,3vw,32px)}
+.card{background:var(--panel);border-radius:14px;padding:18px 20px}
+.card h3{margin-bottom:.3em}
+details{border-top:1px solid var(--line);padding:14px 0}
+details:last-child{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;font-weight:700;font-size:18px;min-height:32px}
+summary:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+details p,details ol{margin-top:10px}
+ol.plain{padding-left:1.2em;margin:0 0 .8em}ol.plain li{margin-bottom:.35em}
+.flow{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0;padding:0;list-style:none}
+.flow li{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:15px}
+footer{background:var(--navy);color:#c8cff0;font-size:15px}
+footer a{color:#9fb0ff}
+@media(prefers-reduced-motion:no-preference){.copy button{transition:background .15s}}
+</style>
+</head>
+<body>
+
+<header class="band"><div class="wrap">
+ <div>
+  <h1>Set up the software factory in the Claude desktop app</h1>
+  <p class="lead">No terminal and no coding needed. You click a few buttons, paste one line, and then talk to Claude as usual. It takes about ten minutes.</p>
+  <ul class="chips"><li>Mac</li><li>Claude desktop app</li><li>About 10 minutes</li><li>One line to paste</li></ul>
+ </div>
+ <div class="app" aria-label="Drawing of the Claude desktop app with the Code tab selected">
+  <div class="bar"><i></i><i></i><i></i><span>Claude</span></div>
+  <div class="body">
+   <div class="sb"><div class="on">Code</div><div>Chat</div><div>Projects</div><div>Artifacts</div></div>
+   <div class="main">
+    <div class="msg me">/factory-new shopping-list A shared shopping list for our household</div>
+    <div class="msg">Project created. A few questions so I get the requirements right…</div>
+    <div class="box"><span class="ph">Reply to Claude…</span><div class="row"><span class="plus">+</span><span class="pill">Local</span><span class="pill">Factory projects</span></div></div>
+   </div>
+  </div>
+ </div>
+</div></header>
+
+<nav><div class="scroll">
+ <a href="#before">Before you start</a><a href="#steps">Install, step by step</a><a href="#first">Your first project</a><a href="#later">Update and remove</a><a href="#help">If something goes wrong</a>
+</div></nav>
+
+<section class="band" id="before"><div class="wrap">
+ <h2>Before you start</h2>
+ <div class="cols">
+  <div class="card"><h3>You need the Code tab</h3><p>Open the Claude desktop app and look at the very top of the left sidebar. You should see <b>Code</b> above <b>Chat</b>. If you only see New, Search, Projects and Artifacts, ask your Claude administrator to turn on Claude Code for you, then restart the app.</p></div>
+  <div class="card"><h3>Use the latest app</h3><p>In the menu bar, choose <b>Claude → Check for Updates…</b> and install any update. Restart the app afterwards.</p></div>
+  <div class="card"><h3>What the factory is</h3><p>A team of AI helpers that turns your idea into a reviewed application. You describe what you want and answer questions; the helpers write requirements, tests and code, and five independent reviewers check the result before anything is approved.</p></div>
+ </div>
+</div></section>
+
+<section class="band" id="steps" style="background:var(--panel)"><div class="wrap">
+ <h2>Install, step by step</h2>
+
+ <div class="step">
+  <div class="num">1</div>
+  <div>
+   <h3>Make a folder for your projects</h3>
+   <p>Open <b>Finder</b>, click <b>Documents</b> in the sidebar, then choose <b>File → New Folder</b>. Name it <b>Factory projects</b>.</p>
+   <p class="tip">Everything the factory makes is saved in this folder, on your Mac. You can use any name.</p>
+  </div>
+  <div class="art"><div class="app">
+   <div class="bar"><i></i><i></i><i></i><span>Documents</span></div>
+   <div class="finder">
+    <div class="sb"><div>Desktop</div><div>Documents</div><div>Downloads</div></div>
+    <div class="files"><div class="fold"><b></b>Invoices</div><div class="fold"><b></b>Photos</div><div class="fold new"><b></b>Factory projects</div></div>
+   </div>
+  </div></div>
+ </div>
+
+ <div class="step">
+  <div class="num">2</div>
+  <div>
+   <h3>Open the Code tab and choose the folder</h3>
+   <p>In the Claude desktop app, click <b>Code</b> at the top of the sidebar. Under the message box you see two small buttons.</p>
+   <ol class="plain"><li>Click the first one and choose the top entry under <b>Local</b>.</li><li>Click the second one, choose <b>Open folder…</b> and pick <b>Factory projects</b>.</li></ol>
+   <div class="see">You should see <b>Local</b> and <b>Factory projects</b> under the message box.</div>
+  </div>
+  <div class="art"><div class="app">
+   <div class="bar"><i></i><i></i><i></i><span>Claude</span></div>
+   <div class="body">
+    <div class="sb"><div class="ring">Code</div><div>Chat</div><div>Projects</div></div>
+    <div class="main">
+     <div class="menu" style="align-self:flex-start"><div>Local</div><div class="hl">Open folder…</div><div>Recent folders</div></div>
+     <div class="box"><span class="ph">Ask Claude to build something…</span><div class="row"><span class="plus">+</span><span class="pill ring">Local</span><span class="pill ring">Choose folder</span></div></div>
+    </div>
+   </div>
+  </div></div>
+ </div>
+
+ <div class="step">
+  <div class="num">3</div>
+  <div>
+   <h3>Paste one line to add the factory</h3>
+   <p>Click <b>Copy</b>, click in the message box, paste with <b>⌘ V</b> and press <b>Return</b>.</p>
+   <div class="copy"><code id="c1">/plugin marketplace add https://github.com/andresaavik5/software-factory.git#plugin-release</code><button type="button" data-copy="c1">Copy</button></div>
+   <p>This tells Claude where the factory lives. It does not install anything yet.</p>
+   <div class="see">Claude confirms that the marketplace <b>terk</b> was added.</div>
+  </div>
+  <div class="art"><div class="app">
+   <div class="bar"><i></i><i></i><i></i><span>Claude</span></div>
+   <div class="body">
+    <div class="sb"><div class="on">Code</div><div>Chat</div><div>Projects</div></div>
+    <div class="main">
+     <div class="msg me">/plugin marketplace add https://github.com/…/software-factory.git#plugin-release</div>
+     <div class="msg">Added marketplace <b>terk</b>.</div>
+     <div class="box"><span class="ph">Reply to Claude…</span><div class="row"><span class="plus">+</span><span class="pill">Local</span><span class="pill">Factory projects</span></div></div>
+    </div>
+   </div>
+  </div></div>
+ </div>
+
+ <div class="step">
+  <div class="num">4</div>
+  <div>
+   <h3>Install the plugin from the + menu</h3>
+   <ol class="plain"><li>Click the <b>+</b> next to the message box.</li><li>Choose <b>Plugins</b>, then <b>Browse plugins</b> (or <b>Add plugins</b>).</li><li>Find <b>software-factory</b> and click it.</li><li>Keep the suggested choice, <b>your user account</b>, and click <b>Install</b>.</li></ol>
+   <p>Claude shows a warning that a plugin can run programs on your Mac. That is expected for this plugin; confirm it.</p>
+   <p class="tip">No + menu? Paste this line instead and press Return:</p>
+   <div class="copy"><code id="c2">/plugin install software-factory@terk</code><button type="button" data-copy="c2">Copy</button></div>
+  </div>
+  <div class="art"><div class="app">
+   <div class="bar"><i></i><i></i><i></i><span>Claude</span></div>
+   <div class="body">
+    <div class="sb"><div class="on">Code</div><div>Chat</div><div>Projects</div></div>
+    <div class="main">
+     <div class="dlg"><b>software-factory</b><span class="tip" style="font-size:13px">The software factory pipeline: requirements, locked tests, development, five reviews and an approval gate.</span><span style="font-size:13px">Install for: <b>your user account</b></span><span class="btn ring">Install</span></div>
+     <div class="row"><span class="plus ring">+</span><div class="menu"><div>Add folder</div><div class="hl">Plugins › Browse plugins</div></div></div>
+    </div>
+   </div>
+  </div></div>
+ </div>
+
+ <div class="step">
+  <div class="num">5</div>
+  <div>
+   <h3>Start a new session and check</h3>
+   <p>Start a new session in the Code tab, in the same <b>Factory projects</b> folder. Then paste this and press Return:</p>
+   <div class="copy"><code id="c3">/factory-preflight</code><button type="button" data-copy="c3">Copy</button></div>
+   <div class="see">You should see a short list of tools with <b>ok</b> next to each, and <b>Preflight passed</b>. Lines marked <b>warn</b> are optional; you can ignore them.</div>
+   <p class="tip">If your Mac asks to install the "command line developer tools", click <b>Install</b>, wait until it finishes, and run the check again.</p>
+  </div>
+  <div class="art"><div class="term">
+   ok   bash 3.2<br>ok   git 2.39<br>ok   jq 1.7<br>ok   node 26.1<br>warn semgrep not found (optional)<br><span class="ok">Preflight passed.</span>
+  </div></div>
+ </div>
+</div></section>
+
+<section class="band" id="first"><div class="wrap">
+ <h2>Your first project</h2>
+ <div class="cols">
+  <div>
+   <p>Type <code>/factory-new</code>, a short name and your idea in plain words, then press Return. The name uses small letters and dashes only.</p>
+   <div class="copy"><code id="c4">/factory-new shopping-list A shared shopping list for our household</code><button type="button" data-copy="c4">Copy</button></div>
+   <p>Claude asks you a few questions in small pop-up windows. Pick an answer or type your own. When the requirements are ready, it asks you to sign them off, and then the helpers build and review the application.</p>
+   <p>To continue later, or to see where things stand:</p>
+   <div class="copy"><code id="c5">/factory-run shopping-list</code><button type="button" data-copy="c5">Copy</button></div>
+   <div class="copy"><code id="c6">/factory-status shopping-list</code><button type="button" data-copy="c6">Copy</button></div>
+  </div>
+  <div class="card">
+   <h3>What happens after you start</h3>
+   <ul class="flow"><li>Requirements</li><li>Your review and sign-off</li><li>Tests</li><li>Building</li><li>Five reviews</li><li>Approval</li></ul>
+   <p style="margin-top:14px">You are asked only for decisions a person must make. Every answer is saved as your decision, so you can read back later why things were done.</p>
+   <p class="tip">Your project files stay in the Factory projects folder on your Mac. Nothing is published unless you ask Claude to.</p>
+  </div>
+ </div>
+</div></section>
+
+<section class="band" id="later" style="background:var(--panel)"><div class="wrap">
+ <h2>Update and remove</h2>
+ <div class="cols">
+  <div class="card" style="background:var(--bg)"><h3>Get the newest version</h3><p>Click <b>+</b>, choose <b>Plugins → Manage plugins</b>, open <b>software-factory</b> and choose <b>Update</b> if it is offered. Or paste:</p>
+   <div class="copy"><code id="c7">/plugin marketplace update terk</code><button type="button" data-copy="c7">Copy</button></div>
+   <p>Then start a new session. Your projects are not changed by an update.</p></div>
+  <div class="card" style="background:var(--bg)"><h3>Turn it off or remove it</h3><p>Click <b>+</b>, choose <b>Plugins → Manage plugins</b>, open <b>software-factory</b> and choose <b>Disable</b> or <b>Uninstall</b>. Your project folders stay where they are.</p></div>
+  <div class="card" style="background:var(--bg)"><h3>Stay safe</h3><p>The factory's helpers can run programs in the folder you open. Only open folders you are happy for them to work in, and read what Claude asks before you approve it. For the strongest protection, ask Claude to "turn on the sandbox" for your sessions.</p></div>
+ </div>
+</div></section>
+
+<section class="band" id="help"><div class="wrap">
+ <h2>If something goes wrong</h2>
+ <details><summary>I can't see the Code tab</summary><p>Update the app (Claude → Check for Updates…), restart it and look at the top of the left sidebar. If Code is still missing, your organisation has not turned on Claude Code for you: ask your Claude administrator.</p></details>
+ <details><summary>The pasted /plugin line does nothing or says the command is unknown</summary><p>Make sure the session is <b>Local</b> (step 2), not a cloud session. Then use the + menu in step 4. If neither works, ask your administrator whether plugins are allowed in your organisation.</p></details>
+ <details><summary>"Failed to clone" or "repository not found"</summary><p>Check that you are online and that you copied the whole line in step 3, including <code>#plugin-release</code> at the end. If the factory repository is private, your administrator has to give you access first.</p></details>
+ <details><summary>/factory-new is not found</summary><p>Start a new session after installing (step 5). Typing <code>/</code> in the message box shows the available commands; the factory's start with <code>factory-</code>. If another plugin uses the same name, use <code>/software-factory:factory-new</code>.</p></details>
+ <details><summary>"Git is required" or a request to install developer tools</summary><p>Click <b>Install</b> in the macOS window that appears, wait for it to finish, then start a new session.</p></details>
+ <details><summary>Claude says an action was blocked by the guard</summary><p>That is the factory keeping each helper to its own job. Nothing is broken; Claude will continue in the right way. If it keeps happening, ask Claude to explain the block.</p></details>
+</div></section>
+
+<footer class="band"><div class="wrap">
+ <p>Software factory plugin, marketplace <b>terk</b>, plugin <b>software-factory</b>. Works on macOS and Linux; on Windows use WSL. Technical install notes for people who use a terminal: <a href="https://github.com/andresaavik5/software-factory/blob/main/tools/build-plugin/plugin/README.md">plugin README on GitHub</a>.</p>
+</div></footer>
+
+<script>
+{
+ for (const b of document.querySelectorAll('[data-copy]')) {
+  b.addEventListener('click', async () => {
+   const t = document.getElementById(b.dataset.copy).textContent;
+   try { await navigator.clipboard.writeText(t); b.textContent = 'Copied'; }
+   catch (e) { const r = document.createRange(); r.selectNodeContents(document.getElementById(b.dataset.copy)); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Press ⌘C'; }
+   setTimeout(() => { b.textContent = 'Copy'; }, 1800);
+  });
+ }
+}
+</script>
+</body>
+</html>

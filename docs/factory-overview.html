@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Software Factory Overview</title>
-<meta name="claude:search" content="A one-page overview of an AI software factory: how an idea moves through requirements, tests, development, five independent reviews and an approval gate to release. It shows a pipeline diagram, where the human decides, and the low-maintenance security rules, with details folded into accordions. Clean Nordic style in white, birch and fjord blue.">
+<meta name="claude:search" content="A one-page overview of an AI software factory: how an idea moves through requirements, tests, development, five independent reviews and an approval gate to release. It shows a pipeline diagram, where the human decides, and the low-maintenance security rules, with details folded into accordions. It also links to an illustrated setup guide for installing the factory as a plugin in the Claude desktop app. Clean Nordic style in white, birch and fjord blue.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -81,6 +81,11 @@ table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-weight:600;color:var(--soft);font-size:14px}
 td code{white-space:nowrap}
+.cta{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:6px;background:var(--fjord);color:#fff;font-weight:600;text-decoration:none;margin-top:6px}
+.cta:hover{filter:brightness(1.1)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:12px;margin:0 0 16px;padding:0;list-style:none}
+.steps li{border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-size:15px}
+.steps b{display:block;color:var(--fjord);font-size:14px;font-weight:600}
 .tag{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--fjordbg);color:var(--fjord);white-space:nowrap}
 .tag.r{background:var(--redbg);color:var(--red)}
 footer{padding:28px max(5vw,16px);color:var(--soft);font-size:14px;background:var(--band)}
@@ -107,7 +112,7 @@ footer{padding:28px max(5vw,16px);color:var(--soft);font-size:14px;background:va
 </header>
 
 <nav><div class="wrap navrow">
- <a href="#you">Your role</a><a href="#stages">The stages</a><a href="#rules">Built-in safeguards</a><a href="#lowmaint">Low maintenance</a><a href="#trace">Audit trail</a><a href="#cmds">Commands</a>
+ <a href="#you">Your role</a><a href="#stages">The stages</a><a href="#rules">Built-in safeguards</a><a href="#lowmaint">Low maintenance</a><a href="#trace">Audit trail</a><a href="#cmds">Commands</a><a href="#desktop">Use it in the desktop app</a>
  <button type="button" id="toggle">Expand all</button>
 </div></nav>
 
@@ -230,13 +235,27 @@ footer{padding:28px max(5vw,16px);color:var(--soft);font-size:14px;background:va
 </div></section>
 
 <section class="band" id="cmds"><div class="wrap sec">
- <div><h2>Four commands run everything</h2><p class="intro">Type them in Claude Code from the factory folder.</p></div>
+ <div><h2>Four commands run everything</h2><p class="intro">Type them in Claude Code from the factory folder, or in any folder once the plugin is installed.</p></div>
  <div class="scroll"><table><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
   <tr><td><code>/factory-new &lt;name&gt; &lt;idea&gt;</code></td><td>Creates a project, runs the requirements interview and drafts the requirements</td></tr>
   <tr><td><code>/factory-run &lt;name&gt;</code></td><td>Continues the pipeline from the current stage: prototype, your review and sign-off, then tests onwards, looping on rework</td></tr>
   <tr><td><code>/factory-status &lt;name&gt;</code></td><td>Shows stage, iteration history and open decisions</td></tr>
   <tr><td><code>/factory-trace &lt;name&gt;</code></td><td>Renders the decision trail and checks log integrity</td></tr>
  </tbody></table></div>
+</div></section>
+
+<section class="band" id="desktop"><div class="wrap sec">
+ <div><h2>Use it in the Claude desktop app</h2><p class="intro">No terminal needed. The factory installs as a plugin in the desktop app's Code tab and then works in any folder you open.</p></div>
+ <div>
+  <ol class="steps">
+   <li><b>Step 1</b>Make a folder for your projects</li>
+   <li><b>Step 2</b>Open it in the Code tab</li>
+   <li><b>Step 3</b>Paste one line, then install from the + menu</li>
+   <li><b>Step 4</b>Start a new session and run <code>/factory-new</code></li>
+  </ol>
+  <p>The illustrated guide shows every click, with copy buttons for the lines to paste, and what to do if something goes wrong.</p>
+  <a class="cta" href="https://claude.ai/artifact/NXXQwyv9qvNV5jngDgCUq6">Open the setup guide</a>
+ </div>
 </div></section>
 
 <footer><div class="wrap">Example: <b>health-check</b>, a URL status page, went through four iterations and was closed as a proof of concept, with deployment skipped. It was built before the prototype and review stages were added.</div></footer>
