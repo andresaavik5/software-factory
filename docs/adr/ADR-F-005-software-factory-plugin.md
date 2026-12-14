@@ -235,6 +235,12 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
     release, not with the records. The check procedure is in `tools/build-plugin/desktop-checks/README.md`.
     v2 asked for a record per exact version; the human widened it to the minor line (D0D8E3B1) so a weekly
     Claude Code patch bump does not need a manual Desktop session each time.
+    v4 (iteration 8, ADR-F-006): a record may carry `"platform": "macos"` or `"windows"` (none means macOS) and
+    may be named `claude-code-<version>.<platform>.json`. The minor-line rule counts macOS records only. The
+    first release whose `scripts/platforms` declares `windows`, while no published release does, also needs one
+    passed Windows record for the current minor line. Windows support, the hook-timeout fix (follow-up 5 below)
+    and SEC-008 are decided in ADR-F-006. v6 (ADR-F-008, human E242D3B3): no release needs a Windows record; a
+    passed one only ends the "untested" status of Windows.
   - **`main` stays releasable (iteration 3 ARCH-1, NFR-001, decision 83C8F726).** The same gate runs before
     a merge: the CI `checks` job reads a read-only checkout of `plugin-release` and runs
     `tools/build-plugin/desktop-gate.mjs`, which fails when `claudeCode` is in another minor line than the
@@ -298,10 +304,12 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
   for no manual step.
 - syft for the SBOM: an extra tool to list files that are all first-party.
 ## Consequences: security & maintenance cost
-- New dependencies (direct/transitive): none at runtime (NFR-002). CI installs gitleaks and gitsign with
-  `go install` at pinned module versions (`GITLEAKS_VERSION`, `GITSIGN_VERSION`), verified against the Go
-  checksum database (sum.golang.org). Go comes from `actions/setup-go` pinned by commit SHA at a pinned
-  version. Renovate manages all three, with no manual checksum step.
+- New dependencies (direct/transitive): none at runtime (NFR-002). CI installs gitsign with `go install` at a
+  pinned module version (`GITSIGN_VERSION`), verified against the Go checksum database (sum.golang.org). Go comes
+  from `actions/setup-go` pinned by commit SHA at a pinned version. *(Amended by ADR-F-007, iteration 10:)*
+  gitleaks is no longer a Go module pin. CI installs it, like semgrep and trivy, from
+  `tools/security-scan/scanners.json` with `tools/ci/install-pinned-scanner.sh` (the release archive, checked
+  against the pinned SHA-256). Renovate manages all of them, with no manual checksum step.
   · Maintainer health: both are Sigstore / gitleaks projects already in the factory's toolset.
   · Patch frequency: every merge to main that changes a packaged file. · Exit cost: low (delete
   `tools/build-plugin/` and the job; the clone is unaffected).

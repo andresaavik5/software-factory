@@ -13,12 +13,14 @@ import { desktopCheckProblem, minorLine } from "../../tools/build-plugin/release
 import { safeWriteFile } from "../../tools/workspace.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
+// SF_HOOKS_DIR may point at another copy of the hooks (default: this repository's .claude/hooks).
+const src = (f) => (process.env.SF_HOOKS_DIR && f.startsWith(".claude/hooks") ? join(process.env.SF_HOOKS_DIR, f.slice(".claude/hooks".length)) : join(ROOT, f));
 const tmp = (p) => realpathSync(mkdtempSync(join(tmpdir(), `${p}-`)));
 
 /** A plugin root with the shared files at their repository paths. */
 function pluginRoot() {
   const P = tmp("sf-plugin");
-  for (const f of [".claude/hooks", "tools/requirements-review", "tools/factory-status", "tools/workspace.mjs"]) cpSync(join(ROOT, f), join(P, f), { recursive: true });
+  for (const f of [".claude/hooks", "tools/requirements-review", "tools/factory-status", "tools/workspace.mjs"]) cpSync(src(f), join(P, f), { recursive: true });
   mkdirSync(join(P, ".claude-plugin"));
   writeFileSync(join(P, ".claude-plugin/plugin.json"), '{ "name": "software-factory", "version": "1.0.0" }\n');
   return P;

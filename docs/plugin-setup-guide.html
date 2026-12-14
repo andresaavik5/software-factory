@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Software factory setup guide</title>
-<meta name="claude:search" content="A step-by-step guide for people who only use the Claude desktop app: how to install the software factory plugin without a terminal. Five steps, each with a simplified drawing of the screen and the button to click marked in red: make a folder, open it in the Code tab, paste one line, install from the + menu, start a new session and run the check. Also covers the first project, updating, removing and troubleshooting. Same Nordic style as the software factory overview: white, birch and fjord blue.">
+<meta name="claude:search" content="A step-by-step guide for people who only use the Claude desktop app: how to install the software factory plugin without a terminal, with a Windows path (Windows 11, Git for Windows, File Explorer) and a Mac path (Finder). Each step has a simplified drawing of the screen with the button to click marked in red: get ready, open a folder in the Code tab, paste one line, install from the + menu, start a new session and run the check, where Claude offers to install jq and Node.js. Also covers the first project, updating, removing and troubleshooting. Same Nordic style as the software factory overview: white, birch and fjord blue.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -14,7 +14,7 @@
    PICTURE each step pairs short instructions with a simplified drawing of the screen, numbered red marks in click order
    COLOUR white ground, birch #eeede8 band, ink #17242a, fjord #2c5f74 leads, lingonberry #b3263a marks your action
    TYPE Hanken Grotesk 600 for titles, 400 for text
-   LAYOUT birch header with the five steps as one route; each step: text left, drawing right; phone: stacked */
+   LAYOUT birch header with the five stages as one route; a Windows path and a Mac path, each step: text left, drawing right; phone: stacked */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#11181b);--band:light-dark(#eeede8,#192226);--ink:light-dark(#17242a,#e4eaec);--soft:light-dark(#53636a,#9fb0b6);--line:light-dark(#d6d9d6,#2c393e);--fjord:light-dark(#2c5f74,#86b9cd);--fjordbg:light-dark(#e3edf0,#1c3038);--red:light-dark(#b3263a,#f07b8a);--redbg:light-dark(#f8e6e8,#3a1f24);--node:light-dark(#ffffff,#141d20);--chrome:light-dark(#f6f5f1,#172024)}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
@@ -67,6 +67,7 @@ h3{font-size:20px;line-height:1.25;font-weight:600;margin:0 0 10px;text-wrap:bal
 ol.do{margin:0 0 12px;padding:0;list-style:none;display:grid;gap:8px}
 ol.do li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;align-items:start}
 .mk{width:22px;height:22px;border-radius:50%;background:var(--red);color:var(--node);font-size:13px;font-weight:700;display:grid;place-items:center;margin-top:2px}
+.notice{border:1px solid var(--fjord);border-left-width:4px;background:var(--fjordbg);padding:10px 14px;border-radius:6px;margin:12px 0 0;font-size:15px}.notice p{margin:0}
 .see{border-left:3px solid var(--fjord);background:var(--fjordbg);padding:10px 14px;border-radius:0 6px 6px 0;font-size:15px;margin:0 0 12px}
 .tip{color:var(--soft);font-size:15px}
 .copy{display:flex;gap:8px;align-items:stretch;margin:0 0 12px}
@@ -121,45 +122,291 @@ footer p{margin:0;max-width:90ch}
 
 <header class="band"><div class="wrap">
  <h1>Set up the Software Factory in the Claude desktop app</h1>
- <p class="lead">No terminal and no coding. You click a few buttons, paste one line, and then talk to Claude as you always do. <b>Red marks show what to click, in order.</b></p>
+ <p class="lead">No terminal and no coding, on Windows or on a Mac. You click a few buttons, paste one line, and then talk to Claude as you always do. <b>Red marks show what to click, in order.</b></p>
  <ol class="route">
-  <li><a href="#s1"><div class="dot"></div><div><b>Make a folder</b><span>in Finder</span></div></a></li>
-  <li><a href="#s2"><div class="dot"></div><div><b>Open it in Code</b><span>Code tab, Local</span></div></a></li>
-  <li><a href="#s3"><div class="dot"></div><div><b>Paste one line</b><span>adds the factory</span></div></a></li>
-  <li><a href="#s4"><div class="dot"></div><div><b>Install</b><span>from the + menu</span></div></a></li>
-  <li><a href="#s5"><div class="dot"></div><div><b>Check</b><span>in a new session</span></div></a></li>
+  <li><a href="#choose"><div class="dot"></div><div><b>Get ready</b><span>one install on Windows</span></div></a></li>
+  <li><a href="#choose"><div class="dot"></div><div><b>Open a folder</b><span>Code tab, Local</span></div></a></li>
+  <li><a href="#choose"><div class="dot"></div><div><b>Paste one line</b><span>adds the factory</span></div></a></li>
+  <li><a href="#choose"><div class="dot"></div><div><b>Install</b><span>from the + menu</span></div></a></li>
+  <li><a href="#choose"><div class="dot"></div><div><b>Check</b><span>in a new session</span></div></a></li>
  </ol>
  <div class="stats">
-  <div><b>10 min</b><span>from start to first project</span></div>
+  <div><b>15 min</b><span>from start to first project</span></div>
   <div><b>1</b><span>line to paste</span></div>
   <div><b>0</b><span>terminal windows</span></div>
-  <div><b>Mac</b><span>desktop app with the Code tab</span></div>
+  <div><b>2</b><span>computers: Windows 11 (x64) and Mac</span></div>
  </div>
 </div></header>
 
 <nav><div class="wrap navrow">
- <a href="#before">Before you start</a><a href="#steps">Install, step by step</a><a href="#first">Your first project</a><a href="#later">Update and remove</a><a href="#help">If something goes wrong</a><a href="https://claude.ai/artifact/1oG2vZnUFy78Bz3U2xg3hB">How the factory works</a>
+ <a href="#before">Before you start</a><a href="#windows">On Windows</a><a href="#mac">On a Mac</a><a href="#first">Your first project</a><a href="#later">Update and remove</a><a href="#help">If something goes wrong</a><a href="https://claude.ai/artifact/1oG2vZnUFy78Bz3U2xg3hB">How the factory works</a>
 </div></nav>
 
 <section class="band" id="before"><div class="wrap sec">
- <div><h2>Before you start</h2><p class="intro">Two quick checks in the Claude desktop app.</p></div>
- <div class="cards">
+ <div><h2>Before you start</h2><p class="intro">Two quick checks in the Claude desktop app, then pick your computer.</p></div>
+ <div class="cards" id="choose">
   <div class="card"><h3>You need the Code tab</h3><p>Look at the top of the left sidebar. You should see <b>Code</b> next to <b>Chat</b>. If it is missing, ask your Claude administrator to turn on Claude Code for you, then restart the app.</p></div>
-  <div class="card"><h3>Use the latest app</h3><p>In the menu bar choose <b>Claude → Check for Updates…</b>, install any update and restart the app.</p></div>
-  <div class="card"><h3>What you are installing</h3><p>A team of AI helpers that turns your idea into a tested, independently reviewed application. You answer questions and make the decisions; the helpers do the rest.</p></div>
+  <div class="card"><h3>Which computers work</h3><p>Windows 11 on a standard (x64) PC, and a Mac with macOS 15 or later. Windows on Arm (ARM64) is untested: it should work, but nobody has checked it yet.</p><!-- windows-untested --><aside class="notice" role="note" aria-label="Windows is untested"><p><strong>Windows 11 on x64 is untested for now.</strong> It works with the factory, but nobody has checked this version in the Claude desktop app on Windows yet, and the Windows tests of the safety guard do not run before a release. You can carry on. Watch for a hook error message, a message that the safety guard is not running, or project files appearing outside your folder. If you see one, follow <a href="#windows-problems">Something went wrong on Windows</a>. This notice goes away once someone has checked the factory on Windows.</p></aside><!-- /windows-untested --></div>
+  <div class="card"><h3>Pick your path</h3><p>The steps differ a little between the two. Follow only one: <a href="#windows">steps for Windows</a> or <a href="#mac">steps for a Mac</a>.</p></div>
  </div>
 </div></section>
 
-<section class="band" id="steps"><div class="wrap">
- <h2>Install, step by step</h2>
- <p class="intro">The drawings are simplified. Your screen may look a little different, but the buttons have the same names.</p>
+<section class="band" id="windows"><div class="wrap">
+ <h2>Install on Windows, step by step</h2>
+ <p class="intro">For Windows 11. The drawings are simplified. Your screen may look a little different, but the buttons have the same names.</p>
+ <!-- windows-untested --><aside class="notice" role="note" aria-label="Windows is untested"><p><strong>Windows 11 on x64 is untested for now.</strong> It works with the factory, but nobody has checked this version in the Claude desktop app on Windows yet, and the Windows tests of the safety guard do not run before a release. You can carry on. Watch for a hook error message, a message that the safety guard is not running, or project files appearing outside your folder. If you see one, follow <a href="#windows-problems">Something went wrong on Windows</a>. This notice goes away once someone has checked the factory on Windows.</p></aside><!-- /windows-untested -->
+
+ <div class="step" id="w1">
+  <div class="shead"><div class="no">1</div><div>
+   <h3>Install Git for Windows</h3>
+   <ol class="do">
+    <li><span class="mk">1</span><span>Open <a href="https://gitforwindows.org">gitforwindows.org</a> and click <b>Download</b>.</span></li>
+    <li><span class="mk">2</span><span>Open the downloaded file. If Windows asks for permission ("Do you want to allow this app to make changes to your device?"), click <b>Yes</b>.</span></li>
+    <li><span class="mk">3</span><span>Keep every default option: click <b>Next</b> on each page, then <b>Install</b>, then <b>Finish</b>.</span></li>
+   </ol>
+   <p class="tip">Claude on Windows needs Git for Windows to do its work, with or without the factory. If it is already installed, go to step 2.</p>
+  </div></div>
+  <figure>
+   <svg class="d" viewBox="0 0 480 300" role="img" aria-label="Drawing of the Git for Windows setup window: the default options are selected and the Next button is marked; a second mark shows the Install button on the last page.">
+    <rect class="win" x="40" y="20" width="400" height="260" rx="8"/>
+    <path class="chrome" d="M41 28a7 7 0 0 1 7-7h384a7 7 0 0 1 7 7v20H41z"/>
+    <text class="tb" x="56" y="40">Git for Windows Setup</text>
+    <text class="ts" x="396" y="40">–  ×</text>
+    <text class="tb" x="60" y="80">Select Components</text>
+    <rect class="fj" x="60" y="96" width="16" height="16" rx="3"/><text class="t" x="86" y="109">Windows Explorer integration</text>
+    <rect class="fj" x="60" y="122" width="16" height="16" rx="3"/><text class="t" x="86" y="135">Git LFS (Large File Support)</text>
+    <rect class="fj" x="60" y="148" width="16" height="16" rx="3"/><text class="t" x="86" y="161">Associate .git* files</text>
+    <text class="ts" x="60" y="196">Keep the defaults as they are.</text>
+    <rect class="box" x="220" y="232" width="90" height="32" rx="6"/><text class="tb" x="265" y="253" text-anchor="middle">Back</text>
+    <rect class="btn" x="322" y="232" width="98" height="32" rx="6"/><text class="btnt" x="371" y="253">Next</text>
+    <rect class="ring" x="318" y="228" width="106" height="40" rx="8"/>
+    <g class="m"><circle cx="424" cy="228" r="12"/><text x="424" y="233">3</text></g>
+   </svg>
+   <figcaption>Git for Windows setup: keep the defaults and click Next until Install.</figcaption>
+  </figure>
+ </div>
+
+ <div class="step" id="w2">
+  <div class="shead"><div class="no">2</div><div>
+   <h3>Update the Claude app and find the Code tab</h3>
+   <ol class="do">
+    <li><span class="mk">1</span><span>In the Claude desktop app, open the menu (<b>☰</b> at the top left) and choose <b>Help → Check for updates</b>. Install any update and restart the app.</span></li>
+    <li><span class="mk">2</span><span>Look at the top of the left sidebar for the <b>Code</b> tab, next to <b>Chat</b>.</span></li>
+   </ol>
+   <p class="tip">Restarting the app after installing Git for Windows lets Claude find it.</p>
+  </div></div>
+  <figure>
+   <svg class="d" viewBox="0 0 480 300" role="img" aria-label="Drawing of the Claude desktop app on Windows: the menu at the top left is open at Help, Check for updates, and the Code tab at the top of the sidebar is marked.">
+    <rect class="win" x="10" y="10" width="460" height="280" rx="8"/>
+    <path class="chrome" d="M11 18a7 7 0 0 1 7-7h444a7 7 0 0 1 7 7v18H11z"/>
+    <text class="tb" x="22" y="29">☰</text><text class="ts" x="400" y="29">–  □  ×</text>
+    <rect class="side" x="11" y="36" width="120" height="253"/>
+    <text class="t" x="24" y="65">Chat</text>
+    <rect class="hl" x="64" y="46" width="58" height="28" rx="6"/><text class="tb" x="77" y="65">Code</text>
+    <rect class="ghost" x="24" y="94" width="86" height="7" rx="3"/>
+    <rect class="ghost" x="24" y="114" width="70" height="7" rx="3"/>
+    <rect class="menu" x="150" y="40" width="200" height="96" rx="8"/>
+    <text class="t" x="164" y="64">File</text>
+    <text class="t" x="164" y="88">View</text>
+    <rect class="hl" x="156" y="96" width="188" height="30" rx="6"/><text class="tb" x="166" y="116">Help → Check for updates</text>
+    <rect class="box" x="156" y="200" width="292" height="64" rx="12"/>
+    <text class="ts" x="172" y="228">Message Claude…</text>
+    <g class="m"><circle cx="356" cy="96" r="12"/><text x="356" y="101">1</text></g>
+    <g class="m"><circle cx="134" cy="60" r="12"/><text x="134" y="65">2</text></g>
+   </svg>
+   <figcaption>The app menu and the Code tab on Windows.</figcaption>
+  </figure>
+ </div>
+
+ <div class="step" id="w3">
+  <div class="shead"><div class="no">3</div><div>
+   <h3>Make a folder in File Explorer</h3>
+   <ol class="do">
+    <li><span class="mk">1</span><span>Open <b>File Explorer</b> (the folder icon on the taskbar) and click <b>Documents</b>.</span></li>
+    <li><span class="mk">2</span><span>Click <b>New → Folder</b> at the top left, or press <b>Ctrl+Shift+N</b>.</span></li>
+    <li><span class="mk">3</span><span>Name it <b>Factory projects</b> and press Enter.</span></li>
+   </ol>
+   <p class="tip">Everything the factory makes is saved in this folder, on your PC. Keep the name short: Windows limits how long a file path can be.</p>
+  </div></div>
+  <figure>
+   <svg class="d" viewBox="0 0 480 300" role="img" aria-label="Drawing of a File Explorer window: Documents is selected in the side panel, the New menu shows Folder, and a new folder called Factory projects is highlighted.">
+    <rect class="win" x="20" y="30" width="440" height="250" rx="8"/>
+    <path class="chrome" d="M21 38a7 7 0 0 1 7-7h424a7 7 0 0 1 7 7v24H21z"/>
+    <text class="tb" x="36" y="52">Documents</text><text class="ts" x="392" y="52">–  □  ×</text>
+    <rect class="hl" x="30" y="70" width="70" height="26" rx="6"/><text class="tb" x="42" y="88">⊕ New</text>
+    <rect class="side" x="21" y="104" width="120" height="175"/>
+    <text class="t" x="34" y="130">Desktop</text>
+    <rect class="hl" x="28" y="140" width="106" height="28" rx="6"/><text class="tb" x="38" y="159">Documents</text>
+    <text class="t" x="34" y="192">Downloads</text>
+    <rect class="fj" x="170" y="124" width="56" height="42" rx="5"/><text class="ts" x="198" y="184" text-anchor="middle">Notes</text>
+    <rect class="hl" x="300" y="114" width="122" height="86" rx="8"/>
+    <rect class="fj" x="333" y="124" width="56" height="42" rx="5"/><text class="tb" x="361" y="184" text-anchor="middle">Factory projects</text>
+    <rect class="menu" x="104" y="64" width="120" height="50" rx="8"/>
+    <rect class="hl" x="110" y="72" width="108" height="28" rx="5"/><text class="tb" x="122" y="91">Folder</text>
+    <g class="m"><circle cx="20" cy="154" r="12"/><text x="20" y="159">1</text></g>
+    <g class="m"><circle cx="230" cy="70" r="12"/><text x="230" y="75">2</text></g>
+    <g class="m"><circle cx="428" cy="114" r="12"/><text x="428" y="119">3</text></g>
+   </svg>
+   <figcaption>File Explorer: Documents, then New → Folder.</figcaption>
+  </figure>
+ </div>
+
+ <div class="step" id="w4">
+  <div class="shead"><div class="no">4</div><div>
+   <h3>Open the folder in the Code tab (Local)</h3>
+   <ol class="do">
+    <li><span class="mk">1</span><span>In the Claude app, click <b>Code</b> at the top of the sidebar.</span></li>
+    <li><span class="mk">2</span><span>Under the message box, click the first small button and choose <b>Local</b>.</span></li>
+    <li><span class="mk">3</span><span>Click the second button, choose <b>Open folder…</b> and pick <b>Factory projects</b> in Documents.</span></li>
+   </ol>
+   <div class="see">You should see <b>Local</b> and <b>Factory projects</b> under the message box.</div>
+  </div></div>
+  <figure>
+   <svg class="d" viewBox="0 0 480 300" role="img" aria-label="Drawing of the Code tab on Windows: under the message box the Local button and the folder button are marked, and the folder menu shows Open folder.">
+    <rect class="win" x="10" y="10" width="460" height="280" rx="8"/>
+    <path class="chrome" d="M11 18a7 7 0 0 1 7-7h444a7 7 0 0 1 7 7v18H11z"/>
+    <text class="tb" x="22" y="29">☰</text><text class="ts" x="400" y="29">–  □  ×</text>
+    <rect class="side" x="11" y="36" width="120" height="253"/>
+    <text class="t" x="24" y="65">Chat</text>
+    <rect class="hl" x="64" y="46" width="58" height="28" rx="6"/><text class="tb" x="77" y="65">Code</text>
+    <rect class="ghost" x="24" y="94" width="86" height="7" rx="3"/>
+    <rect class="box" x="156" y="150" width="292" height="64" rx="12"/>
+    <text class="ts" x="172" y="178">Message Claude…</text>
+    <rect class="hl" x="160" y="226" width="78" height="28" rx="7"/><text class="tb" x="173" y="245">Local ▾</text>
+    <rect class="hl" x="246" y="226" width="148" height="28" rx="7"/><text class="tb" x="258" y="245">Factory projects ▾</text>
+    <rect class="menu" x="250" y="62" width="196" height="78" rx="8"/>
+    <rect class="ghost" x="264" y="80" width="120" height="7" rx="3"/>
+    <rect class="hl" x="258" y="98" width="180" height="30" rx="6"/><text class="tb" x="270" y="118">Open folder…</text>
+    <path class="arrow" d="M320 222 L320 150 M312 160 L320 148 L328 160"/>
+    <g class="m"><circle cx="134" cy="60" r="12"/><text x="134" y="65">1</text></g>
+    <g class="m"><circle cx="160" cy="270" r="12"/><text x="160" y="275">2</text></g>
+    <g class="m"><circle cx="446" cy="113" r="12"/><text x="446" y="118">3</text></g>
+   </svg>
+   <figcaption>The Code tab, with the two buttons under the message box.</figcaption>
+  </figure>
+ </div>
+
+ <div class="step" id="w5">
+  <div class="shead"><div class="no">5</div><div>
+   <h3>Paste one line to add the factory</h3>
+   <ol class="do">
+    <li><span class="mk">1</span><span>Click <b>Copy</b> below.</span></li>
+    <li><span class="mk">2</span><span>Click in the message box and paste with <b>Ctrl+V</b>.</span></li>
+    <li><span class="mk">3</span><span>Press <b>Enter</b>.</span></li>
+   </ol>
+   <div class="copy"><code id="cw1">/plugin marketplace add https://github.com/andresaavik5/software-factory.git#plugin-release</code><button type="button" data-copy="cw1">Copy</button></div>
+   <div class="see">Claude confirms that the marketplace <b>terk</b> was added. Nothing is installed yet; this only tells Claude where the factory lives.</div>
+  </div></div>
+  <figure>
+   <svg class="d" viewBox="0 0 480 300" role="img" aria-label="Drawing of the message box with the pasted line starting /plugin marketplace add, the Enter key marked, and Claude's reply that the marketplace terk was added.">
+    <rect class="win" x="10" y="10" width="460" height="280" rx="8"/>
+    <path class="chrome" d="M11 18a7 7 0 0 1 7-7h444a7 7 0 0 1 7 7v18H11z"/>
+    <text class="ts" x="400" y="29">–  □  ×</text>
+    <rect class="fj" x="40" y="56" width="400" height="60" rx="10"/>
+    <text class="tf" x="58" y="81">✓ Marketplace added</text>
+    <text class="t" x="58" y="103">terk · software-factory available</text>
+    <rect class="hl" x="30" y="140" width="420" height="72" rx="12"/>
+    <text class="tm" x="46" y="169">/plugin marketplace add https://github.com/</text>
+    <text class="tm" x="46" y="190">andresaavik5/software-factory.git#plugin-…</text>
+    <text class="ts" x="46" y="257">Paste with Ctrl+V, then</text>
+    <rect class="box" x="300" y="234" width="110" height="40" rx="8"/><text class="tb" x="355" y="259" text-anchor="middle">Enter ⏎</text>
+    <rect class="ring" x="300" y="234" width="110" height="40" rx="8"/>
+    <g class="m"><circle cx="30" cy="140" r="12"/><text x="30" y="145">2</text></g>
+    <g class="m"><circle cx="422" cy="234" r="12"/><text x="422" y="239">3</text></g>
+   </svg>
+   <figcaption>Paste, press Enter, and Claude confirms the marketplace.</figcaption>
+  </figure>
+ </div>
+
+ <div class="step" id="w6">
+  <div class="shead"><div class="no">6</div><div>
+   <h3>Install the plugin from the + menu</h3>
+   <ol class="do">
+    <li><span class="mk">1</span><span>Click the <b>+</b> button next to the message box.</span></li>
+    <li><span class="mk">2</span><span>Choose <b>Plugins</b>, then <b>Browse plugins</b> (or <b>Add plugins</b>).</span></li>
+    <li><span class="mk">3</span><span>Click <b>software-factory</b>, keep <b>your user account</b>, and click <b>Install</b>.</span></li>
+   </ol>
+   <p>Claude warns that a plugin can run programs on your PC. That is expected for this plugin; confirm it.</p>
+   <p class="tip">No + menu? Paste this line instead and press Enter:</p>
+   <div class="copy"><code id="cw2">/plugin install software-factory@terk</code><button type="button" data-copy="cw2">Copy</button></div>
+  </div></div>
+  <figure>
+   <svg class="d" viewBox="0 0 480 300" role="img" aria-label="Drawing of the + menu next to the message box: Plugins leads to Browse plugins, and the software-factory plugin card has an Install button.">
+    <rect class="win" x="10" y="10" width="460" height="280" rx="8"/>
+    <rect class="box" x="30" y="228" width="420" height="50" rx="12"/>
+    <rect class="hl" x="40" y="238" width="30" height="30" rx="15"/><text class="tb" x="55" y="259" text-anchor="middle" style="font-size:20px">+</text>
+    <text class="ts" x="84" y="258">Message Claude…</text>
+    <rect class="menu" x="34" y="110" width="150" height="110" rx="8"/>
+    <rect class="ghost" x="48" y="128" width="90" height="7" rx="3"/>
+    <rect class="ghost" x="48" y="148" width="76" height="7" rx="3"/>
+    <rect class="hl" x="42" y="166" width="134" height="30" rx="6"/><text class="tb" x="54" y="186">Plugins ›</text>
+    <rect class="menu" x="188" y="152" width="150" height="62" rx="8"/>
+    <rect class="hl" x="194" y="158" width="138" height="28" rx="6"/><text class="tb" x="204" y="177">Browse plugins</text>
+    <text class="t" x="204" y="205">Manage plugins</text>
+    <rect class="menu" x="222" y="22" width="232" height="116" rx="10"/>
+    <rect class="fj" x="236" y="36" width="34" height="34" rx="7"/><text class="tf" x="253" y="58" text-anchor="middle">SF</text>
+    <text class="tb" x="280" y="50">software-factory</text>
+    <text class="ts" x="280" y="67">terk · 1.1.0</text>
+    <text class="ts" x="236" y="96">Your user account ▾</text>
+    <rect class="btn" x="370" y="104" width="70" height="26" rx="6"/><text class="btnt" x="405" y="122">Install</text>
+    <rect class="ring" x="366" y="100" width="78" height="34" rx="8"/>
+    <path class="arrow" d="M262 150 L262 142 M255 148 L262 140 L269 148"/>
+    <g class="m"><circle cx="34" cy="234" r="12"/><text x="34" y="239">1</text></g>
+    <g class="m"><circle cx="34" cy="166" r="12"/><text x="34" y="171">2</text></g>
+    <g class="m"><circle cx="452" cy="100" r="12"/><text x="452" y="105">3</text></g>
+   </svg>
+   <figcaption>+ → Plugins → Browse plugins → software-factory → Install.</figcaption>
+  </figure>
+ </div>
+
+ <div class="step" id="w7">
+  <div class="shead"><div class="no">7</div><div>
+   <h3>Start a new session and check</h3>
+   <ol class="do">
+    <li><span class="mk">1</span><span>Start a <b>new session</b> in the Code tab, in the same <b>Factory projects</b> folder.</span></li>
+    <li><span class="mk">2</span><span>Paste this and press Enter:</span></li>
+   </ol>
+   <div class="copy"><code id="cw3">/factory-preflight</code><button type="button" data-copy="cw3">Copy</button></div>
+   <div class="see">You should see <b>ok</b> next to each tool, a line for <b>Git for Windows</b>, and <b>Preflight passed</b>. Lines marked <b>warn</b> about gh, syft or cosign are optional; you can ignore them.</div>
+   <p>The first time, jq and Node.js are usually missing. Claude then asks whether it should install them for you. Say <b>yes</b>, and approve Claude's permission prompt: Claude installs jq and Node.js with Windows' own installer (winget), shows you each step, and runs the check again. If Windows asks for permission, click <b>Yes</b>. Then start one more new session so Claude finds the new tools.</p>
+   <p><b>Then the three security scanners.</b> The check also looks for semgrep, gitleaks and trivy. The factory uses these security scanners to check the code before every review, and it needs exactly the versions it names. If they are missing, Claude asks once whether it should install them for you, and installs Python first if semgrep needs it. Say <b>yes</b> and approve each permission prompt. They are installed for you only, in your user folder, with no administrator rights. When the factory moves to newer versions, <code>/factory-preflight</code> asks again.</p>
+  </div></div>
+  <figure>
+   <svg class="d" viewBox="0 0 480 300" role="img" aria-label="Drawing of a new session on Windows: New session is marked in the sidebar, the message /factory-preflight was sent, Claude asks whether to install jq and Node.js, and the answer Yes is marked.">
+    <rect class="win" x="10" y="10" width="460" height="280" rx="8"/>
+    <path class="side" d="M18 11h113v278H18a7 7 0 0 1-7-7V18a7 7 0 0 1 7-7z"/>
+    <rect class="hl" x="20" y="24" width="102" height="30" rx="7"/><text class="tb" x="30" y="44">New session</text>
+    <rect class="ghost" x="24" y="76" width="80" height="7" rx="3"/>
+    <rect class="fj" x="276" y="26" width="176" height="34" rx="10"/><text class="tm" x="290" y="48">/factory-preflight</text>
+    <text class="t" x="152" y="90">Git for Windows</text><text class="ok" x="290" y="90">ok</text>
+    <text class="t" x="152" y="112">jq</text><text class="warn" x="290" y="112">missing</text>
+    <text class="t" x="152" y="134">node</text><text class="warn" x="290" y="134">missing</text>
+    <rect class="menu" x="146" y="148" width="306" height="88" rx="10"/>
+    <text class="t" x="160" y="172">Install jq and Node.js for you now?</text>
+    <rect class="btn" x="160" y="190" width="70" height="30" rx="6"/><text class="btnt" x="195" y="210">Yes</text>
+    <rect class="ring" x="156" y="186" width="78" height="38" rx="8"/>
+    <rect class="box" x="244" y="190" width="70" height="30" rx="6"/><text class="tb" x="279" y="210" text-anchor="middle">No</text>
+    <rect class="box" x="146" y="250" width="306" height="30" rx="10"/><text class="ts" x="160" y="270">Message Claude…</text>
+    <g class="m"><circle cx="20" cy="24" r="12"/><text x="20" y="29">1</text></g>
+    <g class="m"><circle cx="276" cy="26" r="12"/><text x="276" y="31">2</text></g>
+    <g class="m"><circle cx="156" cy="186" r="12"/><text x="156" y="191">3</text></g>
+   </svg>
+   <figcaption>The check lists your tools and offers to install what is missing.</figcaption>
+  </figure>
+ </div>
+ <p class="tip">Done. Go on with <a href="#first">your first project</a>.</p>
+</div></section>
+
+<section class="band" id="mac"><div class="wrap">
+ <h2>Install on a Mac, step by step</h2>
+ <p class="intro">For macOS 15 or later. The drawings are simplified. Your screen may look a little different, but the buttons have the same names.</p>
 
  <div class="step" id="s1">
   <div class="shead"><div class="no">1</div><div>
-   <h3>Make a folder for your projects</h3>
+   <h3>Update the app and make a folder</h3>
    <ol class="do">
-    <li><span class="mk">1</span><span>Open <b>Finder</b> and click <b>Documents</b> in the sidebar.</span></li>
-    <li><span class="mk">2</span><span>In the menu bar choose <b>File → New Folder</b>.</span></li>
+    <li><span class="mk">1</span><span>In the Claude app, choose <b>Claude → Check for Updates…</b> in the menu bar, install any update and restart the app.</span></li>
+    <li><span class="mk">2</span><span>Open <b>Finder</b>, click <b>Documents</b> in the sidebar, and choose <b>File → New Folder</b> (or press <b>⌘ Shift N</b>).</span></li>
     <li><span class="mk">3</span><span>Name it <b>Factory projects</b> and press Return.</span></li>
    </ol>
    <p class="tip">Everything the factory makes is saved in this folder, on your Mac. Any name works.</p>
@@ -183,8 +430,7 @@ footer p{margin:0;max-width:90ch}
     <text class="tb" x="174" y="27">File</text>
     <rect class="hl" x="168" y="36" width="134" height="26" rx="5"/><text class="tb" x="178" y="54">New Folder</text>
     <rect class="ghost" x="178" y="70" width="80" height="5" rx="2"/>
-    <g class="m"><circle cx="20" cy="152" r="12"/><text x="20" y="157">1</text></g>
-    <g class="m"><circle cx="318" cy="36" r="12"/><text x="318" y="41">2</text></g>
+    <g class="m"><circle cx="20" cy="152" r="12"/><text x="20" y="157">2</text></g>
     <g class="m"><circle cx="446" cy="94" r="12"/><text x="446" y="99">3</text></g>
    </svg>
    <figcaption>Finder: Documents, then File → New Folder.</figcaption>
@@ -264,7 +510,7 @@ footer p{margin:0;max-width:90ch}
   <div class="shead"><div class="no">4</div><div>
    <h3>Install the plugin from the + menu</h3>
    <ol class="do">
-    <li><span class="mk">1</span><span>Click the <b>+</b> next to the message box.</span></li>
+    <li><span class="mk">1</span><span>Click the <b>+</b> button next to the message box.</span></li>
     <li><span class="mk">2</span><span>Choose <b>Plugins</b>, then <b>Browse plugins</b> (or <b>Add plugins</b>).</span></li>
     <li><span class="mk">3</span><span>Click <b>software-factory</b>, keep <b>your user account</b>, and click <b>Install</b>.</span></li>
    </ol>
@@ -288,7 +534,7 @@ footer p{margin:0;max-width:90ch}
     <rect class="menu" x="222" y="22" width="232" height="116" rx="10"/>
     <rect class="fj" x="236" y="36" width="34" height="34" rx="7"/><text class="tf" x="253" y="58" text-anchor="middle">SF</text>
     <text class="tb" x="280" y="50">software-factory</text>
-    <text class="ts" x="280" y="67">terk · 1.0.0</text>
+    <text class="ts" x="280" y="67">terk · 1.1.0</text>
     <text class="ts" x="236" y="96">Your user account ▾</text>
     <rect class="btn" x="370" y="104" width="70" height="26" rx="6"/><text class="btnt" x="405" y="122">Install</text>
     <rect class="ring" x="366" y="100" width="78" height="34" rx="8"/>
@@ -309,11 +555,13 @@ footer p{margin:0;max-width:90ch}
     <li><span class="mk">2</span><span>Paste this and press Return:</span></li>
    </ol>
    <div class="copy"><code id="c3">/factory-preflight</code><button type="button" data-copy="c3">Copy</button></div>
-   <div class="see">You should see <b>ok</b> next to each tool and <b>Preflight passed</b>. Lines marked <b>warn</b> are optional; you can ignore them.</div>
+   <div class="see">You should see <b>ok</b> next to each tool and <b>Preflight passed</b>. Lines marked <b>warn</b> about gh, syft or cosign are optional; you can ignore them.</div>
+   <p>If Node.js is missing, Claude asks whether it should install it for you. Say <b>yes</b> and approve Claude's permission prompt. Claude downloads the official Node.js installer from nodejs.org, checks its signature, and opens it in the macOS <b>Installer</b> window: click <b>Continue</b> and <b>Install</b>, and enter your Mac password when the Installer asks. Claude then runs the check again.</p>
+   <p><b>Then the three security scanners.</b> The check also looks for semgrep, gitleaks and trivy. The factory uses these security scanners to check the code before every review, and it needs exactly the versions it names. If they are missing, Claude asks once whether it should install them for you. If semgrep needs Python, Claude installs Python first: with Homebrew if you have it, otherwise with the official installer from python.org, which opens in the <b>Installer</b> window like Node.js. Say <b>yes</b> and approve each permission prompt. The scanners are installed for you only, in your home folder. When the factory moves to newer versions, <code>/factory-preflight</code> asks again.</p>
    <p class="tip">If your Mac offers to install the "command line developer tools", click <b>Install</b>, wait until it finishes, and run the check again.</p>
   </div></div>
   <figure>
-   <svg class="d" viewBox="0 0 480 300" role="img" aria-label="Drawing of a new session: New session is marked in the sidebar, the message /factory-preflight was sent, and the reply lists bash, jq, git and node as ok, one optional scanner as warn, and Preflight passed.">
+   <svg class="d" viewBox="0 0 480 300" role="img" aria-label="Drawing of a new session: New session is marked in the sidebar, the message /factory-preflight was sent, and the reply lists bash, jq, git, node and the semgrep security scanner as ok, and Preflight passed.">
     <rect class="win" x="10" y="10" width="460" height="280" rx="10"/>
     <path class="side" d="M20 11h111v278H20a9 9 0 0 1-9-9V20a9 9 0 0 1 9-9z"/>
     <rect class="hl" x="20" y="24" width="102" height="30" rx="7"/><text class="tb" x="30" y="44">New session</text>
@@ -324,7 +572,7 @@ footer p{margin:0;max-width:90ch}
     <text class="t" x="152" y="118">jq</text><text class="ok" x="250" y="118">ok</text>
     <text class="t" x="152" y="142">git</text><text class="ok" x="250" y="142">ok</text>
     <text class="t" x="152" y="166">node</text><text class="ok" x="250" y="166">ok</text>
-    <text class="t" x="152" y="190">semgrep</text><text class="warn" x="250" y="190">warn · optional</text>
+    <text class="t" x="152" y="190">semgrep</text><text class="ok" x="250" y="190">ok</text>
     <rect class="fj" x="146" y="204" width="180" height="34" rx="8"/><text class="tf" x="160" y="226">✓ Preflight passed</text>
     <rect class="box" x="146" y="250" width="306" height="30" rx="10"/><text class="ts" x="160" y="270">Message Claude…</text>
     <g class="m"><circle cx="20" cy="24" r="12"/><text x="20" y="29">1</text></g>
@@ -333,19 +581,20 @@ footer p{margin:0;max-width:90ch}
    <figcaption>A fresh session loads the plugin; the check lists your tools.</figcaption>
   </figure>
  </div>
+ <p class="tip">Done. Go on with <a href="#first">your first project</a>.</p>
 </div></section>
 
 <section class="band" id="first"><div class="wrap sec">
  <div><h2>Your first project</h2><p class="intro">Describe what you want in plain words. The factory asks only what a person must decide.</p></div>
  <div>
-  <p>Type <code>/factory-new</code>, a short name (small letters and dashes) and your idea, then press Return:</p>
+  <p>Type <code>/factory-new</code>, a short name (small letters and dashes) and your idea, then press Enter (Return on a Mac):</p>
   <div class="copy"><code id="c4">/factory-new shopping-list A shared shopping list for our household</code><button type="button" data-copy="c4">Copy</button></div>
   <p>Claude asks a few questions in small pop-up windows. Pick an answer or type your own. When the requirements are ready you review them, change what you like and sign them off. Then the helpers build and review the application.</p>
   <ul class="flow"><li class="you">Your idea</li><li>Requirements</li><li class="you">Your review and sign-off</li><li>Tests</li><li>Building</li><li>Five reviews</li><li>Approval</li></ul>
-  <p>To continue later, or to see where things stand:</p>
+  <p>To continue later, or to see where things stand, start a new session in the same folder and paste:</p>
   <div class="copy"><code id="c5">/factory-run shopping-list</code><button type="button" data-copy="c5">Copy</button></div>
   <div class="copy"><code id="c6">/factory-status shopping-list</code><button type="button" data-copy="c6">Copy</button></div>
-  <p class="tip">Your project files stay in the Factory projects folder on your Mac. Nothing is published unless you ask Claude to.</p>
+  <p class="tip">Your project files stay in the Factory projects folder on your computer. Nothing is published unless you ask Claude to. Names such as con, aux, nul, com1 or lpt1 are not allowed, because Windows reserves them.</p>
  </div>
 </div></section>
 
@@ -363,27 +612,44 @@ footer p{margin:0;max-width:90ch}
 <section class="band" id="help"><div class="wrap sec">
  <div><h2>If something goes wrong</h2><p class="intro">Most problems are solved by a new session or by restarting the app.</p></div>
  <div>
-  <details><summary>I can't see the Code tab<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Update the app (Claude → Check for Updates…), restart it and look at the top of the left sidebar. If Code is still missing, your organisation has not turned on Claude Code for you: ask your Claude administrator.</p></details>
-  <details><summary>The /plugin line does nothing or the command is unknown<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Make sure the session is <b>Local</b> (step 2), not a cloud session. Then use the + menu in step 4. If neither works, ask your administrator whether plugins are allowed in your organisation.</p></details>
-  <details><summary>"A marketplace with the same name already exists"<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>You added a test copy of the factory before. Paste <code>/plugin marketplace remove terk</code>, press Return, quit the app with ⌘ Q, open it again and repeat step 3. If the message stays, ask the person who gave you the test copy to remove it from your Claude settings.</p></details>
-  <details><summary>"Failed to clone" or "repository not found"<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Check that you are online and that you copied the whole line in step 3, including <code>#plugin-release</code> at the end.</p></details>
-  <details><summary>/factory-new is not found<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Start a new session after installing (step 5). Typing <code>/</code> in the message box lists the commands; the factory's start with <code>factory-</code>. If another plugin uses the same name, use <code>/software-factory:factory-new</code>.</p></details>
-  <details><summary>"Git is required" or a request to install developer tools<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Click <b>Install</b> in the macOS window that appears, wait for it to finish, then start a new session.</p></details>
+  <!-- windows-untested --><details id="windows-problems"><summary>Something went wrong on Windows<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Windows support is untested, so watch for these signs: a hook error message in Claude; a message that the safety guard is not running; the factory doing something that should have been blocked; project files appearing outside the folder you opened; a "path too long" error. If you see one:</p><ol><li>Stop that factory run there. Do not sign off, approve or release anything from it.</li><li>Run <code>/factory-preflight</code> in a new session in the same folder and follow what it says.</li><li>Report the problem: open an issue on <a href="https://github.com/andresaavik5/software-factory/issues">the factory's GitHub issues page</a>. You need a GitHub account with access to the factory repository. Include the Windows version and whether your PC is x64 or Arm, the Claude app version, the software-factory plugin version, the text /factory-preflight showed, what you did and what happened. Never include passwords, tokens or secrets from your projects.</li><li>Until it is fixed, continue that work on a Mac if you can.</li></ol></details><!-- /windows-untested -->
+  <details><summary>I can't see the Code tab<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Update the app (on a Mac: Claude → Check for Updates…; on Windows: ☰ → Help → Check for updates), restart it and look at the top of the left sidebar. If Code is still missing, your organisation has not turned on Claude Code for you: ask your Claude administrator.</p></details>
+  <details><summary>Windows: Claude says Git or Git Bash is not found<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Git for Windows is not installed, or Claude started before it was. Install it from <a href="https://gitforwindows.org">gitforwindows.org</a> with the default options, then quit the Claude app completely and open it again.</p></details>
+  <details><summary>Windows asks for administrator permission<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Installing Git for Windows, jq or Node.js can show a window asking to allow changes to your device. Click <b>Yes</b> if you started that install. If you are not an administrator on this PC, ask the person who manages it to install Git for Windows, jq and Node.js for you, then run the check again.</p></details>
+  <details><summary>The check says jq or Node is missing<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Claude offers to install the missing tool. Say yes and approve the prompt. If the tool is still not found after the install, start a new session and run the check again: Claude only sees new tools in a new session.</p></details>
+  <details><summary>I declined the install<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Nothing was installed. Claude gives you the download page instead (<a href="https://jqlang.org/download/">jqlang.org</a> for jq, <a href="https://nodejs.org/en/download">nodejs.org</a> for Node.js). Install it from there, or run the check again later and say yes.</p></details>
+  <details><summary>Reviews do not start: a security scanner is missing or at another version<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Before every review the factory checks the code with three security scanners (semgrep, gitleaks and trivy), at exactly the versions it names. If a scanner is missing or at another version, the reviews do not start; everything before them still works. Run <code>/factory-preflight</code> and let Claude install it. After a factory update this can happen once a month at most, when the factory moves to newer scanner versions.</p></details>
+  <details><summary>I declined the security scanner install<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Nothing was installed, and the reviews cannot start until the scanners are installed. When you are ready, run <code>/factory-preflight</code> again and say yes. Claude installs them for you only; you do not need administrator rights.</p></details>
+  <details><summary>A scanner download failed its safety check<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>The factory checks every scanner download against the SHA-256 fingerprint it expects. When a download does not match, it is deleted and nothing is installed. Do not download or install the scanner by hand from another site. Try again later with <code>/factory-preflight</code>; if it keeps failing, report it to the person who looks after your factory.</p></details>
+  <details><summary>Windows: typing python opens the Microsoft Store<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Windows has a shortcut that opens the Microsoft Store when Python is not installed. Do not install Python from the Store. Run <code>/factory-preflight</code> and let Claude install Python for you, then start a new session. If the Store still opens, turn off the two Python entries under Settings → Apps → Advanced app settings → App execution aliases.</p></details>
+  <details><summary>"Path too long" or "file name too long"<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Windows limits how long a file path can be. Use a short folder close to your user folder, such as <b>Documents\Factory projects</b>, and short project names.</p></details>
+  <details><summary>The factory says its guard is not running<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>The guard keeps each helper to its own job. When it is not running, <code>/factory-new</code> and <code>/factory-run</code> stop before they change anything. Start a new session in the same folder and run <code>/factory-preflight</code>. On Windows, check that Git for Windows is installed. If the message stays, reinstall the plugin from the + menu.</p></details>
+  <details><summary>The /plugin line does nothing or the command is unknown<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Make sure the session is <b>Local</b>, not a cloud session. Then use the + menu. If neither works, ask your administrator whether plugins are allowed in your organisation.</p></details>
+  <details><summary>"A marketplace with the same name already exists"<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>You added a test copy of the factory before. Paste <code>/plugin marketplace remove terk</code>, press Enter, quit the app completely (⌘ Q on a Mac; on Windows, Alt+F4, then quit it from its icon at the right end of the taskbar), open it again and paste the marketplace line again. If the message stays, ask the person who gave you the test copy to remove it from your Claude settings.</p></details>
+  <details><summary>"Failed to clone" or "repository not found"<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Check that you are online and that you copied the whole marketplace line, including <code>#plugin-release</code> at the end.</p></details>
+  <details><summary>/factory-new is not found<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Start a new session after installing. Typing <code>/</code> in the message box lists the commands; the factory's start with <code>factory-</code>. If another plugin uses the same name, use <code>/software-factory:factory-new</code>.</p></details>
+  <details><summary>Mac: "Git is required" or a request to install developer tools<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Click <b>Install</b> in the macOS window that appears, wait for it to finish, then start a new session.</p></details>
   <details><summary>Claude says an action was blocked by the guard<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>That is the factory keeping each helper to its own job. Nothing is broken; Claude continues the right way. If it keeps happening, ask Claude to explain the block.</p></details>
  </div>
 </div></section>
 
 <footer><div class="wrap">
- <p>Marketplace <b>terk</b>, plugin <b>software-factory</b>. Works on macOS and Linux; on Windows use WSL. More about the desktop app in Anthropic's <a href="https://code.claude.com/docs/en/desktop-quickstart">desktop quickstart</a> and <a href="https://code.claude.com/docs/en/plugins/install">plugin guide</a>. For terminal users: <a href="https://github.com/andresaavik5/software-factory/blob/main/tools/build-plugin/plugin/README.md">plugin README on GitHub</a>.</p>
+ <p>Marketplace <b>terk</b>, plugin <b>software-factory</b>. Works on Windows 11 (x64)<!-- windows-untested -->, untested for now<!-- /windows-untested -->, macOS and Linux; Windows on Arm is untested. More about the desktop app in Anthropic's <a href="https://code.claude.com/docs/en/desktop-quickstart">desktop quickstart</a> and <a href="https://code.claude.com/docs/en/plugins/install">plugin guide</a>. For terminal users: <a href="https://github.com/andresaavik5/software-factory/blob/main/tools/build-plugin/plugin/README.md">plugin README on GitHub</a>.</p>
 </div></footer>
 
 <script>
 {
+ const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+ const copyKey = mac ? '⌘C' : 'Ctrl+C';
+ // A link to a troubleshooting entry (for example #windows-problems) opens it.
+ const openTarget = () => { const t = location.hash && document.getElementById(location.hash.slice(1)); if (t && t.tagName === 'DETAILS') t.open = true; };
+ addEventListener('hashchange', openTarget);
+ openTarget();
  for (const b of document.querySelectorAll('[data-copy]')) {
   b.addEventListener('click', async () => {
    const el = document.getElementById(b.dataset.copy);
    try { await navigator.clipboard.writeText(el.textContent); b.textContent = 'Copied'; }
-   catch (e) { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Press ⌘C'; }
+   catch (e) { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Press ' + copyKey; }
    setTimeout(() => { b.textContent = 'Copy'; }, 1800);
   });
  }

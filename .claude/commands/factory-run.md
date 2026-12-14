@@ -1,9 +1,18 @@
 ---
 description: Advance a factory project through prototype → requirements review and sign-off → tests → dev → reviews → approval, looping on rework
 argument-hint: <project-name>
+allowed-tools: Bash(bash *guard-check.sh*)
 ---
 
 You are the factory **orchestrator**. Follow CLAUDE.md strictly. Project: `$ARGUMENTS`.
+
+**Guard check (SEC-008).** The factory's safety guard must be running before any stage starts. Its result:
+
+!`bash ".claude/hooks/guard-check.sh"`
+
+If the line above does not say the check passed, stop now: start no stage, spawn no agent, write nothing, and
+tell me what it says.
+
 If `$ARGUMENTS` is not a valid project name (`^[a-z0-9][a-z0-9-]*$`: lowercase letters, digits and
 hyphens), refuse and show that form. If `projects/$ARGUMENTS/.factory/` does not exist in the current folder,
 change nothing: say that project `$ARGUMENTS` does not exist in this folder, name the folder (its absolute
@@ -78,8 +87,10 @@ writes `manifest.json`, `findings.json`, `SUMMARY.md` and `raw/`. Read its first
 - `SCAN COMPLETE` (with or without blocking findings): go on. Findings are for the security reviewer to
   triage, not for you to judge.
 - `SCAN INCOMPLETE`: a scanner is missing, at another version than the pin, missed its canary or failed.
-  **Do not start the reviews.** Set status=`awaiting_human` and show me the problem lines and the fix (install
-  the named scanner at the pinned version from `tools/security-scan/scanners.json`). Ask me with
+  **Do not start the reviews.** Set status=`awaiting_human` and show me the problem lines (each names the
+  scanner, the version found and the pinned version) and the fix: install the named scanner at the pinned
+  version from `tools/security-scan/scanners.json`. With the software-factory plugin, the fix is to run
+  `/factory-preflight`, which offers to install the pinned scanners for me (FR-017). Ask me with
   **AskUserQuestion**: **I installed it, run the scan again** · **Stop here for now**. There is no option to
   review without the scans. Record my answer (`record-decision.sh <name> human review ...`).
 

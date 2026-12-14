@@ -19,9 +19,21 @@ const hasProjects = (d) => {
   }
 };
 
+/**
+ * A path from Git for Windows' bash (/c/Users/…) in the form Node uses on Windows (C:\Users\…); other paths and
+ * other platforms are returned unchanged (FR-015 AC-6). C:/Users/… needs no change: Node accepts it.
+ */
+export function fromPosixPath(p, platform = process.platform) {
+  const m = platform === 'win32' ? /^\/([A-Za-z])(\/.*)?$/.exec(p ?? '') : null;
+  return m ? `${m[1].toUpperCase()}:${(m[2] || '/').replace(/\//g, '\\')}` : p;
+}
+
+/** A path for an argument to bash: forward slashes on Windows (C:/Users/…), unchanged elsewhere. */
+export const bashPath = (p, platform = process.platform) => (platform === 'win32' ? p.replace(/\\/g, '/') : p);
+
 export function workspaceRoot(root, name) {
   if (!isPluginInstall(root)) return resolve(root);
-  const start = resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+  const start = resolve(fromPosixPath(process.env.CLAUDE_PROJECT_DIR) || process.cwd());
   const holds = NAME_RE.test(name ?? '') ? (d) => existsSync(join(d, 'projects', name, '.factory')) : hasProjects;
   for (let d = start; ; d = dirname(d)) {
     if (holds(d)) return d;

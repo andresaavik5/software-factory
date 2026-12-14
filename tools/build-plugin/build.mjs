@@ -16,7 +16,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -51,6 +51,38 @@ export const barePaths = (text) => [...text.matchAll(BARE_PATH)].map((m) => m[1]
 /** Paths a plugin text names through ${CLAUDE_PLUGIN_ROOT}. */
 export const pluginRefs = (text) => [...text.matchAll(PLUGIN_REF)].map((m) => m[1].replace(/[.,:;]+$/, '')).filter(Boolean);
 export const interactiveUses = (text) => INTERACTIVE.filter(([re]) => re.test(text)).map(([, what]) => what);
+// FR-009 AC-2 (v4): a hook command starts its script through bash, so it runs without the executable bit and on
+// Windows (Git for Windows' bash; ADR-F-006).
+export const BASH_FIRST = /^\s*(?:"[^"]*[\\/])?bash(?:\.exe)?"?\s+\S/;
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+const MAX_PATH = 100;
+
+/**
+ * FR-010 AC-4 (v4): problems that would break the tree on Windows. `files` are paths relative to the plugin root
+ * with forward slashes; `hasCr` and `isLink` look at one of them. Each problem names the file.
+ */
+export function windowsProblems(files, { hasCr = () => false, isLink = () => false } = {}) {
+  const problems = [];
+  const seen = new Map();
+  const parts = new Set();
+  for (const f of files) {
+    if (isLink(f)) problems.push(`${f}: a symbolic link; Windows needs a privilege to create one, so ship the file itself`);
+    if (hasCr(f)) problems.push(`${f}: a text file with a CR character (Windows line ending); save it with LF line endings`);
+    if (f.length > MAX_PATH) problems.push(`${f}: the path is ${f.length} characters long; keep paths in the plugin within ${MAX_PATH} characters (Windows path budget)`);
+    const segs = f.split('/');
+    segs.forEach((_, i) => parts.add(segs.slice(0, i + 1).join('/')));
+  }
+  for (const p of [...parts].sort()) {
+    const name = p.slice(p.lastIndexOf('/') + 1);
+    if (RESERVED.test(name)) problems.push(`${p}: "${name}" is a reserved name on Windows (con, prn, aux, nul, com1-com9, lpt1-lpt9); rename it`);
+    if (/[<>:"|?*]/.test(name)) problems.push(`${p}: "${name}" contains a character Windows does not allow in names (< > : " | ? *); rename it`);
+    if (/[. ]$/.test(name)) problems.push(`${p}: "${name}" ends in a dot or a space, which Windows drops; rename it`);
+    const k = p.toLowerCase();
+    if (seen.has(k)) problems.push(`${p} and ${seen.get(k)} differ only in letter case, which Windows cannot hold in one folder; rename one`);
+    else seen.set(k, p);
+  }
+  return problems;
+}
 export const changelogVersion = (text) => (text.match(CHANGELOG_VERSION) || [])[1];
 
 /** The CHANGELOG for a release version: an automatic entry on top when CI bumps past the source version. */
@@ -94,6 +126,42 @@ export function sourceVersion(root = ROOT) {
   if (!SEMVER.test(String(manifest.version))) throw new Error(`${SOURCE}/.claude-plugin/plugin.json: version "${manifest.version}" is not a semantic version`);
   if (top !== manifest.version) throw new Error(`version mismatch: ${SOURCE}/.claude-plugin/plugin.json has version ${manifest.version} but the newest ${SOURCE}/CHANGELOG.md entry is ${top ?? 'missing'}; give both the same version`);
   return manifest.version;
+}
+
+// FR-018 AC-6 (v6, A-39, ADR-F-008): Windows is "untested" until the Desktop check records hold one passed Windows
+// record with a human decision ID, for any Claude Code version; then it is "checked" for good (human 1DC888DE).
+export const CHECKS_DIR = 'tools/build-plugin/desktop-checks';
+/** The files that carry the untested notice, marked <!-- windows-untested --> … <!-- /windows-untested -->. */
+export const STATUS_DOCS = [`${SOURCE}/README.md`, 'docs/plugin-setup-guide.html'];
+const NOTICE_OPEN = /<!--\s*windows-untested\s*-->/g;
+const NOTICE_CLOSE = /<!--\s*\/windows-untested\s*-->/g;
+
+export function windowsStatus(root = ROOT) {
+  const dir = join(root, CHECKS_DIR);
+  const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')) : [];
+  const passed = files.some((f) => {
+    try {
+      const r = JSON.parse(read(join(dir, f)));
+      return r.platform === 'windows' && r.result === 'passed' && typeof r.decision === 'string' && r.decision.trim() !== '';
+    } catch {
+      return false;
+    }
+  });
+  return passed ? 'checked' : 'untested';
+}
+
+/** FR-018 AC-6: each status document that does not match `status`, named with what to change. */
+export function windowsDocProblems(root, status) {
+  const problems = [];
+  for (const f of STATUS_DOCS) {
+    const text = existsSync(join(root, f)) ? read(join(root, f)) : '';
+    const opens = (text.match(NOTICE_OPEN) ?? []).length;
+    const closes = (text.match(NOTICE_CLOSE) ?? []).length;
+    if (opens !== closes) problems.push(`${f}: the untested-Windows notice markers do not pair up (${opens} <!-- windows-untested --> and ${closes} <!-- /windows-untested -->); close every block (FR-018 AC-6)`);
+    else if (status === 'untested' && !opens) problems.push(`${f}: Windows is untested (no passed Windows record in ${CHECKS_DIR}/), but the file has no untested-Windows notice marked <!-- windows-untested --> … <!-- /windows-untested -->; put it back (FR-018 AC-6)`);
+    else if (status === 'checked' && opens) problems.push(`${f}: a passed Windows Desktop check record in ${CHECKS_DIR}/ ends the untested status, but the file still carries the untested-Windows notice; remove every <!-- windows-untested --> … <!-- /windows-untested --> block and say that Windows 11 on x64 is supported (FR-018 AC-6)`);
+  }
+  return problems;
 }
 
 /** The supported (minimum) Claude Code version: the factory's Renovate-managed pin, declared once (NFR-005). */
@@ -172,6 +240,10 @@ export function buildPlugin({ root = ROOT, out, version } = {}) {
   const claudeCode = supportedClaudeCode(root);
   if (!SEMVER.test(String(claudeCode))) problems.push('vaiva.lock.json has no claudeCode version for the preflight');
   put(join(plugin, 'scripts/claude-code-version'), `${claudeCode}\n`, false);
+  // FR-018 AC-6: the Windows status for the preflight, from the Desktop check records; the docs must match it.
+  const winStatus = windowsStatus(root);
+  put(join(plugin, 'scripts/windows-status'), `${winStatus}\n`, false);
+  problems.push(...windowsDocProblems(root, winStatus));
 
   // ---- checks ----
   const texts = [];
@@ -186,6 +258,7 @@ export function buildPlugin({ root = ROOT, out, version } = {}) {
   }
   const commands = Object.values(hooks.hooks ?? {}).flatMap((entries) => entries.flatMap((e) => (e.hooks ?? []).map((h) => h.command)));
   for (const c of commands) if (!/\$\{CLAUDE_PLUGIN_ROOT\}/.test(c)) problems.push(`hooks/hooks.json: the hook command ${c} does not use \${CLAUDE_PLUGIN_ROOT}`);
+  for (const c of commands) if (!BASH_FIRST.test(c)) problems.push(`${SOURCE}/hooks/hooks.json: the hook command ${c} does not start with bash; write it as bash "\${CLAUDE_PLUGIN_ROOT}/…" (FR-009 AC-2, FR-015 AC-1)`);
   for (const f of walk(join(plugin, '.claude/hooks'))) {
     for (const what of interactiveUses(read(join(plugin, '.claude/hooks', f)))) problems.push(`.claude/hooks/${f}: ${what}; hooks must run without a terminal (FR-009 AC-2)`);
   }
@@ -193,12 +266,28 @@ export function buildPlugin({ root = ROOT, out, version } = {}) {
   for (const c of COMMANDS) if (!read(join(plugin, 'commands', `${c}.md`)).includes('@${CLAUDE_PLUGIN_ROOT}/CLAUDE.md')) problems.push(`.claude/commands/${c}.md does not load the constitution (@CLAUDE.md)`);
   if (!readFileSync(join(plugin, 'CLAUDE.md')).equals(readFileSync(join(root, 'CLAUDE.md')))) problems.push('the plugin copy of CLAUDE.md differs from CLAUDE.md');
 
+  // FR-010 AC-4 (v4): the tree must check out and run on Windows. Links are never copied (sourceFiles keeps
+  // regular files only), so a link in the source is simply not shipped.
+  const shipped = walk(plugin).map((f) => f.split(sep).join('/'));
+  problems.push(
+    ...windowsProblems(shipped, {
+      hasCr: (f) => {
+        const b = readFileSync(join(plugin, f));
+        return !b.subarray(0, 8000).includes(0) && b.includes(13);
+      },
+      isLink: (f) => lstatSync(join(plugin, f)).isSymbolicLink(),
+    }),
+  );
+
   const market = {
     name: MARKETPLACE,
     owner: { name: 'terk' },
     plugins: [{ name: manifest.name, source: `./${manifest.name}`, version: v, description: manifest.description }],
   };
   put(join(out, '.claude-plugin/marketplace.json'), `${JSON.stringify(market, null, 2)}\n`, false);
+  // Git must not convert line endings in a checkout of the release branch (FR-015 AC-3): a Windows clone with
+  // core.autocrlf=true gets the committed bytes.
+  put(join(out, '.gitattributes'), '* -text\n', false);
   put(join(out, 'sbom.cdx.json'), `${JSON.stringify(cycloneDx(plugin, manifest), null, 2)}\n`, false);
   if (!problems.length) problems.push(...secretScan(out));
 

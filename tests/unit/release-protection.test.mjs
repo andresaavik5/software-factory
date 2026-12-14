@@ -47,13 +47,16 @@ describe("item 3 / ARCH-1: the Desktop check gate runs before a Claude Code bump
   });
 
   /** The CI step itself: desktop-gate.mjs against a checkout of the published release. */
-  function gate(publishedCC) {
+  // platforms: what the published release declares (scripts/platforms, v4). By default it already supports
+  // Windows, as after the first Windows release; "" models a release from before v4.
+  function gate(publishedCC, platforms = "macos linux windows") {
     const D = tmp("sf-published");
     if (publishedCC) {
       mkdirSync(join(D, ".claude-plugin"));
       mkdirSync(join(D, "software-factory/scripts"), { recursive: true });
       writeFileSync(join(D, ".claude-plugin/marketplace.json"), JSON.stringify({ plugins: [{ name: "software-factory", source: "./software-factory" }] }));
       writeFileSync(join(D, "software-factory/scripts/claude-code-version"), `${publishedCC}\n`);
+      if (platforms) writeFileSync(join(D, "software-factory/scripts/platforms"), `${platforms}\n`);
     }
     return spawnSync("node", [join(ROOT, "tools/build-plugin/desktop-gate.mjs"), "--published", D], { encoding: "utf8" });
   }
@@ -69,6 +72,10 @@ describe("item 3 / ARCH-1: the Desktop check gate runs before a Claude Code bump
     assert.equal(r.status, hasRecord ? 0 : 1, r.stdout + r.stderr);
     const line = CURRENT.split(/[.-]/).slice(0, 2).join("\\.");
     if (!hasRecord) assert.match(r.stdout, new RegExp(`no passed Desktop check record for the ${line}\\.x line`));
+  });
+  test("v6 (FR-009 AC-5, human E242D3B3): a published release that does not declare Windows needs no Windows record", () => {
+    const r = gate(CURRENT, "");
+    assert.equal(r.status, 0, r.stdout + r.stderr);
   });
   test("the CI step passes on a patch-level change in the published line", () => {
     const [a, b] = CURRENT.split(/[.-]/);
@@ -114,7 +121,7 @@ describe("item 2 / SEC-F-2: only the release job on main can write plugin-releas
     const ci = read(".github/workflows/ci.yml");
     const job = ci.slice(ci.indexOf("  plugin-release:"), ci.indexOf("\n  sandbox-smoke:"));
     assert.match(job, /^\s+environment: plugin-release$/m);
-    assert.match(job, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
+    assert.match(job, /\n {4}if: .*github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
     assert.match(job, /contents: read/);
     assert.doesNotMatch(job, /contents: write/);
     assert.match(job, /secrets\.PLUGIN_RELEASE_DEPLOY_KEY/);

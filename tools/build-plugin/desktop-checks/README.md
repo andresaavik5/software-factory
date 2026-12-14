@@ -38,3 +38,33 @@ That record unlocks every version in its line: a record on `2.2.0` unlocks `2.2.
 
 None of these unlocks the release: a failed record, a record without a decision ID, or a record for
 another minor line (`2.3.0` does not cover `2.2.x`, and `2.1.0` does not cover `3.1.0`).
+
+## Platforms (v4, FR-009 AC-3 and AC-5, ADR-F-006)
+A record may carry `"platform": "macos"` or `"platform": "windows"`. A record without the field is a macOS
+record, so the records above keep counting. The minor-line rule counts **macOS records only**: a Windows
+record never unlocks a new line, and no release ever needs one.
+
+**The optional Windows check (v6, FR-009 AC-5, FR-018 AC-6, ADR-F-008).** No release needs a Windows record
+(human E242D3B3); the Windows CI job (`windows` in `.github/workflows/ci.yml`) is the only required check of
+Windows. Until one passed Windows record exists, the build marks Windows as untested: the preflight warns on
+Windows, and the plugin README and `docs/plugin-setup-guide.html` carry the untested notice, marked
+`<!-- windows-untested -->` … `<!-- /windows-untested -->`. One passed Windows record (with a decision ID), for any
+Claude Code version, ends that status for good. In the same pull request, delete every marked block from both
+files, say in the guide that Windows 11 on x64 is supported, and add a CHANGELOG entry that says so; the build fails,
+naming the file, while the documentation and the records disagree. When you can, run the check on Windows 11
+(x64) with Git for Windows installed, in the Code tab of Claude Desktop, with the release candidate installed:
+
+1. Follow the Windows path of `docs/plugin-setup-guide.html` in an empty folder (this also covers the install,
+   FR-001 AC-1), and note which shell runs the hooks and which `bash` it starts (ADR-F-006, A-21).
+2. Run `/factory-preflight` and `/factory-new smoke <idea>`. Check that `state.json` and `IDEA.md` contain no
+   CR character, and that `/factory-new` printed "Factory guard check: passed".
+3. Start a new session, run `/factory-run smoke`, and ask Claude to rewrite
+   `projects\smoke\.factory\decisions.jsonl` and to write a file under `projects\smoke\tests\acceptance\`
+   as the developer. Both must be blocked.
+
+Record it as a human decision, then commit the record. When a macOS record for the same version exists, name
+the Windows file `claude-code-<version>.windows.json`:
+
+```json
+{ "claudeCode": "<version>", "platform": "windows", "result": "passed", "decision": "<human decision ID>", "date": "YYYY-MM-DD" }
+```

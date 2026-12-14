@@ -38,7 +38,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.sh\"",
+            "timeout": 15
           }
         ]
       }
@@ -49,7 +50,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/audit-log.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/audit-log.sh\"",
+            "timeout": 15
           }
         ]
       }
@@ -59,7 +61,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/audit-log.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/audit-log.sh\"",
+            "timeout": 15
           }
         ]
       }

@@ -1,17 +1,20 @@
 {
-  "description": "Factory role guard, audit trail and session paths. All do nothing outside a folder with projects/*/.factory/.",
+  "description": "Factory role guard, audit trail, session paths and the PATH of the scanners installed for the user (v5). All do nothing outside a folder with projects/*/.factory/. Each command starts with bash, so the scripts run without an executable bit and on Windows through Git for Windows (ADR-F-006). The guard decides within 8 s, before its 15 s timeout.",
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/session-env.sh\"" }] }
+      { "hooks": [
+        { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/session-env.sh\"", "timeout": 15 },
+        { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/scanner-path.sh\"", "timeout": 15 }
+      ] }
     ],
     "PreToolUse": [
-      { "matcher": "*", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/guard.sh\"" }] }
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/guard.sh\"", "timeout": 15 }] }
     ],
     "PostToolUse": [
-      { "matcher": "*", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/audit-log.sh\"" }] }
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/audit-log.sh\"", "timeout": 15 }] }
     ],
     "SubagentStop": [
-      { "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/audit-log.sh\"" }] }
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/.claude/hooks/audit-log.sh\"", "timeout": 15 }] }
     ]
   }
 }

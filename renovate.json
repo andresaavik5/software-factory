@@ -15,6 +15,9 @@
   },
   "osvVulnerabilityAlerts": true,
   "minimumReleaseAge": "3 days",
+  "gitIgnoredAuthors": [
+    "41898282+github-actions[bot]@users.noreply.github.com"
+  ],
   "packageRules": [
     {
       "matchUpdateTypes": [
@@ -40,11 +43,13 @@
       "matchDepNames": [
         "semgrep",
         "gitleaks/gitleaks",
-        "aquasecurity/trivy",
-        "github.com/zricethezav/gitleaks/v8"
+        "aquasecurity/trivy"
       ],
       "groupName": "security-scanners",
-      "description": "Static security scanners move together: tools/security-scan/scanners.json (and its copy in templates/project/.github/security-scan/), vaiva.lock.json and the CI GITLEAKS_VERSION pins (tests/unit/security-scan.test.mjs fails if they differ)."
+      "extends": [
+        "schedule:monthly"
+      ],
+      "description": "Static security scanners move together: tools/security-scan/scanners.json (and its copy in templates/project/.github/security-scan/), and vaiva.lock.json (tests/unit/security-scan.test.mjs fails if they differ); every CI job installs the scanners from scanners.json with tools/ci/install-pinned-scanner.sh, so CI has no pins of its own. At most once a month (terk-claude-plugin NFR-001, A-37, human 48580CDF): every pin move asks each plugin user to re-install that scanner; urgent fixes are merged by hand. The expected archive hashes next to the pins are filled in by .github/workflows/scanner-hashes.yml on the same branch (SEC-009)."
     },
     {
       "description": "Claude Code pin (vaiva.lock.json claudeCode, shared by the workbench and the software-factory plugin): a move to a new minor or major line needs a passed Desktop check record for that line before it merges; a patch-level change within a checked line does not (terk-claude-plugin FR-009 AC-3/AC-4, A-19, ADR-F-005). Never auto-merged; batched weekly so the human check happens at most once a week.",
@@ -58,6 +63,16 @@
       ],
       "schedule": [
         "before 6am on monday"
+      ]
+    },
+    {
+      "description": "Minimum tool versions the plugin's preflight enforces (tools/build-plugin/plugin/scripts/minimum-versions; terk-claude-plugin NFR-005, FR-002 AC-4, ADR-F-006). Raising a minimum makes users update, so a maintainer decides; never auto-merged.",
+      "matchFileNames": [
+        "tools/build-plugin/plugin/scripts/minimum-versions"
+      ],
+      "automerge": false,
+      "labels": [
+        "needs-review"
       ]
     }
   ],
@@ -142,19 +157,7 @@
     },
     {
       "customType": "regex",
-      "description": "gitleaks pinned as a Go module in the plugin build and release jobs (ADR-F-005)",
-      "managerFilePatterns": [
-        "/^\\.github/workflows/.+\\.ya?ml$/"
-      ],
-      "matchStrings": [
-        "GITLEAKS_VERSION:\\s*(?<currentValue>v[0-9.]+)"
-      ],
-      "depNameTemplate": "github.com/zricethezav/gitleaks/v8",
-      "datasourceTemplate": "go"
-    },
-    {
-      "customType": "regex",
-      "description": "Go toolchain for go install in CI (actions/setup-go go-version)",
+      "description": "Go toolchain for go install of gitsign in the plugin release job (actions/setup-go go-version)",
       "managerFilePatterns": [
         "/^\\.github/workflows/.+\\.ya?ml$/"
       ],
@@ -163,6 +166,29 @@
       ],
       "depNameTemplate": "go",
       "datasourceTemplate": "golang-version"
+    },
+    {
+      "customType": "regex",
+      "description": "Minimum jq and Git for Windows versions and the Python version for semgrep in the plugin preflight (one place, NFR-005; python-version datasource, minor line only)",
+      "managerFilePatterns": [
+        "/^tools/build-plugin/plugin/scripts/minimum-versions$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) extractVersion=(?<extractVersion>\\S+)\\n[A-Z_]+=(?<currentValue>[0-9.]+)"
+      ],
+      "extractVersionTemplate": "{{{extractVersion}}}"
+    },
+    {
+      "customType": "regex",
+      "description": "jq pinned for the Windows CI job when the runner image lacks it (terk-claude-plugin NFR-010)",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "JQ_WINDOWS_VERSION:\\s*\"(?<currentValue>[0-9.]+)\""
+      ],
+      "depNameTemplate": "jq",
+      "datasourceTemplate": "chocolatey"
     }
   ]
 }

@@ -188,10 +188,11 @@ test("no workflow runs a scanner with rules or versions of its own", () => {
 test("every other copy of the scanner pins equals scanners.json", () => {
   const lock = JSON.parse(readFileSync(join(ROOT, "vaiva.lock.json"), "utf8")).scanners;
   for (const n of ["semgrep", "gitleaks", "trivy"]) assert.equal(lock[n], V[n], `vaiva.lock.json scanners.${n}`);
-  const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
-  const pins = [...ci.matchAll(/GITLEAKS_VERSION:\s*v([0-9.]+)/g)].map((m) => m[1]);
-  assert.ok(pins.length > 0);
-  for (const p of pins) assert.equal(p, V.gitleaks, "CI GITLEAKS_VERSION");
+  // Iteration 10: CI has no scanner pins of its own; every job installs from scanners.json (ci-pinned-scanner.test.mjs).
+  for (const f of [".github/workflows/ci.yml", "templates/project/.github/workflows/ci.yml"]) {
+    const ci = readFileSync(join(ROOT, f), "utf8");
+    assert.doesNotMatch(ci, /GITLEAKS_VERSION|TRIVY_VERSION|SEMGREP_VERSION/, `${f}: no scanner pin outside scanners.json`);
+  }
   assert.ok(!cfg.scanners.semgrep.rulesets.includes("auto"), "--config auto needs metrics, which are off");
 });
 

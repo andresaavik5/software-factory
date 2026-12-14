@@ -12,6 +12,8 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
+// SF_HOOKS_DIR may point at another copy of the hooks (default: this repository's .claude/hooks).
+const src = (f) => (process.env.SF_HOOKS_DIR && f.startsWith(".claude/hooks") ? join(process.env.SF_HOOKS_DIR, f.slice(".claude/hooks".length)) : join(ROOT, f));
 const tmp = (p) => realpathSync(mkdtempSync(join(tmpdir(), `${p}-`)));
 const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").filter(Boolean) : []);
 
@@ -19,7 +21,7 @@ const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").filter
 function setup() {
   const HOME = tmp("sf4-home");
   const P = join(HOME, ".claude/plugins/cache/terk/software-factory/1.0.0");
-  for (const f of [".claude/hooks", "tools/requirements-review", "tools/factory-status", "tools/workspace.mjs"]) cpSync(join(ROOT, f), join(P, f), { recursive: true });
+  for (const f of [".claude/hooks", "tools/requirements-review", "tools/factory-status", "tools/workspace.mjs"]) cpSync(src(f), join(P, f), { recursive: true });
   mkdirSync(join(P, ".claude-plugin"));
   writeFileSync(join(P, ".claude-plugin/plugin.json"), '{ "name": "software-factory", "version": "1.0.0" }\n');
   mkdirSync(join(P, "hooks"));
@@ -102,7 +104,7 @@ describe("iteration 4 item 1: the plugin guard never steps aside, and the allow-
     const t = setup();
     mkdirSync(join(t.W, ".claude/hooks"), { recursive: true });
     mkdirSync(join(t.W, "tools/requirements-review"), { recursive: true });
-    for (const f of [".claude/hooks/guard.sh", ".claude/hooks/audit-log.sh", ".claude/hooks/workspace.sh", "tools/requirements-review/signoff-hash.sh"]) cpSync(join(ROOT, f), join(t.W, f));
+    for (const f of [".claude/hooks/guard.sh", ".claude/hooks/audit-log.sh", ".claude/hooks/workspace.sh", "tools/requirements-review/signoff-hash.sh"]) cpSync(src(f), join(t.W, f));
     const reg = (h) => [{ matcher: "*", hooks: [{ type: "command", command: `"$CLAUDE_PROJECT_DIR"/.claude/hooks/${h}` }] }];
     writeFileSync(join(t.W, ".claude/settings.json"), JSON.stringify({ hooks: { PreToolUse: reg("guard.sh"), PostToolUse: reg("audit-log.sh") } }));
     const ev = t.pre("Write", { file_path: join(t.W, "projects/demo/.factory/iterations/1/approval.md"), content: "PASS" }, "developer");
@@ -117,7 +119,7 @@ describe("iteration 4 item 1: the plugin guard never steps aside, and the allow-
     const t = setup();
     const post = (id) => ({ ...t.pre("Bash", { command: "ls" }), hook_event_name: "PostToolUse", tool_use_id: id });
     mkdirSync(join(t.W, ".claude/hooks"), { recursive: true });
-    for (const f of ["audit-log.sh", "workspace.sh"]) cpSync(join(ROOT, ".claude/hooks", f), join(t.W, ".claude/hooks", f));
+    for (const f of ["audit-log.sh", "workspace.sh"]) cpSync(src(`.claude/hooks/${f}`), join(t.W, ".claude/hooks", f));
     t.hook("audit-log.sh", post("toolu_1"), t.W);
     t.hook("audit-log.sh", post("toolu_1"));
     t.hook("audit-log.sh", post("toolu_2"));

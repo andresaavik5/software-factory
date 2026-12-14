@@ -13,6 +13,9 @@ on:
   # the checks (the Desktop check gate included) run on exactly the ref that would reach main (ARCH-1).
   push: { branches: [main, "renovate/**"], tags: ["v*"] }
   pull_request:
+  # scanner-hashes.yml commits the expected scanner archive hashes to a branch with the workflow token, which starts
+  # no new run; it starts this workflow on that branch instead (terk-claude-plugin SEC-009, NFR-001).
+  workflow_dispatch:
 permissions:
   contents: read
 
@@ -44,30 +47,20 @@ jobs:
         run: node --test tests/unit/
       - name: Kit plugin assembles from kit/manifest.json (ARCH-5)
         run: node tools/build-kit/build.mjs --out dist/kit
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
-        with: { go-version: "1.27.5", cache: false }
-      - name: Factory plugin builds (references, no terminal, constitution, versions, gitleaks; ADR-F-005)
-        shell: bash
-        env:
-          GITLEAKS_VERSION: v8.30.1
-        run: |
-          set -euo pipefail
-          # Pinned gitleaks module version, verified against the Go checksum database (sum.golang.org); Renovate-managed.
-          go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
-          export PATH="$(go env GOPATH)/bin:$PATH"
-          node tools/build-plugin/build.mjs --out dist/plugin
       # SMB-SUP-5: the same static scans as the factory's security review and approval gate: one script, one list
       # of scanners, versions and rules (tools/security-scan/scanners.json). The job fails when any scanner is
       # missing, at another version, misses its planted canary, or reports a blocking finding.
-      - name: Install the pinned scanners (versions from tools/security-scan/scanners.json)
+      # terk-claude-plugin iteration 10 (ADR-F-007): every CI job gets its scanners from tools/ci/install-pinned-scanner.sh,
+      # never `go install` (a Go build reports no version, so scan.mjs could not prove the pin: SCAN INCOMPLETE).
+      # gitleaks and trivy are the release archives checked against the SHA-256 pinned in scanners.json.
+      - name: Install the pinned scanners (versions and archive hashes from tools/security-scan/scanners.json)
         shell: bash
         run: |
           set -euo pipefail
-          v() { node -p "require('./tools/security-scan/scanners.json').scanners['$1'].version"; }
-          pipx install "semgrep==$(v semgrep)"
-          go install "github.com/zricethezav/gitleaks/v8@v$(v gitleaks)"
-          go install "github.com/aquasecurity/trivy/cmd/trivy@v$(v trivy)"
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          bash tools/ci/install-pinned-scanner.sh tools/security-scan/scanners.json "$RUNNER_TEMP/scanners" semgrep gitleaks trivy
+          echo "$RUNNER_TEMP/scanners" >> "$GITHUB_PATH"
+      - name: Factory plugin builds (references, no terminal, constitution, versions, gitleaks; ADR-F-005)
+        run: node tools/build-plugin/build.mjs --out dist/plugin
       - name: Static security scans (semgrep, gitleaks, trivy)
         shell: bash
         run: |
@@ -153,6 +146,239 @@ jobs:
           shasum -a 256 -c tests/acceptance/.lock
           npm run test:acceptance:workbench
         env: { VAIVA_FACTORY_DIR: "${{ github.workspace }}/factory" }
+
+  scanner-changes:
+    # Gate 8 ARCH-2 (FR-017 AC-7): does this push or pull request change the scanner pins, the install commands or
+    # the preflight? Pull requests and other branches compare with their merge base on main. A push to main compares
+    # with the commit the last plugin release was built from (iteration 10, gate 9 ARCH-1): a scanner change whose
+    # macOS install never ran (no hosted runner, so the job was cancelled and nothing was released) still counts on
+    # every later push until a release goes out. Any doubt (no base, no release yet, a new branch, an unknown
+    # commit) answers "true", so the install runs.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: ".", FULL: "1" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+      - name: Scanner files changed?
+        id: diff
+        shell: bash
+        env: { EVENT: "${{ github.event_name }}" }
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            # The plugin release script ends every release commit message with "Built by <script> from <commit>.".
+            base="$( (git log -1 --format=%B refs/remotes/origin/plugin-release 2>/dev/null || true) | sed -n 's/^Built by tools\/build-plugin\/release\.mjs from \([0-9a-f]*\)\.$/\1/p' | head -n1)"
+          else
+            base="$(git merge-base refs/remotes/origin/main HEAD 2>/dev/null || true)"
+          fi
+          changed="$(bash tools/build-plugin/scanner-files-changed.sh "$base" HEAD)"
+          echo "scanner files changed: $changed"
+          echo "changed=$changed" >>"$GITHUB_OUTPUT"
+
+  scanner-install-macos:
+    # terk-claude-plugin FR-017 AC-7, NFR-010 (v5, ADR-F-007): the scanner install on a clean hosted macOS runner
+    # (Apple silicon). The Windows half runs in the windows job. The plugin release needs both, so a scanner pin or
+    # an install command that does not work on a supported platform never reaches users. Gate 8 ARCH-2: it runs only
+    # when scanner-changes says the scanner files changed; plugin-release accepts it skipped only then.
+    # Iteration 10 (ADR-F-007): GitHub may fail to give this job a hosted macOS arm64 runner ("not acquired by Runner
+    # of type hosted", capacity constraints); it then ends cancelled with no steps. timeout-minutes counts only from
+    # the start, so it cannot shorten that wait. A cancelled job is never a success: the pull request check stays
+    # red, plugin-release does not run, and scanner-changes keeps answering "true" on later pushes to main until a
+    # release goes out. The fix is "Re-run failed jobs" on that run (ADR-F-007, "When the macOS job gets no runner").
+    needs: [scanner-changes]
+    if: needs.scanner-changes.outputs.changed == 'true'
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run: { shell: bash }
+    steps:
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: factory, FULL: "" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "26" }
+      # FR-017 AC-7 (v5): the plugin's own scanner install, from scratch, as a user gets it after saying yes in
+      # /factory-preflight: semgrep (private venv, pip --only-binary), gitleaks and trivy (GitHub release archive,
+      # SHA-256 checked against scanners.json). Then the preflight must report the three pinned versions and the
+      # plugin's scan.mjs, in a new workspace session, must detect each scanner's canary. Runs before anything puts a
+      # scanner on the PATH. The build's own secret scan uses a gitleaks kept off the PATH.
+      - name: Build the plugin for the scanner install (gitleaks for the build only, not on the PATH)
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
+          bash factory/tools/ci/install-pinned-scanner.sh factory/tools/security-scan/scanners.json "$t/build-gitleaks" gitleaks
+          PATH="$t/build-gitleaks:$PATH" node factory/tools/build-plugin/build.mjs --out "$t/scanner-plugin"
+      - name: Install semgrep, gitleaks and trivy with the commands the preflight prints, then the preflight and scan.mjs canaries
+        run: |
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
+          bash factory/tools/build-plugin/ci-install-scanners.sh "$t/scanner-plugin/software-factory"
+
+  windows:
+    # terk-claude-plugin NFR-010, FR-015 (v4, ADR-F-006): the plugin's build checks, hook and guard tests, the FR-015
+    # Windows tests, the preflight tests and the decision-trail tests on GitHub's hosted Windows runner, under Git
+    # for Windows' bash (shell: bash), the way Claude Code runs hooks on Windows. The plugin release needs this job.
+    # The locked acceptance tests live in a separate PRIVATE repository (human decisions 6EA3B1B1, AFC715B4). They
+    # run only once it is configured: repository variables PLUGIN_ACCEPTANCE_TESTS_REPO (owner/name) and
+    # PLUGIN_ACCEPTANCE_TESTS_REF (a full commit ID, never a branch) and the secret PLUGIN_ACCEPTANCE_TESTS_DEPLOY_KEY
+    # (a read-only deploy key of that one repository). Until then the tests are skipped with a warning, so a tests
+    # repository that is not reachable cannot stop CI or a release; a half configuration fails the job. When they
+    # run, the shared scan.mjs scans them first (SMB-SUP-5). The factory's own Windows checks (the scanner install
+    # and its canaries) always run. Git on the runner converts line endings to CRLF by default
+    # (core.autocrlf=true); it is turned off before any checkout, so the tests see the committed bytes.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run: { shell: bash }
+    env:
+      JQ_WINDOWS_VERSION: "1.8.1"
+    steps:
+      - name: Keep committed line endings (no CRLF conversion in checkouts)
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+          git config --global user.name "factory-ci"
+          git config --global user.email "factory-ci@users.noreply.github.com"
+      # Option B (human 6EA3B1B1): the locked tests are a gate only once configured. Values reach the script through
+      # env only; this step is not given the deploy key itself, only whether it is set.
+      - name: Are the locked Windows tests configured? (decision 6EA3B1B1, ADR-F-006)
+        id: tests
+        shell: bash
+        env:
+          TESTS_REPO: "${{ vars.PLUGIN_ACCEPTANCE_TESTS_REPO }}"
+          TESTS_REF: "${{ vars.PLUGIN_ACCEPTANCE_TESTS_REF }}"
+          HAS_KEY: "${{ secrets.PLUGIN_ACCEPTANCE_TESTS_DEPLOY_KEY != '' }}"
+          FORK_PR: "${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}"
+        run: |
+          set -euo pipefail
+          if [ -z "$TESTS_REPO" ] && [ -z "$TESTS_REF" ] && [ "${HAS_KEY:-false}" != true ]; then
+            echo "::warning::The locked Windows acceptance tests are not configured yet, so they are skipped (human decision 6EA3B1B1, ADR-F-006). The factory's own Windows checks still run."
+            echo "enabled=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$TESTS_REPO" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || { echo "::error::PLUGIN_ACCEPTANCE_TESTS_REPO must be owner/name"; exit 1; }
+          [[ "$TESTS_REF" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || { echo "::error::PLUGIN_ACCEPTANCE_TESTS_REF must be a full commit ID (40 or 64 hex), not a branch or tag"; exit 1; }
+          if [ "${HAS_KEY:-false}" != true ]; then
+            if [ "${FORK_PR:-false}" = true ]; then
+              echo "::warning::A pull request from a fork gets no secrets, so the locked Windows acceptance tests are skipped here; they run on the merge to main before any release."
+              echo "enabled=false" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::PLUGIN_ACCEPTANCE_TESTS_DEPLOY_KEY is not set, but the tests repository variables are"
+            exit 1
+          fi
+          echo "enabled=true" >>"$GITHUB_OUTPUT"
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: factory, FULL: "" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "26" }
+      - name: Tools (jq from the image, or a pinned jq when it is missing or too old; gitleaks comes from the scanner install)
+        run: |
+          set -euo pipefail
+          min="$(sed -n 's/^MIN_JQ_WINDOWS=//p' factory/tools/build-plugin/plugin/scripts/minimum-versions)"
+          have="$(jq --version 2>/dev/null | sed 's/^jq-//' || true)"
+          if [ -z "$have" ] || [ "$(printf '%s\n%s\n' "$min" "$have" | sort -V | head -n1)" != "$min" ]; then
+            choco install jq --version="$JQ_WINDOWS_VERSION" -y --no-progress
+          fi
+          bash --version | head -n1; git --version; jq --version; node --version
+      # FR-017 AC-7 (v5): the plugin's own scanner install, from scratch, as a user gets it after saying yes in
+      # /factory-preflight: semgrep (private venv, pip --only-binary), gitleaks and trivy (GitHub release archive,
+      # SHA-256 checked against scanners.json). Then the preflight must report the three pinned versions and the
+      # plugin's scan.mjs, in a new workspace session, must detect each scanner's canary. Runs before anything puts a
+      # scanner on the PATH. The build's own secret scan uses a gitleaks kept off the PATH.
+      - name: Build the plugin for the scanner install (gitleaks for the build only, not on the PATH)
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
+          bash factory/tools/ci/install-pinned-scanner.sh factory/tools/security-scan/scanners.json "$t/build-gitleaks" gitleaks
+          PATH="$t/build-gitleaks:$PATH" node factory/tools/build-plugin/build.mjs --out "$t/scanner-plugin"
+      - name: Install semgrep, gitleaks and trivy with the commands the preflight prints, then the preflight and scan.mjs canaries
+        run: |
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
+          bash factory/tools/build-plugin/ci-install-scanners.sh "$t/scanner-plugin/software-factory"
+      # AFC715B4: the tests repository is private and this repository is public, so github.token cannot read it.
+      # A read-only deploy key of that one repository (ADR-F-006): it is written to a private temporary file that
+      # is removed when the step ends, never to argv or the log; GitHub's published host key is pinned.
+      - name: Fetch the locked acceptance tests (read-only deploy key, commit pinned; ADR-F-006)
+        if: steps.tests.outputs.enabled == 'true'
+        shell: bash
+        env:
+          REPO: "${{ vars.PLUGIN_ACCEPTANCE_TESTS_REPO }}"
+          REF: "${{ vars.PLUGIN_ACCEPTANCE_TESTS_REF }}"
+          DEPLOY_KEY: "${{ secrets.PLUGIN_ACCEPTANCE_TESTS_DEPLOY_KEY }}"
+          DIR: plugin-tests
+        run: |
+          set -euo pipefail
+          umask 077
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
+          d="$(mktemp -d "$t/tests-ssh.XXXXXX")"
+          trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" >"$d/key"
+          unset DEPLOY_KEY
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >"$d/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i '$d/key' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile='$d/known_hosts'"
+          case "${#REF}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::the ref is not a full commit ID"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "git@github.com:$REPO.git"
+          git fetch -q --no-tags --depth=1 origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$REF" ] || { echo "::error::the fetched commit is not PLUGIN_ACCEPTANCE_TESTS_REF"; exit 1; }
+      - name: The acceptance tests are the locked ones
+        if: steps.tests.outputs.enabled == 'true'
+        working-directory: plugin-tests
+        run: shasum -a 256 -c tests/acceptance/.lock
+      # SEC-F-1 (gate 8): the checked-out tests get the same static scans as everything else (SMB-SUP-5), with the
+      # scanners the install step above put on the PATH. INCOMPLETE or a blocking finding fails the job.
+      - name: Static security scans of the locked tests (shared scan.mjs)
+        if: steps.tests.outputs.enabled == 'true'
+        run: |
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
+          rc=0
+          node factory/tools/security-scan/scan.mjs plugin-tests --out "$t/tests-scan" || rc=$?
+          cat "$t/tests-scan/SUMMARY.md" >>"$GITHUB_STEP_SUMMARY" || true
+          exit "$rc"
+      - name: Plugin acceptance tests on Windows (build, hooks and guard, FR-015, preflight, decision trail)
+        if: steps.tests.outputs.enabled == 'true'
+        working-directory: plugin-tests
+        env: { FACTORY_DIR: "${{ github.workspace }}/factory" }
+        run: |
+          node --test tests/acceptance/build.test.mjs tests/acceptance/guard.test.mjs tests/acceptance/windows.test.mjs \
+            tests/acceptance/preflight.test.mjs tests/acceptance/workspace.test.mjs tests/acceptance/commands.test.mjs
 
   migration:
     # FR-057 AC-3: run the factory commands against a copy of the health-check project, so a
@@ -406,8 +632,11 @@ jobs:
     # release deploy key, held only as that environment's secret. Deploy keys are the rulesets' only bypass
     # actor and the repository has one deploy key with write access (tools/build-plugin/check-rulesets.sh). The
     # workflow token stays read-only, so no other workflow or pull request can write those refs.
-    needs: [checks]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # v4 (NFR-010): a Windows failure blocks the release like any other. v5 (FR-017 AC-7): so does a scanner
+    # install that fails on macOS (scanner-install-macos) or Windows (windows). Gate 8 ARCH-2: the macOS install
+    # may be skipped only when scanner-changes ran and found no scanner change; any other skip or failure stops it.
+    needs: [checks, windows, scanner-changes, scanner-install-macos]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.checks.result == 'success' && needs.windows.result == 'success' && needs.scanner-changes.result == 'success' && (needs.scanner-install-macos.result == 'success' || (needs.scanner-install-macos.result == 'skipped' && needs.scanner-changes.outputs.changed == 'false')) }}
     runs-on: ubuntu-latest
     environment: plugin-release
     timeout-minutes: 20
@@ -417,7 +646,6 @@ jobs:
       id-token: write
     env:
       GITSIGN_VERSION: v0.13.0
-      GITLEAKS_VERSION: v8.30.1
     defaults:
       run: { shell: bash }
     steps:
@@ -439,10 +667,13 @@ jobs:
         with: { node-version: "26" }
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with: { go-version: "1.27.5", cache: false }
-      - name: Install gitleaks and gitsign (pinned Go module versions, verified against sum.golang.org)
+      # gitleaks for the build's secret scan: the pinned release archive, SHA-256 checked (tools/ci/install-pinned-scanner.sh,
+      # iteration 10). gitsign: pinned Go module version, verified against sum.golang.org.
+      - name: Install gitleaks (pinned release, scanners.json) and gitsign (pinned Go module)
         run: |
           set -euo pipefail
-          go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
+          bash tools/ci/install-pinned-scanner.sh tools/security-scan/scanners.json "$RUNNER_TEMP/scanners" gitleaks
+          echo "$RUNNER_TEMP/scanners" >> "$GITHUB_PATH"
           go install "github.com/sigstore/gitsign@${GITSIGN_VERSION}"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: Build, SBOM, signed commit and signed tag; push both with the release deploy key
