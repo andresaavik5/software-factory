@@ -645,7 +645,7 @@ jobs:
       contents: read
       id-token: write
     env:
-      GITSIGN_VERSION: v0.13.0
+      GITSIGN_VERSION: v0.16.0
     defaults:
       run: { shell: bash }
     steps:
