@@ -73,11 +73,9 @@ describe("item 3 / ARCH-1: the Desktop check gate runs before a Claude Code bump
     const line = CURRENT.split(/[.-]/).slice(0, 2).join("\\.");
     if (!hasRecord) assert.match(r.stdout, new RegExp(`no passed Desktop check record for the ${line}\\.x line`));
   });
-  test("iteration 8 (v4, FR-009 AC-5): while the published release does not support Windows, the CI step needs a passed Windows record for the current line", () => {
+  test("v6 (FR-009 AC-5, human E242D3B3): a published release that does not declare Windows needs no Windows record", () => {
     const r = gate(CURRENT, "");
-    const hasWindowsRecord = desktopGateProblem(ROOT, CURRENT, []) === null;
-    assert.equal(r.status, hasWindowsRecord ? 0 : 1, r.stdout + r.stderr);
-    if (!hasWindowsRecord) assert.match(r.stdout, /Windows/);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
   });
   test("the CI step passes on a patch-level change in the published line", () => {
     const [a, b] = CURRENT.split(/[.-]/);

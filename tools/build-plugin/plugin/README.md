@@ -6,13 +6,29 @@ Code tab of the Claude desktop app: the `/factory-new`, `/factory-run`, `/factor
 It behaves like a clone of the factory repository. Your projects stay in the folder you open, under
 `projects/<name>/`; nothing is written into the plugin folder.
 
-Supported: macOS, Linux and Windows 11 on x64 (native, with Git for Windows; Windows on Arm is untested).
+Supported: macOS, Linux and Windows 11 on x64 (native, with Git for Windows<!-- windows-untested -->; Windows support is untested for now, see the Windows section below<!-- /windows-untested -->; Windows on Arm is untested).
 The VAIVA workbench is not part of this plugin.
 
 On Windows, Claude Code runs the plugin's hooks and scripts with the bash that comes with
 [Git for Windows](https://gitforwindows.org). Install it first, with the default options. The step-by-step
 setup guide for the Claude desktop app, with separate Windows and Mac paths, is `docs/plugin-setup-guide.html`
 in the factory repository.
+
+<!-- windows-untested -->
+## Windows: untested for now
+Windows support is untested: nobody has checked this version in the Claude desktop app on Windows yet, and the
+Windows tests of the safety guard do not run before a release. The factory and its guard are built for Windows,
+and CI builds the plugin and runs the preflight on Windows, but nobody has proven yet that the guard protects
+there as it does on a Mac. You can carry on using it.
+
+Watch for: a hook error message from Claude, a message that the safety guard is not running, the factory doing
+something that should have been blocked, project files appearing outside the folder you opened, or a "path too
+long" error. If you see one, follow the steps in
+[Something went wrong on Windows](https://github.com/andresaavik5/software-factory/blob/main/docs/plugin-setup-guide.html#windows-problems)
+in the setup guide: stop that run, run `/factory-preflight` in a new session, and report the problem as an issue
+at https://github.com/andresaavik5/software-factory/issues. This section goes away once someone has checked the
+factory on Windows.
+<!-- /windows-untested -->
 
 ## 1. Install
 Run these two commands once, in a terminal (on Windows: in Git Bash, PowerShell or Command Prompt):

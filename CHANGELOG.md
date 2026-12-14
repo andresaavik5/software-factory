@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+- Windows support ships untested (human decision E242D3B3, ADR-F-008): no release and no CI check needs a Windows
+  Desktop check record any more. Until a passed Windows record is committed, the preflight warns on Windows, and
+  the plugin README and the setup guide say Windows is untested, what to watch for and what to do ("Something went
+  wrong on Windows"). The build fails if those notices disagree with the Desktop check records.
 - CI and the project template install semgrep, gitleaks and trivy one way, `tools/ci/install-pinned-scanner.sh`
   (projects: `.github/security-scan/install-pinned-scanner.sh`), from the versions and SHA-256 hashes in
   scanners.json. `go install` builds report no version, so the static scan stayed INCOMPLETE in CI (iteration 10,

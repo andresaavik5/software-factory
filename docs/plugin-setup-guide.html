@@ -67,6 +67,7 @@ h3{font-size:20px;line-height:1.25;font-weight:600;margin:0 0 10px;text-wrap:bal
 ol.do{margin:0 0 12px;padding:0;list-style:none;display:grid;gap:8px}
 ol.do li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;align-items:start}
 .mk{width:22px;height:22px;border-radius:50%;background:var(--red);color:var(--node);font-size:13px;font-weight:700;display:grid;place-items:center;margin-top:2px}
+.notice{border:1px solid var(--fjord);border-left-width:4px;background:var(--fjordbg);padding:10px 14px;border-radius:6px;margin:12px 0 0;font-size:15px}.notice p{margin:0}
 .see{border-left:3px solid var(--fjord);background:var(--fjordbg);padding:10px 14px;border-radius:0 6px 6px 0;font-size:15px;margin:0 0 12px}
 .tip{color:var(--soft);font-size:15px}
 .copy{display:flex;gap:8px;align-items:stretch;margin:0 0 12px}
@@ -145,7 +146,7 @@ footer p{margin:0;max-width:90ch}
  <div><h2>Before you start</h2><p class="intro">Two quick checks in the Claude desktop app, then pick your computer.</p></div>
  <div class="cards" id="choose">
   <div class="card"><h3>You need the Code tab</h3><p>Look at the top of the left sidebar. You should see <b>Code</b> next to <b>Chat</b>. If it is missing, ask your Claude administrator to turn on Claude Code for you, then restart the app.</p></div>
-  <div class="card"><h3>Which computers work</h3><p>Windows 11 on a standard (x64) PC, and a Mac with macOS 15 or later. Windows on Arm (ARM64) is untested: it should work, but nobody has checked it yet.</p></div>
+  <div class="card"><h3>Which computers work</h3><p>Windows 11 on a standard (x64) PC, and a Mac with macOS 15 or later. Windows on Arm (ARM64) is untested: it should work, but nobody has checked it yet.</p><!-- windows-untested --><aside class="notice" role="note" aria-label="Windows is untested"><p><strong>Windows 11 on x64 is untested for now.</strong> It works with the factory, but nobody has checked this version in the Claude desktop app on Windows yet, and the Windows tests of the safety guard do not run before a release. You can carry on. Watch for a hook error message, a message that the safety guard is not running, or project files appearing outside your folder. If you see one, follow <a href="#windows-problems">Something went wrong on Windows</a>. This notice goes away once someone has checked the factory on Windows.</p></aside><!-- /windows-untested --></div>
   <div class="card"><h3>Pick your path</h3><p>The steps differ a little between the two. Follow only one: <a href="#windows">steps for Windows</a> or <a href="#mac">steps for a Mac</a>.</p></div>
  </div>
 </div></section>
@@ -153,6 +154,7 @@ footer p{margin:0;max-width:90ch}
 <section class="band" id="windows"><div class="wrap">
  <h2>Install on Windows, step by step</h2>
  <p class="intro">For Windows 11. The drawings are simplified. Your screen may look a little different, but the buttons have the same names.</p>
+ <!-- windows-untested --><aside class="notice" role="note" aria-label="Windows is untested"><p><strong>Windows 11 on x64 is untested for now.</strong> It works with the factory, but nobody has checked this version in the Claude desktop app on Windows yet, and the Windows tests of the safety guard do not run before a release. You can carry on. Watch for a hook error message, a message that the safety guard is not running, or project files appearing outside your folder. If you see one, follow <a href="#windows-problems">Something went wrong on Windows</a>. This notice goes away once someone has checked the factory on Windows.</p></aside><!-- /windows-untested -->
 
  <div class="step" id="w1">
   <div class="shead"><div class="no">1</div><div>
@@ -610,6 +612,7 @@ footer p{margin:0;max-width:90ch}
 <section class="band" id="help"><div class="wrap sec">
  <div><h2>If something goes wrong</h2><p class="intro">Most problems are solved by a new session or by restarting the app.</p></div>
  <div>
+  <!-- windows-untested --><details id="windows-problems"><summary>Something went wrong on Windows<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Windows support is untested, so watch for these signs: a hook error message in Claude; a message that the safety guard is not running; the factory doing something that should have been blocked; project files appearing outside the folder you opened; a "path too long" error. If you see one:</p><ol><li>Stop that factory run there. Do not sign off, approve or release anything from it.</li><li>Run <code>/factory-preflight</code> in a new session in the same folder and follow what it says.</li><li>Report the problem: open an issue on <a href="https://github.com/andresaavik5/software-factory/issues">the factory's GitHub issues page</a>. You need a GitHub account with access to the factory repository. Include the Windows version and whether your PC is x64 or Arm, the Claude app version, the software-factory plugin version, the text /factory-preflight showed, what you did and what happened. Never include passwords, tokens or secrets from your projects.</li><li>Until it is fixed, continue that work on a Mac if you can.</li></ol></details><!-- /windows-untested -->
   <details><summary>I can't see the Code tab<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Update the app (on a Mac: Claude → Check for Updates…; on Windows: ☰ → Help → Check for updates), restart it and look at the top of the left sidebar. If Code is still missing, your organisation has not turned on Claude Code for you: ask your Claude administrator.</p></details>
   <details><summary>Windows: Claude says Git or Git Bash is not found<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Git for Windows is not installed, or Claude started before it was. Install it from <a href="https://gitforwindows.org">gitforwindows.org</a> with the default options, then quit the Claude app completely and open it again.</p></details>
   <details><summary>Windows asks for administrator permission<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary><p>Installing Git for Windows, jq or Node.js can show a window asking to allow changes to your device. Click <b>Yes</b> if you started that install. If you are not an administrator on this PC, ask the person who manages it to install Git for Windows, jq and Node.js for you, then run the check again.</p></details>
@@ -631,13 +634,17 @@ footer p{margin:0;max-width:90ch}
 </div></section>
 
 <footer><div class="wrap">
- <p>Marketplace <b>terk</b>, plugin <b>software-factory</b>. Works on Windows 11 (x64), macOS and Linux; Windows on Arm is untested. More about the desktop app in Anthropic's <a href="https://code.claude.com/docs/en/desktop-quickstart">desktop quickstart</a> and <a href="https://code.claude.com/docs/en/plugins/install">plugin guide</a>. For terminal users: <a href="https://github.com/andresaavik5/software-factory/blob/main/tools/build-plugin/plugin/README.md">plugin README on GitHub</a>.</p>
+ <p>Marketplace <b>terk</b>, plugin <b>software-factory</b>. Works on Windows 11 (x64)<!-- windows-untested -->, untested for now<!-- /windows-untested -->, macOS and Linux; Windows on Arm is untested. More about the desktop app in Anthropic's <a href="https://code.claude.com/docs/en/desktop-quickstart">desktop quickstart</a> and <a href="https://code.claude.com/docs/en/plugins/install">plugin guide</a>. For terminal users: <a href="https://github.com/andresaavik5/software-factory/blob/main/tools/build-plugin/plugin/README.md">plugin README on GitHub</a>.</p>
 </div></footer>
 
 <script>
 {
  const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
  const copyKey = mac ? '⌘C' : 'Ctrl+C';
+ // A link to a troubleshooting entry (for example #windows-problems) opens it.
+ const openTarget = () => { const t = location.hash && document.getElementById(location.hash.slice(1)); if (t && t.tagName === 'DETAILS') t.open = true; };
+ addEventListener('hashchange', openTarget);
+ openTarget();
  for (const b of document.querySelectorAll('[data-copy]')) {
   b.addEventListener('click', async () => {
    const el = document.getElementById(b.dataset.copy);

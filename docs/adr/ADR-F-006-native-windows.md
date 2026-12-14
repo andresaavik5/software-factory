@@ -75,6 +75,8 @@ for hooks on Windows (A-21) and how the commands detect a live guard (SEC-008).
   published release declares `windows`, a release whose source declares it also needs one passed Windows record
   (with a decision ID) for the current minor line; once one such release is published, no later release needs a
   Windows record. `release.mjs` and the pre-merge `desktop-gate.mjs` apply the same rule.
+  *Superseded in v6 by ADR-F-008 (human E242D3B3):* no release needs a Windows record, `scripts/platforms` is
+  removed, and a passed Windows record only ends the "untested" status of Windows.
 - **Preflight on Windows (FR-002, NFR-005, NFR-006).** The platform comes from `uname -s` (MINGW, MSYS, CYGWIN)
   or `OS=Windows_NT`; the architecture from `PROCESSOR_ARCHITEW6432`, `PROCESSOR_ARCHITECTURE` or `uname -m`.
   Windows on Arm gets a "untested" warning and is not refused. The minimum versions are declared once, in

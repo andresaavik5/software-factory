@@ -10,6 +10,20 @@ If it passes, say so in one line. A warning about gh, syft or cosign is an optio
 without it. A warning about Windows on Arm means that platform is untested; carry on. Warnings about the security
 scanners (semgrep, gitleaks, trivy) matter: see **Security scanners** below.
 
+**Untested Windows.** If the preflight warns that Windows support is untested, explain it to me in plain words,
+calmly: nobody has checked this version in the Claude desktop app on Windows yet, and the Windows tests of the
+safety guard do not run before a release, so the guard is built for Windows but not yet proven there. Tell me that
+I can carry on using the factory. Tell me what to watch for: a hook error message from Claude, a message that the
+safety guard is not running, the factory doing something that should have been blocked, project files appearing
+outside the folder I opened, or a "path too long" error. If I see one, point me to the entry
+"Something went wrong on Windows" in the setup guide (`docs/plugin-setup-guide.html` in the factory repository).
+
+What that entry says to do: end that factory run there, and do not sign off, approve or release anything from it;
+run `/factory-preflight` in a new session and follow what it says; report the problem by opening an issue at
+https://github.com/andresaavik5/software-factory/issues (with the Windows version, x64 or Arm, the Claude app
+version, the plugin version, the preflight output, what I did and what happened, and never passwords, tokens or
+secrets); and continue that work on a Mac if I can until it is fixed.
+
 If it fails, tell me in plain words, one line per problem, what is missing or too old. Then help me install it,
 with my consent:
 

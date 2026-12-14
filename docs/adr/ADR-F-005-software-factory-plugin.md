@@ -239,7 +239,8 @@ repository so a fix reaches plugin users through the normal patch flow, with no 
     may be named `claude-code-<version>.<platform>.json`. The minor-line rule counts macOS records only. The
     first release whose `scripts/platforms` declares `windows`, while no published release does, also needs one
     passed Windows record for the current minor line. Windows support, the hook-timeout fix (follow-up 5 below)
-    and SEC-008 are decided in ADR-F-006.
+    and SEC-008 are decided in ADR-F-006. v6 (ADR-F-008, human E242D3B3): no release needs a Windows record; a
+    passed one only ends the "untested" status of Windows.
   - **`main` stays releasable (iteration 3 ARCH-1, NFR-001, decision 83C8F726).** The same gate runs before
     a merge: the CI `checks` job reads a read-only checkout of `plugin-release` and runs
     `tools/build-plugin/desktop-gate.mjs`, which fails when `claudeCode` is in another minor line than the

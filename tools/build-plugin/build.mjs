@@ -128,6 +128,42 @@ export function sourceVersion(root = ROOT) {
   return manifest.version;
 }
 
+// FR-018 AC-6 (v6, A-39, ADR-F-008): Windows is "untested" until the Desktop check records hold one passed Windows
+// record with a human decision ID, for any Claude Code version; then it is "checked" for good (human 1DC888DE).
+export const CHECKS_DIR = 'tools/build-plugin/desktop-checks';
+/** The files that carry the untested notice, marked <!-- windows-untested --> … <!-- /windows-untested -->. */
+export const STATUS_DOCS = [`${SOURCE}/README.md`, 'docs/plugin-setup-guide.html'];
+const NOTICE_OPEN = /<!--\s*windows-untested\s*-->/g;
+const NOTICE_CLOSE = /<!--\s*\/windows-untested\s*-->/g;
+
+export function windowsStatus(root = ROOT) {
+  const dir = join(root, CHECKS_DIR);
+  const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')) : [];
+  const passed = files.some((f) => {
+    try {
+      const r = JSON.parse(read(join(dir, f)));
+      return r.platform === 'windows' && r.result === 'passed' && typeof r.decision === 'string' && r.decision.trim() !== '';
+    } catch {
+      return false;
+    }
+  });
+  return passed ? 'checked' : 'untested';
+}
+
+/** FR-018 AC-6: each status document that does not match `status`, named with what to change. */
+export function windowsDocProblems(root, status) {
+  const problems = [];
+  for (const f of STATUS_DOCS) {
+    const text = existsSync(join(root, f)) ? read(join(root, f)) : '';
+    const opens = (text.match(NOTICE_OPEN) ?? []).length;
+    const closes = (text.match(NOTICE_CLOSE) ?? []).length;
+    if (opens !== closes) problems.push(`${f}: the untested-Windows notice markers do not pair up (${opens} <!-- windows-untested --> and ${closes} <!-- /windows-untested -->); close every block (FR-018 AC-6)`);
+    else if (status === 'untested' && !opens) problems.push(`${f}: Windows is untested (no passed Windows record in ${CHECKS_DIR}/), but the file has no untested-Windows notice marked <!-- windows-untested --> … <!-- /windows-untested -->; put it back (FR-018 AC-6)`);
+    else if (status === 'checked' && opens) problems.push(`${f}: a passed Windows Desktop check record in ${CHECKS_DIR}/ ends the untested status, but the file still carries the untested-Windows notice; remove every <!-- windows-untested --> … <!-- /windows-untested --> block and say that Windows 11 on x64 is supported (FR-018 AC-6)`);
+  }
+  return problems;
+}
+
 /** The supported (minimum) Claude Code version: the factory's Renovate-managed pin, declared once (NFR-005). */
 export const supportedClaudeCode = (root = ROOT) => JSON.parse(read(join(root, 'vaiva.lock.json'))).claudeCode;
 
@@ -204,6 +240,10 @@ export function buildPlugin({ root = ROOT, out, version } = {}) {
   const claudeCode = supportedClaudeCode(root);
   if (!SEMVER.test(String(claudeCode))) problems.push('vaiva.lock.json has no claudeCode version for the preflight');
   put(join(plugin, 'scripts/claude-code-version'), `${claudeCode}\n`, false);
+  // FR-018 AC-6: the Windows status for the preflight, from the Desktop check records; the docs must match it.
+  const winStatus = windowsStatus(root);
+  put(join(plugin, 'scripts/windows-status'), `${winStatus}\n`, false);
+  problems.push(...windowsDocProblems(root, winStatus));
 
   // ---- checks ----
   const texts = [];

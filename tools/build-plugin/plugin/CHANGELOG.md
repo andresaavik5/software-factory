@@ -18,6 +18,11 @@ automatic entry at the top. Planned changes are listed here by the maintainer wi
   Python environment (Python 3.14 is installed first if needed). A new session finds them without any PATH change.
 - `/factory-preflight` ends with "Preflight passed with warnings" when it printed any warning, so a missing
   scanner is not hidden behind a plain "passed".
+- Windows support is new and untested: nobody has run the Windows Desktop check (the factory in the Claude
+  desktop app on Windows), and the Windows acceptance tests of the safety guard are not a release gate yet, so
+  they do not run before a release. `/factory-preflight`, this README and the setup guide say so on Windows and
+  point to "Something went wrong on Windows" in the setup guide. The notice ends with the release that commits
+  the first passed Windows Desktop check record.
 - Project names that Windows reserves (`con`, `prn`, `aux`, `nul`, `com1`-`com9`, `lpt1`-`lpt9`) are refused.
 - The release branch carries `.gitattributes` (`* -text`), so a Windows clone keeps the committed bytes.
 

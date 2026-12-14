@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { BASH_FIRST, windowsProblems } from "../../tools/build-plugin/build.mjs";
-import { desktopCheckProblem, parsePlatforms, publishedPlatforms } from "../../tools/build-plugin/release.mjs";
+import { desktopCheckProblem } from "../../tools/build-plugin/release.mjs";
 import { bashPath, fromPosixPath } from "../../tools/workspace.mjs";
 
 const tmp = (p) => realpathSync(mkdtempSync(join(tmpdir(), `${p}-`)));
@@ -78,12 +78,6 @@ describe("FR-009 AC-3 and AC-5: Desktop check records per platform", () => {
       const root = repo({ [`claude-code-${rec.claudeCode}.windows.json`]: rec });
       assert.match(desktopCheckProblem(root, "2.2.0", "windows"), /Windows/);
     }
-  });
-  test("platform lists are read from scripts/platforms", () => {
-    assert.deepEqual(parsePlatforms("macos\nlinux\r\nwindows\n"), ["macos", "linux", "windows"]);
-    const files = { ".claude-plugin/marketplace.json": JSON.stringify({ plugins: [{ name: "software-factory", source: "./software-factory" }] }), "software-factory/scripts/platforms": "macos linux windows\n" };
-    assert.deepEqual(publishedPlatforms((f) => files[f] ?? ""), ["macos", "linux", "windows"]);
-    assert.deepEqual(publishedPlatforms(() => ""), []);
   });
 });
 

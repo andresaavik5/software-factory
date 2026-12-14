@@ -2,7 +2,7 @@
 # Factory preflight (FR-002, NFR-005, NFR-006): lists the required tools with their versions, checks the declared
 # minimum versions (scripts/minimum-versions), checks the static scanners against the pinned versions (v5), warns
 # about missing optional tools and states the minimum Claude Code version. Platforms (v4): macOS, Linux and Windows 11 on x64 through Git for Windows; Windows on Arm is
-# warned about as untested.
+# warned about as untested. v6 (FR-018): on Windows it also warns while Windows support is untested.
 # Exit 0 = ready (warnings allowed), 1 = something required is missing or too old. Compatible with macOS bash 3.2
 # and the bash 5 of Git for Windows.
 # Reads nothing but the tools' version output, the platform (uname, OS and PROCESSOR_* variables) and this
@@ -11,6 +11,8 @@
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 min_claude="$(cat "$here/claude-code-version" 2>/dev/null)"
 min_claude="${min_claude:-unknown}"
+# FR-018 AC-6 (v6): "untested" or "checked", baked in by the build from the Desktop check records. Missing = untested.
+windows_status="$(cat "$here/windows-status" 2>/dev/null)"
 # Minimum versions, declared once in scripts/minimum-versions (NFR-005); the scanner helpers are shared with the
 # install command and the SessionStart hook (scripts/scanners.sh).
 MIN_NODE_MAJOR=26 MIN_JQ_WINDOWS=1.7.1 MIN_GIT_FOR_WINDOWS=2.50.1 MIN_PYTHON=3.11 PYTHON_VERSION=3
@@ -54,10 +56,14 @@ case "$platform" in
     arch="${PROCESSOR_ARCHITEW6432:-${PROCESSOR_ARCHITECTURE:-$machine}}"
     case "$arch" in
       ARM64 | arm64 | aarch64 | AARCH64)
-        say "warn platform: Windows on Arm ($arch) is untested; the factory should work, but only Windows 11 on x64 is tested."
+        say "warn platform: Windows on Arm ($arch) is untested; the factory should work, but its Windows checks run on x64 only."
         ;;
       *) say "ok   platform: Windows ($os, ${arch:-x64}) through Git for Windows' bash" ;;
     esac
+    # FR-018 AC-1: one plain-words warning while Windows is untested; it never fails the preflight.
+    if [[ "$windows_status" != checked ]]; then
+      say "warn Windows support is untested: nobody has checked this version in the Claude desktop app on Windows yet, and the Windows tests of the safety guard do not run before a release. You can carry on; if something looks wrong, follow \"Something went wrong on Windows\" in the setup guide."
+    fi
     ;;
   macos) say "ok   platform: macOS $(sw_vers -productVersion 2>/dev/null) (${machine:-unknown})" ;;
   *) say "ok   platform: ${os:-unknown} (${machine:-unknown})" ;;
