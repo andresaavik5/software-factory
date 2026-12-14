@@ -28,12 +28,42 @@ jobs:
           find tests/acceptance -type f ! -name .lock -print0 | sort -z | xargs -0 shasum -a 256 > /tmp/lock
           diff -u tests/acceptance/.lock /tmp/lock
       - run: npm audit --omit=dev --audit-level=high
-      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
-        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
-      - name: Semgrep SAST
-        run: pipx run semgrep==1.188.0 scan --metrics=off --error --config p/owasp-top-ten --config p/secrets --config p/typescript --config p/nodejs --config p/java --config p/dockerfile --config p/github-actions
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with: { scan-type: fs, scanners: "vuln,misconfig,secret", severity: "HIGH,CRITICAL", exit-code: "1" }
+      # SMB-SUP-5: one definition of the static scans, shared with the factory's security review and approval
+      # gate. .github/security-scan/ is an unchanged copy of the factory's tools/security-scan/ (the factory's
+      # scan reports any difference as a blocking finding) and of its CI installer. Versions come from
+      # scanners.json. semgrep comes from PyPI; gitleaks and trivy are the release archives checked against the
+      # SHA-256 pinned there, because a Go build reports no version and the scan could not prove the pin.
+      - name: Install the pinned scanners
+        run: |
+          set -euo pipefail
+          bash .github/security-scan/install-pinned-scanner.sh .github/security-scan/scanners.json "$RUNNER_TEMP/scanners" semgrep gitleaks trivy
+          echo "$RUNNER_TEMP/scanners" >> "$GITHUB_PATH"
+      - name: Static security scans (semgrep, gitleaks, trivy, npm audit; fails if any scanner did not run)
+        run: |
+          rc=0
+          node .github/security-scan/scan.mjs . --out "$RUNNER_TEMP/security-scan" || rc=$?
+          cat "$RUNNER_TEMP/security-scan/SUMMARY.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
+  # The image is scanned on every pull request too, so a vulnerable base layer is caught before the merge and
+  # not only after it reaches main.
+  image-scan:
+    needs: verify
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with: { push: false, load: true, tags: "local/app:pr" }
+      - name: Scan the image with the pinned trivy
+        run: |
+          set -euo pipefail
+          bash .github/security-scan/install-pinned-scanner.sh .github/security-scan/scanners.json "$RUNNER_TEMP/scanners" trivy
+          "$RUNNER_TEMP/scanners/trivy" image --severity HIGH,CRITICAL --exit-code 1 local/app:pr
 
   image:
     needs: verify
@@ -57,8 +87,11 @@ jobs:
           tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
           provenance: mode=max
           sbom: true
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with: { image-ref: "ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}", severity: "HIGH,CRITICAL", exit-code: "1" }
+      - name: Scan the image with the pinned trivy
+        run: |
+          set -euo pipefail
+          bash .github/security-scan/install-pinned-scanner.sh .github/security-scan/scanners.json "$RUNNER_TEMP/scanners" trivy
+          "$RUNNER_TEMP/scanners/trivy" image --severity HIGH,CRITICAL --exit-code 1 "ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}"
       - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with: { image: "ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}", format: cyclonedx-json, output-file: sbom.cdx.json }
       - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1

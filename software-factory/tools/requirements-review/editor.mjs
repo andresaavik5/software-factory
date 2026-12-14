@@ -12,7 +12,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseRequirements } from './parse.mjs';
-import { NAME_HELP, NAME_RE, safeMkdir, safeWriteFile, workspaceRoot } from '../workspace.mjs';
+import { bashPath, NAME_HELP, NAME_RE, safeMkdir, safeWriteFile, workspaceRoot } from '../workspace.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -34,9 +34,10 @@ const text = read(join(dir, 'requirements', 'REQUIREMENTS.md'));
 if (!text.trim()) { console.error(`no REQUIREMENTS.md for ${name}`); process.exit(1); }
 const R = parseRequirements(text);
 
-// hashes: the same definition the guard and the sign-off use
-const hashes = Object.fromEntries(execFileSync(join(HERE, 'signoff-hash.sh'), ['--dir', join(WORK, 'projects', name)], { encoding: 'utf8' })
-  .trim().split('\n').map((l) => l.split('=')));
+// hashes: the same definition the guard and the sign-off use. Run through bash, so it needs no executable bit
+// and works on Windows (Git for Windows' bash; FR-015 AC-6).
+const hashes = Object.fromEntries(execFileSync('bash', [bashPath(join(HERE, 'signoff-hash.sh')), '--dir', bashPath(join(WORK, 'projects', name))], { encoding: 'utf8' })
+  .trim().split(/\r?\n/).map((l) => l.split('=')));
 
 const webLine = (text.match(/^\s*\**Web interface:?\**\s*:?\s*(yes|no)\b/im) || [])[1];
 const web = webLine ? webLine.toLowerCase() === 'yes' : null;
@@ -45,6 +46,7 @@ const web = webLine ? webLine.toLowerCase() === 'yes' : null;
 let prototype = null;
 const mf = read(join(dir, 'prototype', 'manifest.json'));
 if (mf.trim()) {
+  // nosemgrep: ajinabraham.njsscan.generic.error_disclosure.generic_error_disclosure -- local CLI: only err.message (no stack) goes to the operator's own stderr so they can fix their manifest; nothing is served to a remote user
   try {
     const m = JSON.parse(mf);
     const screens = (Array.isArray(m?.screens) ? m.screens.slice(0, 200) : [])

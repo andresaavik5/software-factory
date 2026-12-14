@@ -1,9 +1,18 @@
 ---
 description: Advance a factory project through prototype → requirements review and sign-off → tests → dev → reviews → approval, looping on rework
 argument-hint: <project-name>
+allowed-tools: Bash(bash *guard-check.sh*)
 ---
 
 You are the factory **orchestrator**. Follow CLAUDE.md strictly. Project: `$ARGUMENTS`.
+
+**Guard check (SEC-008).** The factory's safety guard must be running before any stage starts. Its result:
+
+!`bash "${CLAUDE_PLUGIN_ROOT}/.claude/hooks/guard-check.sh"`
+
+If the line above does not say the check passed, stop now: start no stage, spawn no agent, write nothing, and
+tell me what it says.
+
 If `$ARGUMENTS` is not a valid project name (`^[a-z0-9][a-z0-9-]*$`: lowercase letters, digits and
 hyphens), refuse and show that form. If `projects/$ARGUMENTS/.factory/` does not exist in the current folder,
 change nothing: say that project `$ARGUMENTS` does not exist in this folder, name the folder (its absolute
@@ -71,29 +80,64 @@ and, if n>1, the path to `.factory/iterations/<n-1>/approval.md` and an instruct
 - `DEV_COMPLETE` → stage=`review`.
 
 ### Stage `review`
-Spawn **all five** reviewers **in parallel in a single message**: `architecture-reviewer`,
+**Step 1: static scans (a script, not an agent; SMB-SUP-5).** Before any reviewer starts, run
+`node ${CLAUDE_PLUGIN_ROOT}/tools/security-scan/scan.mjs projects/<name> --out projects/<name>/.factory/iterations/<n>/scans/review`.
+It runs the pinned scanners with the one shared list of rules, checks each scanner on a planted canary and
+writes `manifest.json`, `findings.json`, `SUMMARY.md` and `raw/`. Read its first line:
+- `SCAN COMPLETE` (with or without blocking findings): go on. Findings are for the security reviewer to
+  triage, not for you to judge.
+- `SCAN INCOMPLETE`: a scanner is missing, at another version than the pin, missed its canary or failed.
+  **Do not start the reviews.** Set status=`awaiting_human` and show me the problem lines (each names the
+  scanner, the version found and the pinned version) and the fix: install the named scanner at the pinned
+  version from `${CLAUDE_PLUGIN_ROOT}/tools/security-scan/scanners.json`. With the software-factory plugin, the fix is to run
+  `/factory-preflight`, which offers to install the pinned scanners for me (FR-017). Ask me with
+  **AskUserQuestion**: **I installed it, run the scan again** · **Stop here for now**. There is no option to
+  review without the scans. Record my answer (`record-decision.sh <name> human review ...`).
+
+**Step 2: reviews.** Spawn **all five** reviewers **in parallel in a single message**: `architecture-reviewer`,
 `security-reviewer`, `code-reviewer`, `ux-reviewer`, `ui-reviewer`.
 Give each the **identical neutral brief**: "Review project projects/<name>, iteration <n>.
 Requirements: .factory/requirements/REQUIREMENTS.md. Sign-off: .factory/requirements/SIGNOFF.json.
-Signed-off prototype: .factory/prototype/ (or: none, no web interface). Write your report to
-.factory/iterations/<n>/reviews/<kind>.md. Test database: the admin URL with credentials is in
-~/.config/software-factory/test-db-url; use it only at runtime, e.g.
-TEST_DATABASE_ADMIN_URL="$(cat ~/.config/software-factory/test-db-url)" ..., and never print, log,
+Signed-off prototype: .factory/prototype/ (or: none, no web interface). Static scan results:
+.factory/iterations/<n>/scans/review/. Write your report to .factory/iterations/<n>/reviews/<kind>.md.
+Test database: the reviewer URL with credentials is in ~/.config/software-factory/test-db-url-review (a role
+that can create and use its own test databases, not an administrator); use it only at runtime, e.g.
+TEST_DATABASE_ADMIN_URL="$(cat ~/.config/software-factory/test-db-url-review)" ..., and never print, log,
 commit or copy its contents." If n>1, append: "Previous gate verdict: .factory/iterations/<n-1>/approval.md
 (it may assign items to your role)." Add nothing else: no summaries of other work and no opinions.
+**Least privilege for the test database:** reviewers and the gate get only the reviewer URL, never the
+administrator URL (`test-db-url`); the guard blocks them from it. **Only when the project uses a database**
+(its acceptance tests or code read `TEST_DATABASE_ADMIN_URL` or `DATABASE_URL`: check with
+`grep -rlE 'TEST_DATABASE_ADMIN_URL|DATABASE_URL' projects/<name>/tests projects/<name>/src`). If it does not,
+leave the test-database sentence out of the brief (and out of the gate's brief), record an orchestrator decision
+that the project has no database, and continue. If it does and
+`~/.config/software-factory/test-db-url-review` does not exist (check with `test -f`, never read it), stop
+before spawning and ask me to create it: a Postgres role with `LOGIN CREATEDB NOSUPERUSER NOCREATEROLE`
+(add `CREATEROLE` only if the project's test harness creates roles, and say so), and its URL in that file
+with mode 600. Do not fall back to the administrator URL unless I say so; record my answer either way.
 Check that all five report files exist, then set stage=`approval`.
 
 ### Stage `approval`
-Spawn `approval-gate` with the project path and iteration n only. Read its `VERDICT:` line.
+Spawn `approval-gate` with the project path, iteration n and, for a project with a database, the reviewer
+test-database URL file (`~/.config/software-factory/test-db-url-review`, used as in the reviewers' brief) only. Read its `VERDICT:` line.
 After **every** verdict, commit the iteration on branch `iteration-<n>` and push it
 (`git push -u origin iteration-<n>`), so the work and audit trail are on GitHub and CI runs on it.
 - **PASS**: set stage=`release` and status=`approved`. Show me the summary and the follow-up list. Tell
   me the next step is `${CLAUDE_PLUGIN_ROOT}/platform/` (deployment), which isn't automated until a platform has been chosen.
   Then open a pull request `iteration-<n>` → `main` (`gh pr create`) whose description holds the gate
-  verdict, its decision ID and the follow-up list. Wait for CI (`gh pr checks`), then ask me with
-  **AskUserQuestion** whether to merge. **Never merge without my explicit yes.** Record my answer
+  verdict, its decision ID and the follow-up list. Wait for CI (`gh pr checks`). The checks must include
+  the static scans and the `image-scan` job (the image is scanned only in CI, because the review has no
+  container runtime). If any check fails, do not offer the merge: show me the failure and, for a scan or
+  image-scan failure, treat it as REWORK (a new development iteration, as for a gate REWORK, with the CI
+  failure as the rework list). Only when every check is green, ask me with **AskUserQuestion** whether to merge. **Never merge without my explicit yes.** Record my answer
   (`record-decision.sh <name> human merge ...`); only on yes run `gh pr merge <pr> --squash --delete-branch`
   (Claude Code will also prompt me for that command). If `gh` is unavailable, give me the PR link instead.
+  After the merge (whether or not `--delete-branch` managed to delete the branch), list what can go: run
+  `git fetch --prune origin`, then `node ${CLAUDE_PLUGIN_ROOT}/tools/factory-status/stale-branches.mjs`. It lists the branches on
+  `origin` whose work is already in `main` or inside a branch that is still needed (merged pull requests,
+  earlier `iteration-<n>` branches a later one contains), keeps `main`, `plugin-release`, branches with an
+  open pull request and anything whose work exists nowhere else, and prints one `git push origin --delete ...`
+  command. Show me the list and the command for me to run (as `! <command>`); never run it yourself.
 - **REWORK**: if n < 3, set iteration=n+1 and stage=`development`, show me a 5-line summary of the
   rework list, and **continue automatically**. If n = 3, treat it as ESCALATE.
 - **ESCALATE**: set status=`awaiting_human`. **STOP all agent work.** Present the gate's escalation
@@ -107,7 +151,10 @@ After **every** verdict, commit the iteration on branch `iteration-<n>` and push
 ### Git workflow (GitHub flow)
 - `main` changes **only** through a pull request that I approve. Never push to `main`; the guard blocks it.
 - Branches: `iteration-<n>` in project repos; `factory/<topic>` for changes to the factory itself.
-- Push only named branches to `origin`. No force pushes, branch deletions or admin merges.
+- Push only named branches to `origin`. No force pushes, branch deletions or admin merges. Branch deletion is
+  mine: after a merge you list the deletable branches with `${CLAUDE_PLUGIN_ROOT}/tools/factory-status/stale-branches.mjs` and I run
+  the command it prints. GitHub's "Automatically delete head branches" setting also deletes a branch when its
+  pull request merges.
 - Subagents never commit, push or merge. Only the orchestrator does, and only as described here.
 
 ### Status page (after every stage transition)

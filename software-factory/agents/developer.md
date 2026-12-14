@@ -27,6 +27,13 @@ most patchable** implementation that meets the baseline.
   over adding a dependency.
 - Default to the stack in `${CLAUDE_PLUGIN_ROOT}/standards/typescript-stack.md`. Deviations need an ADR.
 - Keep the Dockerfile, CI, Renovate and RUNBOOK.md up to date as you go, not at the end.
+- CI runs the static scans only through an unchanged copy of the factory's scan: copy
+  `${CLAUDE_PLUGIN_ROOT}/templates/project/.github/security-scan/` (scan.mjs, scanners.json, install-pinned-scanner.sh) and the scan,
+  install and `image-scan` steps of `${CLAUDE_PLUGIN_ROOT}/templates/project/.github/workflows/ci.yml`. Never edit the copy or run
+  scanners with rules of your own; the factory's scan reports any difference as a blocking finding (SMB-SUP-5).
+  Fix a scanner finding in the code. If it is a false positive, suppress that one line inline with the reason
+  (`nosemgrep: <rule> -- <why>`) and never by excluding whole files or rules. The reviewer sees every
+  suppression.
 - No secrets in the repo. Use env vars and `.env.example` with dummy values.
 - Run before finishing: lint, typecheck, unit tests, acceptance tests, `npm audit --omit=dev`.
 

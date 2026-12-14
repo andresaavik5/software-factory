@@ -7,7 +7,7 @@
       "type": "application",
       "bom-ref": "software-factory",
       "name": "software-factory",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "The software factory pipeline: requirements, locked acceptance tests, development, five independent reviews and an approval gate, with role guards and a hash-chained decision trail in your workspace."
     }
   },
@@ -19,7 +19,18 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "edd5fbf27902ea810d005924da61423035d47dedb2620d0ed1a2c21e373ccd1a"
+          "content": "5bfde70c2e55e07bf7810a94d0734dec5fd4ad6f543884cade65a21a9753ea66"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:.claude/hooks/guard-check.sh",
+      "name": ".claude/hooks/guard-check.sh",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "acafd9d917fe6f8e6fbdb8cdc12bb00225eca7e645b3c588200e5aeca94c06fa"
         }
       ]
     },
@@ -30,7 +41,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e689fcbfbfb8cf57e3da3403ff552e31425abcc1f1b95f32cd43e9b866516566"
+          "content": "28857326bd23895c8c4cf011c974bfae98634684524ccc3db530a8b4281535e1"
         }
       ]
     },
@@ -41,7 +52,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "4c54e5bc66d9ef6c0c5513cb7ccc29edc190b903b958a42ef120229736bee150"
+          "content": "2f0fb61ba4fda02c921c260b4cc4471543309f774e6cd9bb30966f852719e06a"
         }
       ]
     },
@@ -52,7 +63,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "5beb9b3728864dc491e29147e93a56798555c264cce3e3901923581892330cff"
+          "content": "0fb7b9cd3960bf52d438023f4bbec9416d8fc579f3bc2bf2a83ea25de05fe608"
         }
       ]
     },
@@ -63,7 +74,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "72ea39a7f91920a2cdc8361e3b5f3a1340010200d5c7914360169527422e2a29"
+          "content": "5445841b9606feec40764b815c188aec0546074308b4c3f08250ed61aed14193"
         }
       ]
     },
@@ -74,7 +85,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "5989a0d524a8e1918ff2f39366a4683e19d1681ace0eddab77043d40a7fd5613"
+          "content": "2126dea415af2bf88f15a8dab01165d14d81f3d8c9eb4252e61dc3d56e906852"
         }
       ]
     },
@@ -85,7 +96,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c3491a8341f81358db77043999e8fe4c4bad15639af1bc60aa7e580a5be8b7bc"
+          "content": "0321e08d4d674123f2afb1643729fae041eee3ce73a4a55ccd0c4e5951e72325"
         }
       ]
     },
@@ -96,7 +107,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "86d9e5fe3474a3ea2a87e6aa886e0fe4bdda5c0193c42ab0b8a967a18e57166a"
+          "content": "bac167e67ffd7a5b8c3b70a5c1b5dcb9160c8cd992bacb5c2becb9bcc480bfb8"
         }
       ]
     },
@@ -107,7 +118,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "332247597b44c7f7733c1a890a82deeb851fd6304a9f4b7e48fe56cfba2d9c3a"
+          "content": "fed8fd2f854e664ac1de5b26c50456d3edcf97d662306d8e46387e1e44ddcef4"
         }
       ]
     },
@@ -118,7 +129,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "7139c19c3e8b154f213085bc71489cbd3d22b64ad3edd7759e84381a8264b154"
+          "content": "66472961233ed004ed38bbc2a2829f24f1c3b6ee7f05b2345f166b9d0c5b9f9a"
         }
       ]
     },
@@ -151,7 +162,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "09fda2c7cdde06518c1ff104a5f3d7cdbb7003b8ddc7941377416cd66240e44f"
+          "content": "ba2aa08b4705b14f27d96f9b35887c8889c256a3af63c84d3df7ba8c4ae829c6"
         }
       ]
     },
@@ -184,7 +195,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "272ad4b67067c278dde8b142d103c9ad397a7f0ac30c0297cb9ccc56a035e9de"
+          "content": "aedff0f1f6798d376e388e7d47ebb9b1118128794002dc9fa8bc76e98f1eb284"
         }
       ]
     },
@@ -228,7 +239,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c658b28edb7aa7def62f675fd2c3c321aeaa93a026bd7bf0e9ad790af5d70815"
+          "content": "054b1cd92f47dc4d20854f040ef8ce8e765f46055b770bb4ee4307314c93d7c9"
         }
       ]
     },
@@ -239,7 +250,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "9960e84a46d3428ca3f41a577ed6454cee29d5430d7f3f75237dc28c0a50f64c"
+          "content": "f75283ace3f1205261d6c3951f4aff9b52b85839c6e13d7f698132ff73a648b4"
         }
       ]
     },
@@ -250,7 +261,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "6ac6f24ad080ea209b537a5e507b780f7465582882346d11947bfd4c10a4616f"
+          "content": "ef0cbbd72534aed1885c3b05bb4cb8c69ae304f5c0f3182b4b94aacf07f6c1dd"
         }
       ]
     },
@@ -283,7 +294,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "6bfac69d2d4c2b28ae24811493f89f0a2c36c6378b86a5b70e70512aa755fb34"
+          "content": "63660df9a1f698e008ac48d0c68c55c6270de61c224011c8c71c0cee24fc743e"
         }
       ]
     },
@@ -311,12 +322,67 @@
     },
     {
       "type": "file",
+      "bom-ref": "file:scripts/install-scanner.sh",
+      "name": "scripts/install-scanner.sh",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1f65c2b232766f2993fe7371ac81927127c1c280ab764f68220eafc674889b06"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:scripts/minimum-versions",
+      "name": "scripts/minimum-versions",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7896cf8c33bafcf41c1a61a6fe6819dd0f6ff4142d17e4fff0f07ae35927cd5c"
+        }
+      ]
+    },
+    {
+      "type": "file",
       "bom-ref": "file:scripts/preflight.sh",
       "name": "scripts/preflight.sh",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "dbbb211caa5a8475a85a17e177116312f7b775157b42fe80f02c76db3c1d5bf0"
+          "content": "d589e59375aca9ba0efacf71266a1c237075bf12f09ac928e98841320ec4946e"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:scripts/scanner-path.sh",
+      "name": "scripts/scanner-path.sh",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f281de5b6d4bbbd4c9befa852f176aa09b5278df2799e36e96c6cc368686435e"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:scripts/scanners.sh",
+      "name": "scripts/scanners.sh",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b020cfde0f561f9ac25b95441f959b0c23a596ecf2f60f29dfe4e7110c285be4"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:scripts/windows-status",
+      "name": "scripts/windows-status",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b5cb4d3cb410dafd60ff0a8ea10afdc1823d76a92e059466642e4a84feb0de2b"
         }
       ]
     },
@@ -327,7 +393,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "fbb41f9e819f4a90a3a489194dd0dc58d40cdd90e5707b2288aa7dc757a1949b"
+          "content": "e5034aa1b0bc337a18580ff1bb8d65f4f5650825cd929a0a7084b79f1515cdcf"
         }
       ]
     },
@@ -338,7 +404,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "8744b7cdcc63bf3976e8ec37ab10546be88de59d2a8265815c001abdb8895029"
+          "content": "9a7dfe67adba38ce7de27eb29979159e7bcab5ceb69988093faa835ae2023496"
         }
       ]
     },
@@ -525,7 +591,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d55ed27c5cc47549da654645e72ee78de33f5e795edfa6b8fba36c99245b8099"
+          "content": "e658ef75acf3d7420eed056e977d2e9a4c161ee983fe025bbc33616641d91fe7"
         }
       ]
     },
@@ -542,12 +608,45 @@
     },
     {
       "type": "file",
+      "bom-ref": "file:templates/project/.github/security-scan/install-pinned-scanner.sh",
+      "name": "templates/project/.github/security-scan/install-pinned-scanner.sh",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "da5c02cbb76dfbb4a3c51d9961b8c3ec29430ebe5054892ed298468c17aaaa0e"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/project/.github/security-scan/scan.mjs",
+      "name": "templates/project/.github/security-scan/scan.mjs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "14239ba6e87e528f4b41eab532dad2acce7dd026cfae68f2c11a944f329e54c9"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/project/.github/security-scan/scanners.json",
+      "name": "templates/project/.github/security-scan/scanners.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b55755f0893593ba633c5a1ea87f2e376a446011099ad01020e5037f9c30b6c9"
+        }
+      ]
+    },
+    {
+      "type": "file",
       "bom-ref": "file:templates/project/.github/workflows/ci.yml",
       "name": "templates/project/.github/workflows/ci.yml",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "59dc1b029e4e861253ebb64083418b3e377de4f85a50c5b8f9c50b3e34e4dc2f"
+          "content": "a465538f28cb4a59ab6c5706f6f63d96f0cc23f3aa062a30b7f48464e0cfb599"
         }
       ]
     },
@@ -569,7 +668,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "bc7c10ef80127d7c6b40986bb562eeee819943955d2c2797712ca3ab880c8fbb"
+          "content": "52e2535bebab4909149b5aff45f352be50d6c50563104ea6a2ba7043ea4f4a3b"
         }
       ]
     },
@@ -624,7 +723,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a0b1ced2fcb1839f398b7cc76e1ecd3ecac5de6126f76c1f474f455bf8166e1b"
+          "content": "0a468de516e9ff4bb21afa2126f4ebf4f5f6a8ba5358232bae7d049beb26c163"
         }
       ]
     },
@@ -674,6 +773,17 @@
     },
     {
       "type": "file",
+      "bom-ref": "file:tools/factory-status/stale-branches.mjs",
+      "name": "tools/factory-status/stale-branches.mjs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f6b52ca04e8206d111d09c639f842fe099b147d6121362e08fcc5921cb038ef3"
+        }
+      ]
+    },
+    {
+      "type": "file",
       "bom-ref": "file:tools/factory-status/template.html",
       "name": "tools/factory-status/template.html",
       "hashes": [
@@ -690,7 +800,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "2ed887da22b5198daac8bc793959827b49a94f2deb82c41549d93f9819d9b5f4"
+          "content": "db2dced88c599adf674e40faee07363599fad7f6f1127ddca7df6d4729240a6f"
         }
       ]
     },
@@ -712,7 +822,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3c9552bc6480a00724dc22f8639aa9bd5aa2258809f0d1d568edcd9c906681ad"
+          "content": "e95962359568fcfc714c850afdcb9e7da623295317bd69d98002a336f0e2c144"
         }
       ]
     },
@@ -734,7 +844,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a316676d1668ee91670afa1a6a9bce985fc7c50dd4a9ac7f978b595b7a6e44ed"
+          "content": "e4ff21fb3491268df3f4e37774d466a0349faa175bbf63e7cc54972da61c505c"
         }
       ]
     },
@@ -751,12 +861,34 @@
     },
     {
       "type": "file",
+      "bom-ref": "file:tools/security-scan/scan.mjs",
+      "name": "tools/security-scan/scan.mjs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "14239ba6e87e528f4b41eab532dad2acce7dd026cfae68f2c11a944f329e54c9"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/security-scan/scanners.json",
+      "name": "tools/security-scan/scanners.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b55755f0893593ba633c5a1ea87f2e376a446011099ad01020e5037f9c30b6c9"
+        }
+      ]
+    },
+    {
+      "type": "file",
       "bom-ref": "file:tools/workspace.mjs",
       "name": "tools/workspace.mjs",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "95e1d3408327e9f9ae257808a16b20ebe7660213dfba57421b7b566b2e86d1b6"
+          "content": "4fa7acbacd0de997805b237407bade5ab68b5fe31553693ff1880a900c875c08"
         }
       ]
     }
