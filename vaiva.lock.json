@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "claudeCode": "2.1.0",
+  "claudeCode": "2.1.251",
   "modelId": "eu.anthropic.claude-opus-5-5-v1:0",
   "images": {
     "typescript": "registry.riigipilv.ee/vaiva/workbench-typescript:26@sha256:1111111111111111111111111111111111111111111111111111111111111111",
