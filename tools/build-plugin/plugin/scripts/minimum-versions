@@ -6,7 +6,7 @@ MIN_NODE_MAJOR=26
 # renovate: datasource=github-releases depName=jqlang/jq extractVersion=^jq-(?<version>.+)$
 MIN_JQ_WINDOWS=1.7.1
 # renovate: datasource=github-releases depName=git-for-windows/git extractVersion=^v(?<version>\d+\.\d+\.\d+)\.windows\.\d+$
-MIN_GIT_FOR_WINDOWS=2.50.1
+MIN_GIT_FOR_WINDOWS=2.56.1
 # The Python minor line semgrep is installed with (FR-017 AC-4, NFR-005; end of security support 2031-10). The
 # preflight offers it only when semgrep must be installed and no Python from MIN_PYTHON up is on PATH. Raise
 # MIN_PYTHON when a Python line leaves security support (docs/UPGRADES.md).
