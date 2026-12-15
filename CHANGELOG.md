@@ -1,6 +1,12 @@
 # Changelog
 
 ## [Unreleased]
+- No UI review without a web interface (terk-claude-plugin v8, human C6B3DAE6 and 3653F553): when `state.json` and
+  `SIGNOFF.json` say `web: false`, the prototype hash is `none` and the orchestrator's "Prototype skipped" decision
+  exists, the orchestrator does not spawn `ui-reviewer`. It records a "UI review skipped" decision and writes a fixed
+  stub (`Verdict: SKIPPED`, in `factory-run.md`); the approval gate checks the conditions itself and treats a stub
+  that fails them as a missing review. The UX review and the other reviews always run. The status page shows the
+  stub as "skipped". Plugin 1.3.0.
 - Leaner gate rounds, with every safeguard kept. On rework iterations the approval gate may carry over its
   previous `npm audit` result, once, when no package manifest or lockfile changed since that iteration's commit
   (it re-checks the file list itself); tests, lint, typecheck and its own full static scan always run again.

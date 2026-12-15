@@ -3,6 +3,12 @@
 CI publishes a patch version automatically whenever a packaged file changes; such releases get an
 automatic entry at the top. Planned changes are listed here by the maintainer with their version.
 
+## 1.3.0
+- Projects without a web interface no longer get a UI review: there are no screens to review, so the factory
+  records why and skips it, and the approval gate checks that reason itself before it accepts the skip.
+  The UX review still runs on every project, and the other three reviews are unchanged.
+- Nothing changes for projects with a web interface: they still get all five reviews, as before.
+
 ## 1.2.0
 Pinned versions brought up to date (no change in how the factory works, apart from Intel Macs, see below):
 - semgrep, the code scanner the reviews need, moves from 1.188.0 to 1.189.0. The next time you run

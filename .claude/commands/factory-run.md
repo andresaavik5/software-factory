@@ -94,8 +94,41 @@ writes `manifest.json`, `findings.json`, `SUMMARY.md` and `raw/`. Read its first
   **AskUserQuestion**: **I installed it, run the scan again** · **Stop here for now**. There is no option to
   review without the scans. Record my answer (`record-decision.sh <name> human review ...`).
 
-**Step 2: reviews.** Spawn **all five** reviewers **in parallel in a single message**: `architecture-reviewer`,
-`security-reviewer`, `code-reviewer`, `ux-reviewer`, `ui-reviewer`.
+**Step 2: reviews.** First check the three skip conditions yourself, from the project's files, each time this
+stage runs (every iteration, so again after a REWORK); never rely on an earlier check or on memory:
+- `.factory/state.json` has `"web": false`;
+- `.factory/requirements/SIGNOFF.json` has `"web": false` and `"prototype_sha256": "none"`;
+- `.factory/decisions.jsonl` has the prototype-skip decision: actor `orchestrator`, stage `prototype`, decision text
+  beginning "Prototype skipped", and a `ts` no later than `signed_at` in `SIGNOFF.json`.
+
+If any condition fails (for example `web: true` in either file, a missing `web` field, a prototype hash other than
+`none`, or no prototype-skip decision), spawn **all five** reviewers, as today, **in parallel in a single
+message**: `architecture-reviewer`, `security-reviewer`, `code-reviewer`, `ux-reviewer`, `ui-reviewer`. A
+`ui-reviewer` report with `Verdict: N/A` stays a valid UI review.
+
+When all three hold (no web interface), do not spawn `ui-reviewer`. Spawn the other four,
+`architecture-reviewer`, `security-reviewer`, `code-reviewer` and `ux-reviewer`, in parallel in a single message
+with the same neutral brief as below. The UX review still runs on every project.
+
+With no web interface, record an orchestrator decision (stage `review`) that names the three facts and the
+prototype-skip decision's ID:
+`record-decision.sh <name> orchestrator review "UI review skipped: no web interface" "state.json: web=false; SIGNOFF.json: version <v>, web=false, prototype_sha256=none; Prototype skipped: decision <ID>" "Spawn ui-reviewer" low`.
+It prints the new decision's ID. Then write `.factory/iterations/<n>/reviews/ui.md` yourself as this stub,
+filling in only the bracketed values (`<v>` is `SIGNOFF.json`'s `version`):
+```
+# UI review: iteration <n>
+Reviewer: orchestrator · Date: <YYYY-MM-DD> · Verdict: SKIPPED (no web interface) · Critical: 0 · High: 0 · ESCALATE_RECOMMENDED: no
+## Why there is no UI review
+- state.json: web=false
+- SIGNOFF.json: version <v>, web=false, prototype_sha256=none
+- Prototype skipped: decision <ID of the prototype-skip decision>
+- UI review skipped: decision <ID of the UI review skipped decision for this iteration>
+## Findings
+None (critical=0, high=0)
+```
+Write the stub after the dev report, in this iteration's folder. Each iteration gets a new stub and a new decision:
+a stub or decision from an earlier iteration is never copied or reused (the gate rejects it). You never write any
+other review, and never write a stub for any other review: the other four always come from their reviewers.
 Give each the **identical neutral brief**: "Review project projects/<name>, iteration <n>.
 Requirements: .factory/requirements/REQUIREMENTS.md. Sign-off: .factory/requirements/SIGNOFF.json.
 Signed-off prototype: .factory/prototype/ (or: none, no web interface). Static scan results:
@@ -115,7 +148,8 @@ that the project has no database, and continue. If it does and
 before spawning and ask me to create it: a Postgres role with `LOGIN CREATEDB NOSUPERUSER NOCREATEROLE`
 (add `CREATEROLE` only if the project's test harness creates roles, and say so), and its URL in that file
 with mode 600. Do not fall back to the administrator URL unless I say so; record my answer either way.
-Check that all five report files exist, then set stage=`approval`.
+Check that all five report files exist (with no web interface: the four reports and the stub), then set
+stage=`approval`.
 
 ### Stage `approval`
 Spawn `approval-gate` with the project path, iteration n and, for a project with a database, the reviewer
@@ -197,4 +231,4 @@ Reviews run in parallel, so a smaller reviewer model saves tokens, not wall-cloc
 For mechanical helper work outside the pipeline roles (searching files, checking hashes or file presence,
 summarising logs), spawn a general-purpose or Explore agent with `model: "haiku"`, or do it inline.
 
-Never edit project code, tests or reviews yourself. If something blocks progress, escalate to me.
+Never edit project code, tests or reviews yourself (the UI review stub in stage `review` is the one review you write). If something blocks progress, escalate to me.
