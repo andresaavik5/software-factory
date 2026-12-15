@@ -1,0 +1,82 @@
+name: weekly
+# terk-claude-plugin v7. Once a week, independent of any change:
+# - renovate (FR-019 AC-9, NFR-001, human 9B9E612D; A-42): Renovate keeps every pin current only if it runs. The job
+#   passes only when Renovate's "Dependency Dashboard" issue exists, opened by renovate[bot], and was updated in the
+#   last 14 days; otherwise it fails and says what to check. It reads the GitHub REST API with curl and the job's
+#   GITHUB_TOKEN (issues: read), no other secret and no action.
+# - scanner-install-macos-intel (FR-017 AC-14, AC-15): the Intel Mac scanner install, preflight and scan.mjs canaries
+#   of ci.yml, so a semgrep ruleset that the Intel Mac exception's semgrep 1.182.0 cannot load shows within a week.
+# The scanner-hashes workflow has its own weekly schedule for the Intel Mac wheel and runner checks.
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  renovate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: read
+    steps:
+      - name: Renovate's Dependency Dashboard was updated in the last 14 days
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}", MAX_AGE_DAYS: "14" }
+        run: |
+          set -euo pipefail
+          stopped() {
+            echo "::error::Renovate is not running on $GITHUB_REPOSITORY: $1. Pinned versions drift while it does not run. Check that the Renovate GitHub App is installed and has access to this repository, and that its Dependency Dashboard issue is open (docs/UPGRADES.md, \"Renovate\")."
+            exit 1
+          }
+          url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/issues?state=open&creator=renovate%5Bbot%5D&per_page=100"
+          body="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$url")" \
+            || stopped "the GitHub API did not answer the issue search, so there is no evidence that Renovate runs"
+          last="$(jq -r '[.[]? | select(.title == "Dependency Dashboard" and (.user.login == "renovate[bot]")) | .updated_at] | max // ""' <<<"$body")" \
+            || stopped "the GitHub API answer could not be read"
+          [ -n "$last" ] || stopped "there is no open \"Dependency Dashboard\" issue by renovate[bot]"
+          fresh="$(jq -rn --arg t "$last" --argjson d "$MAX_AGE_DAYS" '($t | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) >= (now - $d * 86400)')"
+          [ "$fresh" = true ] || stopped "its Dependency Dashboard was last updated $last, more than $MAX_AGE_DAYS days ago"
+          echo "Renovate runs: its Dependency Dashboard was updated $last."
+
+  scanner-install-macos-intel:
+    # The same steps as scanner-install-macos-intel in ci.yml (FR-017 AC-14); a failure on semgrep 1.182.0 itself
+    # names the Intel Mac exception and says it must be removed in a pull request (FR-017 AC-15).
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    defaults:
+      run: { shell: bash }
+    steps:
+      - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: factory, FULL: "" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "26" }
+      # FR-017 AC-7 (v5): the plugin's own scanner install, from scratch, as a user gets it after saying yes in
+      # /factory-preflight: semgrep (private venv, pip --only-binary), gitleaks and trivy (GitHub release archive,
+      # SHA-256 checked against scanners.json). Then the preflight must report the three pinned versions and the
+      # plugin's scan.mjs, in a new workspace session, must detect each scanner's canary. Runs before anything puts a
+      # scanner on the PATH. The build's own secret scan uses a gitleaks kept off the PATH.
+      - name: Build the plugin for the scanner install (gitleaks for the build only, not on the PATH)
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
+          bash factory/tools/ci/install-pinned-scanner.sh factory/tools/security-scan/scanners.json "$t/build-gitleaks" gitleaks
+          PATH="$t/build-gitleaks:$PATH" node factory/tools/build-plugin/build.mjs --out "$t/scanner-plugin"
+      - name: Install semgrep, gitleaks and trivy with the commands the preflight prints, then the preflight and scan.mjs canaries
+        run: |
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null && t="$(cygpath -u "$t")"
+          bash factory/tools/build-plugin/ci-install-scanners.sh "$t/scanner-plugin/software-factory"
+

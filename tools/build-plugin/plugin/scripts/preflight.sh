@@ -172,6 +172,13 @@ plugin_root="$(cd "$here/.." && pwd)"
 print_root="$(cygpath -m "$plugin_root" 2>/dev/null)" || print_root=""
 [[ -n "$print_root" ]] || print_root="$plugin_root"
 need=""
+main_semgrep="$(jq -r '.scanners.semgrep.version // ""' "$SF_PINS" 2>/dev/null)"
+main_semgrep="${main_semgrep%$'\r'}"
+# FR-017 AC-15 (v7): the Intel Mac exception was removed and the main pin has no Intel Mac wheel. Nothing can be
+# installed here, so no semgrep install is offered; the preflight still passes (FR-002 AC-3).
+if [[ -n "$SF_NO_WHEEL" ]]; then
+  say "warn Intel Mac: the security scanners cannot be installed on this Mac, because semgrep ${main_semgrep} is not published for Intel Macs. Reviews cannot run here; the requirements and test stages still can, and reviews can run on another computer (a Mac with Apple silicon, or a Windows PC)."
+fi
 for t in $SF_SCANNERS; do
   want="$(sf_pin "$t")"
   va=--version
@@ -179,28 +186,36 @@ for t in $SF_SCANNERS; do
   if command -v "$t" >/dev/null 2>&1; then
     v="$(version_of "$t" "$va")"
     if [[ -n "$want" && "$v" == "$want" ]]; then
-      say "ok   $t $v (static scans, pinned version)"
+      if [[ "$t" == semgrep && -n "$SF_SEMGREP_EXC" ]]; then say "ok   $t $v (static scans, pinned version for this Mac)"
+      else say "ok   $t $v (static scans, pinned version)"; fi
       continue
     fi
     say "warn $t ${v:-?} is installed, but the static scans need $t ${want:-at the pinned version}: no review can start until $t ${want} is installed."
   else
     say "warn $t not found: the static scans need $t ${want:-at the pinned version}; no review can start until it is installed."
   fi
+  [[ "$t" == semgrep && -n "$SF_NO_WHEEL" ]] && continue
   need="$need $t"
 done
+# FR-017 AC-11 (v7): one information line on an Intel Mac (by hardware, A-48) while the exception is in
+# scanners.json; it asks nothing of the user. Nowhere else is anything about the exception shown.
+if [[ -n "$SF_SEMGREP_EXC" ]]; then
+  say "info Intel Mac: newer semgrep versions are not published for Intel Macs, so this Mac uses semgrep $SF_SEMGREP_EXC instead of $main_semgrep. Reviews still run here, and the project's CI scans with the newer version."
+fi
+py_line="$(sf_python_line)"
 if [[ -n "$need" ]]; then
   case "$SF_OS" in
     macos | windows)
       say "     install: /factory-preflight can install the pinned versions for you, for this user only, into"
       say "     $scanner_root (one folder per tool and version; no administrator rights, no PATH or settings change)."
       if [[ " $need " == *" semgrep "* ]] && ! sf_find_python >/dev/null 2>&1; then
-        say "     semgrep needs Python ${MIN_PYTHON} or newer, and none was found on PATH. Install Python ${PYTHON_VERSION} first:"
+        say "     semgrep needs Python ${MIN_PYTHON}${SF_PY_MAX:+ to $SF_PY_MAX} or newer${SF_PY_MAX:+ (not newer on this Mac)}, and none was found on PATH. Install Python ${py_line} first:"
         if [[ "$SF_OS" == windows ]]; then
-          say "     install Python: winget install --exact --id Python.Python.${PYTHON_VERSION} --scope user   (download page: $PYTHON_PAGE/windows/)"
+          say "     install Python: winget install --exact --id Python.Python.${py_line} --scope user   (download page: $PYTHON_PAGE/windows/)"
         elif [[ "$has_brew" == 1 ]]; then
-          say "     install Python: brew install python@${PYTHON_VERSION}   (download page: $PYTHON_PAGE/macos/)"
+          say "     install Python: brew install python@${py_line}   (download page: $PYTHON_PAGE/macos/)"
         else
-          say "     install Python: the Python ${PYTHON_VERSION} macOS installer (.pkg) from $PYTHON_PAGE/macos/. Check it first with"
+          say "     install Python: the Python ${py_line} macOS installer (.pkg) from $PYTHON_PAGE/macos/. Check it first with"
           say "     pkgutil --check-signature <file>.pkg: it must be signed with the Developer ID Installer certificate of the"
           say "     Python Software Foundation; delete the file if it is not, otherwise open it in the macOS Installer."
         fi

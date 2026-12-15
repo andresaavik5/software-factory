@@ -10,7 +10,7 @@
   },
   "scanners": {
     "semgrep": {
-      "version": "1.188.0",
+      "version": "1.189.0",
       "required": true,
       "rulesets": [
         "p/default",
@@ -38,6 +38,17 @@
       ],
       "blocking_severities": [
         "ANY"
+      ],
+      "platform_exceptions": {
+        "darwin-x64": {
+          "version": "1.182.0",
+          "python": "3.14",
+          "reason": "semgrep publishes no macOS Intel (x86_64) wheel after 1.182.0, so Intel Macs (by hardware) install and run 1.182.0 natively with Python 3.14 (its newest supported line). Not moved by Renovate: only a human-approved pull request changes or removes it, when CI shows it no longer works or the main pin has an Intel Mac wheel again (FR-017 AC-15).",
+          "decision": "FEC21954-1833-4B4D-9806-7363B817B037"
+        }
+      },
+      "no_wheel": [
+        "darwin-x64"
       ]
     },
     "gitleaks": {

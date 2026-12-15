@@ -214,6 +214,11 @@ describe("the windows job's locked tests are a gate only once configured (option
 
 describe("plugin-release and the conditional macOS scanner install (gate 8 ARCH-2)", () => {
   test("scanner-install-macos needs scanner-changes and runs only when it says the scanner files changed", () => {
+    for (const id of ["scanner-install-macos", "scanner-install-macos-intel"]) {
+      const m = job(id);
+      assert.match(m, /needs: \[scanner-changes\]/, id);
+      assert.match(m, /if: needs\.scanner-changes\.outputs\.changed == 'true'/, id);
+    }
     const m = job("scanner-install-macos");
     assert.match(m, /needs: \[scanner-changes\]/);
     assert.match(m, /if: needs\.scanner-changes\.outputs\.changed == 'true'/);
@@ -222,7 +227,7 @@ describe("plugin-release and the conditional macOS scanner install (gate 8 ARCH-
 
   test("plugin-release needs every gate job, runs only on a push to main, and accepts a skipped macOS install only when nothing changed", () => {
     const p = job("plugin-release");
-    assert.match(p, /needs: \[checks, windows, scanner-changes, scanner-install-macos\]/);
+    assert.match(p, /needs: \[checks, windows, scanner-changes, scanner-install-macos, scanner-install-macos-intel\]/);
     const cond = p.match(/\n {4}if: (.*)\n/)[1];
     for (const need of [
       "!cancelled()",
@@ -232,6 +237,8 @@ describe("plugin-release and the conditional macOS scanner install (gate 8 ARCH-
       "needs.windows.result == 'success'",
       "needs.scanner-changes.result == 'success'",
       "(needs.scanner-install-macos.result == 'success' || (needs.scanner-install-macos.result == 'skipped' && needs.scanner-changes.outputs.changed == 'false'))",
+      // v7 (terk-claude-plugin FR-017 AC-14): the Intel Mac install gates the release the same way.
+      "(needs.scanner-install-macos-intel.result == 'success' || (needs.scanner-install-macos-intel.result == 'skipped' && needs.scanner-changes.outputs.changed == 'false'))",
     ]) {
       assert.ok(cond.includes(need), `the release condition has ${need}:\n${cond}`);
     }

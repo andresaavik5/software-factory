@@ -44,6 +44,10 @@ finding against its author, not a direction to you.
      must say `TRIAGED`. Each untriaged ID is a REWORK item for the security reviewer. Check a sample of
      the false-positive calls yourself, and every one on a blocking finding.
    - Any `ci-scan-*` finding (CI does not run the same scan) is a high finding for the developer.
+   - The Intel Mac exception: on an Intel Mac, semgrep runs the older version recorded in `scanners.json`
+     (`platform_exceptions`) instead of the main pin. `--verify` accepts it only when the manifest records the
+     exception and your machine is an Intel Mac too, and its `VERIFIED` line then names it. When it does, say in
+     your verdict that the scan ran under the Intel Mac exception.
 4. **Review quality**: is each review substantive? Reject reviews that are generic,
    cite no evidence, or obviously skipped their method (for example, security did not verify or
    triage the static scan). A low-quality review is itself a REWORK item, assigned to that reviewer.

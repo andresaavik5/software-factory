@@ -90,6 +90,8 @@ It lists bash, jq, git and Node.js with their versions (on Windows also Git for 
 gitleaks and trivy against the versions the static scans need (the reviews do not start without them) and offers
 to install them, warns about missing optional tools (gh, syft, cosign) and states the minimum Claude Code version.
 Install anything it reports as missing or at another version before you start.
+On a Mac with an Intel processor, semgrep 1.182.0 is used instead of the newer version, because newer semgrep
+versions are not published for Intel Macs; reviews still run there, and the project's CI scans with the newer version.
 
 ## 3. Your first project
 In an empty folder (or any folder you keep your factory projects in):

@@ -6,12 +6,17 @@ name: scanner-hashes
 # branch and starts factory-ci there (a push made with the workflow token starts no workflow by itself).
 # Every action is pinned by full commit SHA (SMB-SUP-4). The checkout is the same plain-git step as in ci.yml (this
 # repository uses SHA-256 objects); the token reaches git only through GIT_CONFIG_* in each step's environment.
+# v7 (terk-claude-plugin FR-017 AC-15, human 087397E1): the intel-exception job checks, from PyPI's release data,
+# whether the semgrep Intel Mac exception is still needed (no macOS x86_64 wheel for the main pin) and whether GitHub
+# still offers the hosted Intel macOS runner that proves it. It runs on these pull requests and once a week.
 on:
   push:
     branches: ["renovate/**"]
     paths: ["tools/security-scan/scanners.json"]
   pull_request:
-    paths: ["tools/security-scan/scanners.json", "templates/project/.github/security-scan/scanners.json"]
+    paths: ["tools/security-scan/scanners.json", "templates/project/.github/security-scan/scanners.json", "tools/build-plugin/intel-exception-check.mjs", ".github/workflows/scanner-hashes.yml"]
+  schedule:
+    - cron: "23 6 * * 1"
 permissions:
   contents: read
 # Gate 8 ARCH-3: a Renovate push and its pull request both start this workflow on the same commit. One run per
@@ -20,8 +25,8 @@ concurrency: { group: "scanner-hashes-${{ github.head_ref || github.ref_name }}"
 
 jobs:
   fill:
-    # Same-repository branches only: a fork's pull request gets no write token.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    # Same-repository branches only: a fork's pull request gets no write token. Not on the weekly schedule.
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -42,7 +47,7 @@ jobs:
           if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
           git fetch -q --no-tags ${depth:-} origin "$REF"
           git checkout -q --detach FETCH_HEAD
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: "26" }
       - name: Expected hashes from the releases' checksums files into scanners.json (both copies)
         run: node tools/build-plugin/scanner-hashes.mjs --write
@@ -68,3 +73,31 @@ jobs:
             commit -q -m "Scanner archive hashes for the new pins (from the releases' checksums files, SEC-009)"
           git push -q origin "HEAD:refs/heads/$BRANCH"
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+
+  intel-exception:
+    # FR-017 AC-15: fails, naming the condition, when the Intel Mac exception must be removed in a pull request (the
+    # main semgrep pin has a macOS x86_64 wheel again, or GitHub offers no hosted Intel macOS runner), or when
+    # scanners.json does not match PyPI. Read-only; reads pypi.org and the runner-images README, no token.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the commit (SHA-256 objects, credentials not persisted)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.event.pull_request.head.sha || github.sha }}", DIR: ".", FULL: "" }
+        run: |
+          set -euo pipefail
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          url="$GITHUB_SERVER_URL/$REPO.git"
+          oid="$(git -C / ls-remote "$url" HEAD | cut -f1)"
+          case "${#oid}" in 40) fmt=sha1 ;; 64) fmt=sha256 ;; *) echo "::error::cannot tell the object format of $REPO"; exit 1 ;; esac
+          git init -q --object-format="$fmt" "$DIR" && cd "$DIR" && git remote add origin "$url"
+          if [ -n "$FULL" ]; then git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"; else depth=--depth=1; fi
+          git fetch -q --no-tags ${depth:-} origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "26" }
+      - name: Is the Intel Mac exception still needed and provable? (PyPI wheels, hosted Intel runner)
+        run: node tools/build-plugin/intel-exception-check.mjs

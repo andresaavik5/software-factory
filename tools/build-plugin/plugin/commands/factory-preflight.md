@@ -10,6 +10,11 @@ If it passes, say so in one line. A warning about gh, syft or cosign is an optio
 without it. A warning about Windows on Arm means that platform is untested; carry on. Warnings about the security
 scanners (semgrep, gitleaks, trivy) matter: see **Security scanners** below.
 
+**Intel Macs.** If the preflight prints an `info Intel Mac` line, pass it on in one plain sentence; there is
+nothing for me to do. If it warns that the security scanners cannot be installed on this Mac, tell me in plain
+words that reviews cannot run on this Mac, that the requirements and test stages still can, and that reviews can
+run on another computer. Do not offer or run any install for it.
+
 **Untested Windows.** If the preflight warns that Windows support is untested, explain it to me in plain words,
 calmly: nobody has checked this version in the Claude desktop app on Windows yet, and the Windows tests of the
 safety guard do not run before a release, so the guard is built for Windows but not yet proven there. Tell me that
