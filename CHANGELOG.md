@@ -1,6 +1,15 @@
 # Changelog
 
 ## [Unreleased]
+- Pinned versions brought current (terk-claude-plugin v7, ADR-F-009): ten GitHub Actions (all on Node.js 24 or
+  composite now), syft 1.57.2, gitsign v0.18.0, semgrep 1.189.0, Claude Code 2.1.332 (npm `stable`, which Renovate
+  now follows), jq 1.8.2 for the Windows CI job and Python 3.15 for new semgrep installs. A weekly workflow fails when
+  Renovate's Dependency Dashboard has not been updated for 14 days, and a last CI job searches the run's logs for
+  Node.js 20 deprecation notices.
+- semgrep Intel Mac exception (human FEC21954): Intel Macs, decided by the hardware, install and run semgrep 1.182.0
+  with Python 3.14, the last version with an Intel Mac wheel; scan.mjs records it and the gate accepts it only on an
+  Intel Mac. CI proves it on GitHub's hosted Intel macOS runner (release gate and weekly), and fails with a message
+  to remove the exception when it no longer works or is no longer needed.
 - Windows support ships untested (human decision E242D3B3, ADR-F-008): no release and no CI check needs a Windows
   Desktop check record any more. Until a passed Windows record is committed, the preflight warns on Windows, and
   the plugin README and the setup guide say Windows is untested, what to watch for and what to do ("Something went

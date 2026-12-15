@@ -9,11 +9,29 @@
 # 4. Run the preflight again: it must report each scanner at the version pinned in scanners.json.
 # 5. Start a workspace session as Claude Code does (the plugin's SessionStart hook writes CLAUDE_ENV_FILE), and run
 #    the plugin's scan.mjs in it: each scanner must be found at its pin and detect its planted canary.
+# v7 (FR-017 AC-14, AC-15; A-47, A-48): on an Intel Mac runner (by hardware) semgrep's pin is the Intel Mac
+# exception's version. A failure there names the Intel Mac exception and says how it ends.
 set -euo pipefail
 root="${1:?usage: ci-install-scanners.sh <plugin root>}"
 pins="$root/tools/security-scan/scanners.json"
-pin() { node -p "require(process.argv[1]).scanners[process.argv[2]].version" "$pins" "$1"; }
-err() { echo "::error::$*"; exit 1; }
+intel=""
+[[ "$(uname -s)" == Darwin && "$(sysctl -in hw.optional.arm64 2>/dev/null || true)" != 1 ]] && intel=1
+# pin <tool>: the version this runner must get (on an Intel Mac, semgrep's Intel Mac exception while there is one).
+pin() {
+  node -p 'const c = require(process.argv[1]).scanners[process.argv[2]], e = process.argv[3] && c.platform_exceptions?.["darwin-x64"]; (e && e.version) || c.version' "$pins" "$1" "$intel"
+}
+err() {
+  echo "::error::$*"
+  if [[ -n "$intel" ]]; then
+    echo "::error::Intel Mac exception: on the hosted Intel macOS runner the install, ruleset load or canary of semgrep $(pin semgrep) failed. If semgrep $(pin semgrep) itself is the cause (not a passing network problem: re-run the job once), the Intel Mac exception can no longer be proven and must be removed in a pull request: delete scanners.semgrep.platform_exceptions.darwin-x64 from tools/security-scan/scanners.json and its template copy and add darwin-x64 to no_wheel (docs/UPGRADES.md, FR-017 AC-15)."
+  fi
+  exit 1
+}
+if [[ -n "$intel" ]] && node -e 'const s = require(process.argv[1]).scanners.semgrep; process.exit(!s.platform_exceptions?.["darwin-x64"] && (s.no_wheel ?? []).includes("darwin-x64") ? 0 : 1)' "$pins"; then
+  echo "::notice::The Intel Mac exception has been removed and semgrep $(pin semgrep) has no Intel Mac wheel: the scanners cannot be installed on Intel Macs, so there is nothing to prove on this runner."
+  bash "$root/scripts/preflight.sh" || true
+  exit 0
+fi
 
 pre="$(bash "$root/scripts/preflight.sh" || true)"
 printf '%s\n' "$pre"

@@ -1,20 +1,50 @@
 # Workbench runtimes: support windows and upgrade path (SMB-MNT-6, ARCH-13)
 
-Checked on 2026-12-11 against the vendors' published schedules (endoflife.date). Review this table every
+Checked on 2026-12-11 (pins brought current on 2026-12-14, terk-claude-plugin v7) against the vendors' published schedules (endoflife.date). Review this table every
 quarter, and whenever Renovate opens a `major-upgrade` PR.
 
 | Component | Pinned in | Version | End of support | Upgrade trigger |
 |---|---|---|---|---|
 | Node.js | `images/workbench-typescript/Dockerfile`, `vaiva.lock.json` (`images.proxy`), factory CI `node-version` | 26 (LTS from 2026-10) | **2029-04-30** | Move to Node 28 LTS within 6 months of its LTS start (2028-10), no later than 2029-01 |
 | Eclipse Temurin (OpenJDK) | `images/workbench-java-spring/Dockerfile` | 21 LTS | Adoptium support **at least until 2029-12** | Move to Temurin 25 LTS when the managed Spring apps' Spring Boot line supports it, no later than 2029-06 |
-| Claude Code | `vaiva.lock.json` `claudeCode`, checked by `bin/vaiva doctor` | 2.1.0 | No LTS: only the current release gets fixes | Renovate (npm datasource) PR. Minor and patch auto-merge after 3 days when CI is green. A major needs review |
+| Claude Code | `vaiva.lock.json` `claudeCode`, checked by `bin/vaiva doctor` and shown by the plugin preflight | 2.1.332 (npm `stable`) | No LTS: only the current release gets fixes | Renovate (npm datasource) PR, never auto-merged, weekly, `needs-desktop-check` for a new minor or major line. The Claude Code pin follows npm's `stable` channel (`followTag: "stable"`), not `latest`, because `stable` gets releases after they have been out longer, and following `latest` would undo that choice with the next Renovate PR (human 5E5EDCEA, FR-019 AC-10) |
 | semgrep, gitleaks, trivy | `tools/security-scan/scanners.json` (the source; CI reads it), its copy in `templates/project/.github/security-scan/`, `vaiva.lock.json` `scanners` (every CI job installs from scanners.json with `tools/ci/install-pinned-scanner.sh`) | see scanners.json | Rolling: only the latest release is supported | Renovate PR, group `security-scanners`, so every copy moves together (`tests/unit/security-scan.test.mjs` fails if they differ). Projects pick up a new version when the developer re-copies the template's `security-scan/` (the factory's scan flags the old copy) |
 | syft | `vaiva.lock.json` `scanners` | see lock | Rolling | Renovate (github-releases) PR. Minor and patch auto-merge |
 | Distroless Node (proxy) | `vaiva.lock.json` `images.proxy` | nodejs26-debian13 | Follows Node 26 and Debian 13 | Renovate digest PR. Switch to the next major together with the Node row |
 | Plugin minimum versions (Node major, jq on Windows, Git for Windows) | `tools/build-plugin/plugin/scripts/minimum-versions`, checked by `/factory-preflight` | 26, 1.7.1, 2.50.1 | Git for Windows: follows Git's security releases | Renovate PR, never auto-merged: raising a minimum makes users update. Raise Git for Windows when a release drops out of Git's security support (ADR-F-006) |
-| Python for semgrep (plugin scanner install, terk-claude-plugin FR-017 AC-4, NFR-005) | `tools/build-plugin/plugin/scripts/minimum-versions` (`PYTHON_VERSION`, `MIN_PYTHON`) | Python 3.14 offered; any Python from 3.11 accepted | **2030-10** (Python 3.14 end of security support) | Renovate PR (python-version), never auto-merged. Move `PYTHON_VERSION` to the next Python line before 2030-10; raise `MIN_PYTHON` when a line leaves security support (3.11: 2027-10) |
-| Static scanners for plugin users (semgrep, gitleaks, trivy) | `tools/security-scan/scanners.json` (versions and the release archive SHA-256 per platform) | 1.188.0, 8.30.1, 0.77.0 | Rolling | Renovate group `security-scanners`, at most monthly (NFR-001). `.github/workflows/scanner-hashes.yml` fills in the hashes on the same branch (SEC-009); the macOS and Windows scanner-install jobs must pass. Users re-install with one consent in `/factory-preflight` |
-| jq for the Windows CI job (only when the runner image lacks it) | `.github/workflows/ci.yml` `JQ_WINDOWS_VERSION` | 1.8.1 | Rolling | Renovate (chocolatey) PR |
+| Python for semgrep (plugin scanner install, terk-claude-plugin FR-017 AC-4, NFR-005) | `tools/build-plugin/plugin/scripts/minimum-versions` (`PYTHON_VERSION`, `MIN_PYTHON`) | Python 3.15 offered; any Python from 3.11 accepted | **2031-10** (Python 3.15 end of security support) | Renovate PR (python-version), never auto-merged. Move `PYTHON_VERSION` to the next Python line before 2031-10; raise `MIN_PYTHON` when a line leaves security support (3.11: 2027-10) |
+| Python for semgrep on Intel Macs (FR-017 AC-10, NFR-005, human FEC21954) | `tools/security-scan/scanners.json` `scanners.semgrep.platform_exceptions.darwin-x64.python`, next to the exception | Python 3.14 offered; 3.11 to 3.14 accepted (semgrep 1.182.0 has wheels up to Python 3.14) | **2030-10** (Python 3.14 end of security support) | Not moved by Renovate. Ends with the Intel Mac exception (below); if the exception is still there in 2030-07, decide in a pull request |
+| Static scanners for plugin users (semgrep, gitleaks, trivy) | `tools/security-scan/scanners.json` (versions and the release archive SHA-256 per platform) | 1.189.0 (Intel Macs: 1.182.0, see below), 8.30.1, 0.77.0 | Rolling | Renovate group `security-scanners`, at most monthly (NFR-001). `.github/workflows/scanner-hashes.yml` fills in the hashes on the same branch (SEC-009); the macOS, Intel macOS and Windows scanner-install jobs must pass. Users re-install with one consent in `/factory-preflight` |
+| jq for the Windows CI job (only when the runner image lacks it) | `.github/workflows/ci.yml` `JQ_WINDOWS_VERSION` | 1.8.2 | Rolling | Renovate (chocolatey) PR |
+
+## Renovate must run (terk-claude-plugin FR-019 AC-9, NFR-001)
+Every pin in this file is moved by Renovate. Until 2026-12 Renovate had never run on the repository, so the pins
+drifted (A-42). To enable it, a repository admin installs the Renovate GitHub App once (https://github.com/apps/renovate,
+"Configure", give it access to this repository); no code and no secret are needed. Renovate then opens its
+"Dependency Dashboard" issue (on by `config:best-practices`) and keeps it updated on every run.
+
+The weekly workflow `.github/workflows/weekly.yml` (job `renovate`) checks this every Monday with the workflow's
+`GITHUB_TOKEN` (`issues: read`): it passes only when an open "Dependency Dashboard" issue by `renovate[bot]` was
+updated in the last 14 days. When it fails, Renovate is not running: check that the GitHub App is still installed
+and has access to the repository, that the Dependency Dashboard issue is open, and the app's log on the dashboard.
+
+## The semgrep Intel Mac exception (terk-claude-plugin FR-017 AC-9 to AC-15, human FEC21954, 087397E1; ADR-F-009)
+semgrep publishes no macOS Intel (x86_64) wheel after 1.182.0. `tools/security-scan/scanners.json` therefore holds one
+exception next to the main semgrep pin: `platform_exceptions.darwin-x64` (version 1.182.0, Python 3.14, the reason and
+the decision). Intel Macs, decided by the hardware (`sysctl hw.optional.arm64`), install and run that version; every
+other machine uses the main pin. Renovate's patterns never match the exception: only a human-approved pull request
+changes it. `no_wheel` lists the platforms for which the main pin has no wheel.
+
+CI proves the exception: `scanner-install-macos-intel` (ci.yml, on scanner changes; the plugin release needs it, and
+weekly.yml runs it every week) installs the scanners on GitHub's hosted Intel macOS runner, runs the preflight and
+`scan.mjs`'s canaries. `scanner-hashes.yml` (job `intel-exception`, on scanner pull requests and weekly) reads PyPI and
+GitHub's runner list. Remove the exception in a pull request when CI says so:
+- the Intel job fails on 1.182.0 itself (install, ruleset load or canary), or GitHub offers no hosted Intel runner:
+  delete `platform_exceptions.darwin-x64` (keep `darwin-x64` in `no_wheel`); the preflight then tells Intel Mac users
+  that the scanners cannot be installed there and that reviews can run on another computer;
+- the main pin has a macOS x86_64 wheel again: delete the exception and remove `darwin-x64` from `no_wheel`; Intel
+  Macs then get the main pin.
+Change both copies of scanners.json (they must stay equal) and the plugin README sentence about Intel Macs.
 
 ## How an upgrade lands
 1. Renovate opens the PR: base images and the proxy digest, the Claude Code version and the scanner versions.

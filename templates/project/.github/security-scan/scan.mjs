@@ -51,6 +51,24 @@ function run(cmd, args, opts = {}) {
 }
 const semver = (s) => (String(s).match(/\d+\.\d+\.\d+/) || [])[0];
 
+// ---------- The semgrep Intel Mac exception (terk-claude-plugin v7: FR-017 AC-9, AC-12, AC-13; A-47, A-48) ----------
+// semgrep publishes no macOS x86_64 wheel for its newer versions, so scanners.json holds one platform exception: on an Intel
+// Mac, decided by the hardware and not the process (a Rosetta 2 process on Apple silicon also says x64),
+// semgrep's pinned version is the exception's. `sysctl -in hw.optional.arm64` is 1 on Apple silicon (Rosetta too)
+// and empty or 0 on an Intel Mac. Anywhere else the main pin applies and the exception is never used.
+export const INTEL_KEY = 'darwin-x64';
+export function isIntelMac() {
+  if (process.platform !== 'darwin') return false;
+  const r = run('sysctl', ['-in', 'hw.optional.arm64'], { timeout: 10000 });
+  if (r.code === 'ENOENT') return process.arch === 'x64';
+  return r.stdout.trim() !== '1';
+}
+/** The exception that applies on this machine for semgrep's entry, or null. */
+export function exceptionFor(sc, intel) {
+  const e = sc?.platform_exceptions?.[INTEL_KEY];
+  return intel && e?.version ? { platform: INTEL_KEY, main_pin: sc.version, version: e.version, decision: e.decision } : null;
+}
+
 // ---------- Scan tree ----------
 function gitFiles(repo) {
   const r = run('git', ['-c', 'core.hooksPath=/dev/null', '-C', repo, 'ls-files', '-z', '-co', '--exclude-standard']);
@@ -112,12 +130,19 @@ function semgrepArgs(sc, target, localRulesDir) {
   a.push(target);
   return a;
 }
-function semgrep(sc, tree, canary) {
-  const pre = preflight('semgrep', sc, 'semgrep', ['--version']);
+// semgrep errors that mean a configured ruleset or rule did not load: the run is incomplete, never silently partial.
+const ruleErrors = (j) => (j?.errors ?? []).filter((e) => e?.level === 'error' && /rule|config|pattern/i.test(`${e.type ?? ''}`));
+const ruleProblem = (errs, where) => `semgrep reported ${errs.length} error(s) loading its rules (${where}): ${errs.slice(0, 3).map((e) => `${e.type}${e.rule_id ? ` ${e.rule_id}` : ''}: ${String(e.message ?? '').split('\n')[0]}`).join('; ')}`;
+function semgrep(scMain, tree, canary, intel) {
+  const exception = exceptionFor(scMain, intel);
+  const sc = exception ? { ...scMain, version: exception.version } : scMain;
+  const pre0 = preflight('semgrep', sc, 'semgrep', ['--version']);
+  const pre = exception ? { ...pre0, exception } : pre0;
   if (pre.status) return pre;
   const c = run('semgrep', semgrepArgs(sc, '.', null), { cwd: canary });
   const cj = parseJson(c.stdout);
   if (c.code !== 0 || !cj) return { ...pre, status: 'failed', exit_code: c.code, problem: `semgrep could not scan the canary (exit ${c.code}): ${(c.stderr || '').trim().split('\n').slice(-3).join(' ')}` };
+  if (ruleErrors(cj).length) return { ...pre, status: 'failed', problem: ruleProblem(ruleErrors(cj), 'canary') };
   if (!cj.results?.length) return { ...pre, status: 'failed', canary: 'missed', problem: 'semgrep found nothing in the canary: the rulesets did not load or did not apply' };
   const local = sc.local_rules_dir && existsSync(join(tree, sc.local_rules_dir)) ? join(tree, sc.local_rules_dir) : null;
   const args = semgrepArgs(sc, '.', local);
@@ -129,6 +154,7 @@ function semgrep(sc, tree, canary) {
   const scanned = j.paths?.scanned?.length ?? 0;
   const out = { ...base, status: 'ran', coverage: { rules, files: scanned, scanned_paths: j.paths?.scanned ?? [], errors: (j.errors ?? []).length } };
   if (rules === 0) return { ...out, status: 'failed', problem: 'semgrep ran 0 rules' };
+  if (ruleErrors(j).length) return { ...out, status: 'failed', problem: ruleProblem(ruleErrors(j), 'scan') };
   out.findings = (j.results ?? []).map((x) => ({ tool: 'semgrep', rule: x.check_id, severity: x.extra?.severity ?? 'INFO', file: x.path, line: x.start?.line ?? 0, title: (x.extra?.message ?? '').split('\n')[0].slice(0, 160) }));
   return out;
 }
@@ -296,7 +322,7 @@ export function scan(repoArg, outArg, { configPath = CONFIG_PATH } = {}) {
     writeCanary(canary);
     const sc = cfg.scanners;
     results = {
-      semgrep: semgrep(sc.semgrep, tree, canary),
+      semgrep: semgrep(sc.semgrep, tree, canary, isIntelMac()),
       gitleaks: gitleaks(sc.gitleaks, tree, canary, repo, st.files.length),
       trivy: trivy(sc.trivy, tree, canary),
       'npm-audit': npmAudit(sc['npm-audit'], tree, canary),
@@ -311,7 +337,7 @@ export function scan(repoArg, outArg, { configPath = CONFIG_PATH } = {}) {
   const problems = [], scanners = {}, findings = [];
   for (const [name, r] of Object.entries(results)) {
     if (r.problem) problems.push(r.problem);
-    const entry = { required: cfg.scanners[name].required, status: r.status, version: r.version ?? null, pinned: r.pinned, canary: r.canary ?? (r.status === 'not_applicable' ? 'skipped' : 'not_run'), command: r.command ?? null, exit_code: r.exit_code ?? null, coverage: r.coverage ? { ...r.coverage, scanned_paths: undefined } : null, reason: r.reason };
+    const entry = { required: cfg.scanners[name].required, status: r.status, version: r.version ?? null, pinned: r.pinned, canary: r.canary ?? (r.status === 'not_applicable' ? 'skipped' : 'not_run'), command: r.command ?? null, exit_code: r.exit_code ?? null, coverage: r.coverage ? { ...r.coverage, scanned_paths: undefined } : null, reason: r.reason, exception: r.exception };
     if (r.raw !== undefined) { const p = `raw/${name}.json`; writeFileSync(join(out, p), r.raw); entry.output = p; entry.output_sha256 = sha256(r.raw); }
     for (const f of r.findings ?? []) findings.push({ id: findingId(f), ...f, blocking: isBlocking(f, cfg) });
     entry.findings = (r.findings ?? []).length;
@@ -344,6 +370,8 @@ function summary(m, findings) {
   const L = [];
   L.push(`# Static security scan: ${m.repo}`, '');
   L.push(`Result: **${m.complete ? 'COMPLETE' : 'INCOMPLETE'}** · findings ${m.findings.total} · blocking ${m.findings.blocking} · commit ${m.git_head?.slice(0, 12) ?? 'none'} · scanned files ${m.source.files} · tree ${m.source.tree_sha256.slice(0, 12)} · config ${m.config_sha256.slice(0, 12)} · ${m.finished}`, '');
+  const ex = m.scanners.semgrep?.exception;
+  if (ex) L.push(`Note: semgrep ${ex.version} ran under the Intel Mac exception (${ex.platform}, human decision ${ex.decision}) instead of the main pin ${ex.main_pin}: newer semgrep versions are not published for Intel Macs. The project's CI scans with ${ex.main_pin}.`, '');
   if (m.problems.length) { L.push('## Why the run is incomplete', ...m.problems.map((p) => `- ${p}`), ''); }
   L.push('## Scanners', '| Scanner | Status | Version (pinned) | Canary | Coverage | Findings | Blocking |', '|---|---|---|---|---|---|---|');
   for (const [n, e] of Object.entries(m.scanners)) L.push(`| ${n} | ${e.status}${e.reason ? ` (${e.reason})` : ''} | ${e.version ?? '-'} (${e.pinned}) | ${e.canary} | ${e.coverage ? Object.entries(e.coverage).filter(([, v]) => v !== undefined).map(([k, v]) => `${k} ${v}`).join(', ') : '-'} | ${e.findings} | ${e.blocking ?? 0} |`);
@@ -370,6 +398,7 @@ export function verify(dirArg, repoArg, { configPath = CONFIG_PATH } = {}) {
   const m = parseJson(readFileSync(mp, 'utf8'));
   if (!m || m.schema !== SCHEMA) return { ok: false, problems: ['manifest.json is not a security-scan manifest of this schema'] };
   const { cfg, sha } = loadConfig(configPath);
+  const intel = isIntelMac();
   if (m.config_sha256 !== sha) problems.push('the scan used a different scanners.json than the current one');
   if (!m.complete) problems.push(`the run is marked incomplete: ${(m.problems ?? []).join('; ')}`);
   for (const [name, sc] of Object.entries(cfg.scanners)) {
@@ -377,7 +406,15 @@ export function verify(dirArg, repoArg, { configPath = CONFIG_PATH } = {}) {
     if (!e) { problems.push(`${name}: no record`); continue; }
     if (e.status === 'not_applicable' && sc.required !== true) continue;
     if (e.status !== 'ran') { problems.push(`${name}: status ${e.status}`); continue; }
-    if (sc.version !== 'any' && e.version !== sc.version) problems.push(`${name}: version ${e.version}, pinned ${sc.version}`);
+    let want = sc.version;
+    if (name === 'semgrep' && e.exception) {
+      // FR-017 AC-13: accepted only with the exception recorded, as scanners.json has it, and on an Intel Mac again.
+      const ex = exceptionFor(sc, true);
+      if (!ex || e.exception.platform !== ex.platform || e.exception.decision !== ex.decision || e.exception.main_pin !== sc.version || e.exception.version !== ex.version) problems.push(`semgrep: the recorded Intel Mac exception does not match scanners.json`);
+      else if (!intel) problems.push(`semgrep: the scan ran ${e.version} under the Intel Mac exception, and this machine is not an Intel Mac (by hardware): run the scan here with ${sc.version}`);
+      else want = ex.version;
+    }
+    if (sc.version !== 'any' && e.version !== want) problems.push(`${name}: version ${e.version}, pinned ${want}`);
     if (e.canary !== 'detected') problems.push(`${name}: canary ${e.canary}`);
     if (!e.output || !existsSync(join(dir, e.output))) problems.push(`${name}: raw output missing`);
     else if (sha256(readFileSync(join(dir, e.output))) !== e.output_sha256) problems.push(`${name}: raw output was changed after the scan`);
@@ -389,7 +426,7 @@ export function verify(dirArg, repoArg, { configPath = CONFIG_PATH } = {}) {
     const st = scanTreeOf(resolve(repoArg), cfg);
     if (st.tree_sha256 !== m.source?.tree_sha256) problems.push('the code changed since the scan (scan-tree hash differs): run the scan again');
   }
-  return { ok: problems.length === 0, problems, manifest: m };
+  return { ok: problems.length === 0, problems, manifest: m, exception: m.scanners?.semgrep?.exception ?? null };
 }
 const idsOf = (dir) => new Set((parseJson(readFileSync(join(resolve(dir), 'findings.json'), 'utf8')) ?? []).map((f) => f.id));
 export function compare(a, b) {
@@ -407,7 +444,8 @@ function main(argv) {
   if (argv[0] === '--verify') {
     if (!argv[1]) return usage();
     const v = verify(argv[1], argv[2]);
-    if (v.ok) { console.log(`VERIFIED: complete, pinned, canaries found, outputs intact${argv[2] ? ', code unchanged since the scan' : ''}`); return 0; }
+    const ex = v.exception;
+    if (v.ok) { console.log(`VERIFIED: complete, pinned, canaries found, outputs intact${argv[2] ? ', code unchanged since the scan' : ''}${ex ? `; semgrep ${ex.version} ran under the Intel Mac exception (decision ${ex.decision}) instead of ${ex.main_pin}: say so in the verdict` : ''}`); return 0; }
     console.log(`NOT VERIFIED:\n${v.problems.map((p) => `- ${p}`).join('\n')}`); return 2;
   }
   if (argv[0] === '--compare') {

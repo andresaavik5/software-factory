@@ -12,6 +12,8 @@
 #   is kept. Tools used: curl, a SHA-256 tool, tar (on Windows, Windows' own tar.exe for the .zip archives).
 # - semgrep: a private virtual environment made with Python's own venv module, and
 #   pip install --only-binary :all: semgrep==<pin> inside it. Nothing goes into the system Python; no pipx.
+#   v7 (FR-017 AC-10, A-48): on an Intel Mac (by hardware) <pin> is the Intel Mac exception's version, with a Python
+#   no newer than its line; on Apple silicon with this shell under Rosetta 2, Python and pip run as arm64.
 # The new version goes next to an older one. The older one is removed only after the new one reports the pinned
 # version; a failed install removes what it started and leaves the older one working.
 set -u
@@ -30,6 +32,7 @@ case "$tool" in
   semgrep | gitleaks | trivy) ;;
   *) fail "usage: install-scanner.sh semgrep|gitleaks|trivy" ;;
 esac
+[[ "$tool" == semgrep && -n "$SF_NO_WHEEL" ]] && fail "semgrep cannot be installed on this Intel Mac: the pinned version is not published for Intel Macs. Reviews cannot run here; the requirements and test stages still can, and reviews can run on another computer. Nothing was installed."
 [[ "$SF_OS" == linux ]] && fail "On Linux the factory does not install scanners for you: run /factory-preflight and follow the steps it prints. Nothing was installed."
 pin="$(sf_pin "$tool")"
 [[ "$pin" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "The plugin's tools/security-scan/scanners.json has no pinned $tool version. Nothing was installed. Update the plugin and run /factory-preflight again."
@@ -133,16 +136,16 @@ find_python() {
 
 install_semgrep() {
   local py vpy src
-  py="$(find_python)" || fail "semgrep needs Python ${MIN_PYTHON:-3} or newer, and none was found. Run /factory-preflight: it offers to install Python ${PYTHON_VERSION:-3} first. Nothing was installed."
+  py="$(find_python)" || fail "semgrep needs Python ${MIN_PYTHON:-3}${SF_PY_MAX:+ to $SF_PY_MAX} or newer${SF_PY_MAX:+ (not newer on this Mac)}, and none was found. Run /factory-preflight: it offers to install Python $(sf_python_line) first. Nothing was installed."
   partial="$dest"
   rm -rf "$dest"
   mkdir -p "$dest" || fail "Could not create $dest. Nothing was installed."
   say "Making a private Python environment for semgrep in $dest/venv"
-  "$py" -m venv "$dest/venv" || fail "Python could not create the environment for semgrep. Nothing was installed."
+  sf_native "$py" -m venv "$dest/venv" || fail "Python could not create the environment for semgrep. Nothing was installed."
   vpy="$dest/venv/bin/python"
   [[ -x "$vpy" ]] || vpy="$dest/venv/Scripts/python.exe"
   say "Installing semgrep $pin (binary packages only) from PyPI"
-  "$vpy" -m pip install --disable-pip-version-check --no-input --only-binary :all: "semgrep==$pin" \
+  sf_native "$vpy" -m pip install --disable-pip-version-check --no-input --only-binary :all: "semgrep==$pin" \
     || fail "pip could not install semgrep $pin. Nothing was installed; a version installed before still works. Try again later with /factory-preflight."
   src="$dest/venv/bin/semgrep"
   [[ -f "$src" ]] || src="$dest/venv/Scripts/semgrep.exe"

@@ -52,10 +52,11 @@
       "description": "Static security scanners move together: tools/security-scan/scanners.json (and its copy in templates/project/.github/security-scan/), and vaiva.lock.json (tests/unit/security-scan.test.mjs fails if they differ); every CI job installs the scanners from scanners.json with tools/ci/install-pinned-scanner.sh, so CI has no pins of its own. At most once a month (terk-claude-plugin NFR-001, A-37, human 48580CDF): every pin move asks each plugin user to re-install that scanner; urgent fixes are merged by hand. The expected archive hashes next to the pins are filled in by .github/workflows/scanner-hashes.yml on the same branch (SEC-009)."
     },
     {
-      "description": "Claude Code pin (vaiva.lock.json claudeCode, shared by the workbench and the software-factory plugin): a move to a new minor or major line needs a passed Desktop check record for that line before it merges; a patch-level change within a checked line does not (terk-claude-plugin FR-009 AC-3/AC-4, A-19, ADR-F-005). Never auto-merged; batched weekly so the human check happens at most once a week.",
+      "description": "Claude Code pin (vaiva.lock.json claudeCode, shared by the workbench and the software-factory plugin): a move to a new minor or major line needs a passed Desktop check record for that line before it merges; a patch-level change within a checked line does not (terk-claude-plugin FR-009 AC-3/AC-4, A-19, ADR-F-005). Never auto-merged; batched weekly so the human check happens at most once a week. Follows npm's stable dist-tag, not latest (terk-claude-plugin FR-019 AC-10, NFR-005, human 5E5EDCEA): the pin only moves to a version npm tags stable; following latest would undo that choice with the next Renovate PR.",
       "matchDepNames": [
         "@anthropic-ai/claude-code"
       ],
+      "followTag": "stable",
       "groupName": "claude-code",
       "automerge": false,
       "labels": [
