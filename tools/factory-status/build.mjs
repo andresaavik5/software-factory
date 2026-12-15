@@ -190,7 +190,7 @@ function findings(file) {
     const m = l.toLowerCase().match(/\b(critical|high|medium|low)\b/);
     if (m) c[m[1]]++;
   }
-  const verdict = (t.match(/Verdict:\s*\**\s*(pass|fail)/i) || [])[1]?.toLowerCase() ?? 'unknown';
+  const verdict = (t.match(/Verdict:\s*\**\s*(pass|fail|n\/a)/i) || [])[1]?.toLowerCase() ?? 'unknown';
   return { verdict, ...c };
 }
 

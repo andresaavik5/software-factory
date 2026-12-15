@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+- Leaner gate rounds, with every safeguard kept. On rework iterations the approval gate may carry over its
+  previous `npm audit` result, once, when no package manifest or lockfile changed since that iteration's commit
+  (it re-checks the file list itself); tests, lint, typecheck and its own full static scan always run again.
+  REWORK verdicts give the developer a deduplicated Remediation Checklist: one item per root cause, every
+  reviewer finding still cited, and a coverage line for each critical, high, MUST and failing-test finding.
 - Pinned versions brought current (terk-claude-plugin v7, ADR-F-009): ten GitHub Actions (all on Node.js 24 or
   composite now), syft 1.57.2, gitsign v0.18.0, semgrep 1.189.0, Claude Code 2.1.332 (npm `stable`, which Renovate
   now follows), jq 1.8.2 for the Windows CI job and Python 3.15 for new semgrep installs. A weekly workflow fails when
