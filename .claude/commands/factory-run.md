@@ -119,7 +119,10 @@ Check that all five report files exist, then set stage=`approval`.
 
 ### Stage `approval`
 Spawn `approval-gate` with the project path, iteration n and, for a project with a database, the reviewer
-test-database URL file (`~/.config/software-factory/test-db-url-review`, used as in the reviewers' brief) only. Read its `VERDICT:` line.
+test-database URL file (`~/.config/software-factory/test-db-url-review`, used as in the reviewers' brief) only.
+If n>1, also give it the commit you made of iteration n-1 after its verdict ("Previous iteration commit: <sha>",
+the tree the previous gate checked) and that commit's `git diff --name-only <sha>` against the current tree. The
+gate re-checks the list itself; it decides whether its previous `npm audit` result can stand. Read its `VERDICT:` line.
 After **every** verdict, commit the iteration on branch `iteration-<n>` and push it
 (`git push -u origin iteration-<n>`), so the work and audit trail are on GitHub and CI runs on it.
 - **PASS**: set stage=`release` and status=`approved`. Show me the summary and the follow-up list. Tell
