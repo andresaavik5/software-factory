@@ -110,7 +110,32 @@ jobs:
     # The locked workbench acceptance tests live in the panel repository and run against this checkout.
     runs-on: ubuntu-latest
     steps:
+      - name: Is this check turned on? (FR-021, repository variable VAIVA_PANEL_REPO)
+        id: gate
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", CHECK: workbench-acceptance, WHAT: "the panel repository", VAR: VAIVA_PANEL_REPO, REPO: "${{ vars.VAIVA_PANEL_REPO }}", REF: "${{ vars.VAIVA_PANEL_REF || 'main' }}" }
+        run: |
+          set -euo pipefail
+          if [ -z "$REPO" ]; then
+            echo "::notice::Cross-repository check \"$CHECK\" did not run: no access to $WHAT is configured. To turn it on, add the repository variable $VAR (owner/name) under Settings > Secrets and variables > Actions > Variables."
+            echo "on=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The value comes only through env and is checked before use; it is never written into a script.
+          if ! [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::The repository variable $VAR must have the form owner/name (for example octo-org/repo-name). Fix it, or delete it to turn this check off."
+            exit 1
+          fi
+          case "$REF" in -*|*[[:space:]]*) echo "::error::The repository variable VAIVA_PANEL_REF must be a branch, tag or commit name."; exit 1 ;; esac
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          if ! git -C / ls-remote "$GITHUB_SERVER_URL/$REPO.git" HEAD > /dev/null; then
+            echo "::error::The repository variable $VAR names $REPO, but this workflow has no read access to it: its built-in token can read only this repository. Make $REPO readable by this workflow, or remove the variable $VAR to turn this check off."
+            exit 1
+          fi
+          echo "on=true" >> "$GITHUB_OUTPUT"
       - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        if: steps.gate.outputs.on == 'true'
         shell: bash
         env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: factory, FULL: "" }
         run: |
@@ -125,8 +150,9 @@ jobs:
           git fetch -q --no-tags ${depth:-} origin "$REF"
           git checkout -q --detach FETCH_HEAD
       - name: Check out the panel repository (object format read from the remote)
+        if: steps.gate.outputs.on == 'true'
         shell: bash
-        env: { TOKEN: "${{ github.token }}", REPO: "${{ vars.VAIVA_PANEL_REPO || 'andresaavik5/vaiva' }}", REF: "${{ vars.VAIVA_PANEL_REF || 'main' }}", DIR: panel, FULL: "" }
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ vars.VAIVA_PANEL_REPO }}", REF: "${{ vars.VAIVA_PANEL_REF || 'main' }}", DIR: panel, FULL: "" }
         run: |
           set -euo pipefail
           b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
@@ -139,8 +165,10 @@ jobs:
           git fetch -q --no-tags ${depth:-} origin "$REF"
           git checkout -q --detach FETCH_HEAD
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.gate.outputs.on == 'true'
         with: { node-version-file: panel/.nvmrc }
       - working-directory: panel
+        if: steps.gate.outputs.on == 'true'
         run: |
           npm ci --ignore-scripts
           shasum -a 256 -c tests/acceptance/.lock
@@ -433,7 +461,32 @@ jobs:
     # workbench release cannot break existing projects (migration check). Outputs are asserted.
     runs-on: ubuntu-latest
     steps:
+      - name: Is this check turned on? (FR-021, repository variable HEALTH_CHECK_REPO)
+        id: gate
+        shell: bash
+        env: { TOKEN: "${{ github.token }}", CHECK: migration, WHAT: "the health-check repository", VAR: HEALTH_CHECK_REPO, REPO: "${{ vars.HEALTH_CHECK_REPO }}", REF: "" }
+        run: |
+          set -euo pipefail
+          if [ -z "$REPO" ]; then
+            echo "::notice::Cross-repository check \"$CHECK\" did not run: no access to $WHAT is configured. To turn it on, add the repository variable $VAR (owner/name) under Settings > Secrets and variables > Actions > Variables."
+            echo "on=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The value comes only through env and is checked before use; it is never written into a script.
+          if ! [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::The repository variable $VAR must have the form owner/name (for example octo-org/repo-name). Fix it, or delete it to turn this check off."
+            exit 1
+          fi
+          case "$REF" in -*|*[[:space:]]*) echo "::error::The repository variable VAIVA_PANEL_REF must be a branch, tag or commit name."; exit 1 ;; esac
+          b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          if ! git -C / ls-remote "$GITHUB_SERVER_URL/$REPO.git" HEAD > /dev/null; then
+            echo "::error::The repository variable $VAR names $REPO, but this workflow has no read access to it: its built-in token can read only this repository. Make $REPO readable by this workflow, or remove the variable $VAR to turn this check off."
+            exit 1
+          fi
+          echo "on=true" >> "$GITHUB_OUTPUT"
       - name: Check out this repository (SHA-256 objects, credentials not persisted)
+        if: steps.gate.outputs.on == 'true'
         shell: bash
         env: { TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.sha }}", DIR: ".", FULL: "" }
         run: |
@@ -448,8 +501,9 @@ jobs:
           git fetch -q --no-tags ${depth:-} origin "$REF"
           git checkout -q --detach FETCH_HEAD
       - name: Check out the health-check repository (object format read from the remote)
+        if: steps.gate.outputs.on == 'true'
         shell: bash
-        env: { TOKEN: "${{ github.token }}", REPO: "${{ vars.HEALTH_CHECK_REPO || 'andresaavik5/health-check' }}", REF: HEAD, DIR: health-check-copy, FULL: "" }
+        env: { TOKEN: "${{ github.token }}", REPO: "${{ vars.HEALTH_CHECK_REPO }}", REF: HEAD, DIR: health-check-copy, FULL: "" }
         run: |
           set -euo pipefail
           b64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
@@ -462,8 +516,10 @@ jobs:
           git fetch -q --no-tags ${depth:-} origin "$REF"
           git checkout -q --detach FETCH_HEAD
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.gate.outputs.on == 'true'
         with: { node-version: "26" }
       - name: Migration check on health-check
+        if: steps.gate.outputs.on == 'true'
         run: |
           node bin/vaiva verify-trail --dir health-check-copy/.factory | tee trail.json
           jq -e '.ok == true' trail.json

@@ -1,6 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+- Cross-repository CI checks are opt-in (terk-claude-plugin v9, human 8ED022FD): `migration` runs only when the
+  repository variable `HEALTH_CHECK_REPO` is set and `workbench-acceptance` only when `VAIVA_PANEL_REPO` is set. Without
+  the variable the job passes and the run shows a notice that the check did not run; a value that is not
+  `owner/name`, or a repository the workflow cannot read, fails the job with a plain error. The hard-coded repository
+  names are gone, and no credential was added (docs/UPGRADES.md, "Cross-repository checks").
+- Renovate looks up the Windows CI job's jq through the nuget datasource on the Chocolatey community feed, because it
+  has no chocolatey datasource ("Unknown datasource").
 - No UI review without a web interface (terk-claude-plugin v8, human C6B3DAE6 and 3653F553): when `state.json` and
   `SIGNOFF.json` say `web: false`, the prototype hash is `none` and the orchestrator's "Prototype skipped" decision
   exists, the orchestrator does not spawn `ui-reviewer`. It records a "UI review skipped" decision and writes a fixed

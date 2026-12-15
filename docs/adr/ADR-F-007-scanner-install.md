@@ -148,6 +148,7 @@ how the hashes reach scanners.json (SEC-009), and how the stage 4a message point
   GitHub is retiring its Intel images, so the job stays on `macos-15`. A self-hosted Mac is excluded (NFR-010).
 
 ### Known CI gaps, unchanged
-`migration` and `workbench-acceptance` fail when they check out the health-check and panel repositories
-(`HEALTH_CHECK_REPO`, `VAIVA_PANEL_REPO`). These are CI setup gaps outside this project, and this round leaves
-them as they are.
+From requirements v9 the cross-repository jobs `migration` and `workbench-acceptance` are opt-in (FR-021): each runs
+only when its repository variable (`HEALTH_CHECK_REPO`, `VAIVA_PANEL_REPO`) is set, and otherwise the run shows a
+notice that the check did not run. See "Cross-repository checks" in `docs/UPGRADES.md` for how to turn them on and
+what that needs.

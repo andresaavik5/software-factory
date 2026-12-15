@@ -15,7 +15,7 @@ quarter, and whenever Renovate opens a `major-upgrade` PR.
 | Python for semgrep (plugin scanner install, terk-claude-plugin FR-017 AC-4, NFR-005) | `tools/build-plugin/plugin/scripts/minimum-versions` (`PYTHON_VERSION`, `MIN_PYTHON`) | Python 3.15 offered; any Python from 3.11 accepted | **2031-10** (Python 3.15 end of security support) | Renovate PR (python-version), never auto-merged. Move `PYTHON_VERSION` to the next Python line before 2031-10; raise `MIN_PYTHON` when a line leaves security support (3.11: 2027-10) |
 | Python for semgrep on Intel Macs (FR-017 AC-10, NFR-005, human FEC21954) | `tools/security-scan/scanners.json` `scanners.semgrep.platform_exceptions.darwin-x64.python`, next to the exception | Python 3.14 offered; 3.11 to 3.14 accepted (semgrep 1.182.0 has wheels up to Python 3.14) | **2030-10** (Python 3.14 end of security support) | Not moved by Renovate. Ends with the Intel Mac exception (below); if the exception is still there in 2030-07, decide in a pull request |
 | Static scanners for plugin users (semgrep, gitleaks, trivy) | `tools/security-scan/scanners.json` (versions and the release archive SHA-256 per platform) | 1.189.0 (Intel Macs: 1.182.0, see below), 8.30.1, 0.77.0 | Rolling | Renovate group `security-scanners`, at most monthly (NFR-001). `.github/workflows/scanner-hashes.yml` fills in the hashes on the same branch (SEC-009); the macOS, Intel macOS and Windows scanner-install jobs must pass. Users re-install with one consent in `/factory-preflight` |
-| jq for the Windows CI job (only when the runner image lacks it) | `.github/workflows/ci.yml` `JQ_WINDOWS_VERSION` | 1.8.2 | Rolling | Renovate (chocolatey) PR |
+| jq for the Windows CI job (only when the runner image lacks it) | `.github/workflows/ci.yml` `JQ_WINDOWS_VERSION` | 1.8.2 | Rolling | Renovate PR. Renovate cannot read Chocolatey directly, so it looks jq up through the nuget datasource on the Chocolatey community feed (`https://community.chocolatey.org/api/v2/`, a NuGet v2 feed), the same feed `choco install` uses (FR-019 AC-11). A repackaged version with a fourth number (for example 1.8.2.20260101) works as it is |
 
 ## Renovate must run (terk-claude-plugin FR-019 AC-9, NFR-001)
 Every pin in this file is moved by Renovate. Until 2026-12 Renovate had never run on the repository, so the pins
@@ -27,6 +27,31 @@ The weekly workflow `.github/workflows/weekly.yml` (job `renovate`) checks this 
 `GITHUB_TOKEN` (`issues: read`): it passes only when an open "Dependency Dashboard" issue by `renovate[bot]` was
 updated in the last 14 days. When it fails, Renovate is not running: check that the GitHub App is still installed
 and has access to the repository, that the Dependency Dashboard issue is open, and the app's log on the dashboard.
+
+## Cross-repository checks are off until you turn them on (terk-claude-plugin FR-021)
+Two jobs in `.github/workflows/ci.yml` test this repository against another private repository. Each runs only when
+its repository variable names that repository:
+
+| Check (job) | What it tests | Variable that turns it on |
+|---|---|---|
+| `migration` | The factory commands (verify-trail, readiness, inventory) on a copy of the health-check project | `HEALTH_CHECK_REPO` |
+| `workbench-acceptance` | The panel repository's locked workbench acceptance tests against this checkout | `VAIVA_PANEL_REPO` (and optionally `VAIVA_PANEL_REF`, default `main`) |
+
+To turn a check on in the browser: open the repository on GitHub, go to Settings > Secrets and variables > Actions,
+open the Variables tab, choose "New repository variable" and enter the variable name and the repository as
+`owner/name`. To turn it off, delete the variable. The workflow file does not change either way.
+
+While a variable is not set, the job passes without doing anything and the run's summary page shows a notice that
+the check did not run. A value that is not `owner/name` fails the job with an error that names the variable.
+
+The workflow's own token (`github.token`) cannot read another private repository. A check turned on today therefore
+fails, with an error that names the variable and the repository, until that repository is readable by this workflow
+(for example a public repository, or one moved to where CI has access). No token, deploy key or GitHub App for this is
+set up (A-55).
+
+The `migration` check is the migration test of vaiva FR-057 AC-3. While `HEALTH_CHECK_REPO` is not set, the migration
+check does not run, so vaiva FR-057 AC-3 is not met on GitHub, and every run says so in its notice (A-57). Neither
+check is a release gate or a required check.
 
 ## The semgrep Intel Mac exception (terk-claude-plugin FR-017 AC-9 to AC-15, human FEC21954, 087397E1; ADR-F-009)
 semgrep publishes no macOS Intel (x86_64) wheel after 1.182.0. `tools/security-scan/scanners.json` therefore holds one
