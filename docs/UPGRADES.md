@@ -50,8 +50,11 @@ fails, with an error that names the variable and the repository, until that repo
 set up (A-55).
 
 The `migration` check is the migration test of vaiva FR-057 AC-3. While `HEALTH_CHECK_REPO` is not set, the migration
-check does not run, so vaiva FR-057 AC-3 is not met on GitHub, and every run says so in its notice (A-57). Neither
-check is a release gate or a required check.
+check does not run, so vaiva FR-057 AC-3 is not met on GitHub, and every run says so in its notice (A-57).
+
+Neither check holds back the plugin release, and neither is a required check. The workbench images and the kit are built
+and released only when `workbench-acceptance` really ran and passed. While `VAIVA_PANEL_REPO` is not set, the jobs
+`images`, `lock-writeback` and `release` are therefore skipped (FR-021 AC-8, AC-9).
 
 ## The semgrep Intel Mac exception (terk-claude-plugin FR-017 AC-9 to AC-15, human FEC21954, 087397E1; ADR-F-009)
 semgrep publishes no macOS Intel (x86_64) wheel after 1.182.0. `tools/security-scan/scanners.json` therefore holds one
@@ -73,9 +76,10 @@ Change both copies of scanners.json (they must stay equal) and the plugin README
 
 ## How an upgrade lands
 1. Renovate opens the PR: base images and the proxy digest, the Claude Code version and the scanner versions.
-2. Factory CI runs the unit tests, the locked workbench acceptance tests, SAST and the kit build. On main it
-   rebuilds, scans and signs the workbench images, writes the digests back and tags a patch release
-   (ADR-F-003).
+2. Factory CI runs the unit tests, SAST and the kit build. Only while the `workbench-acceptance` check is on
+   (`VAIVA_PANEL_REPO`, see "Cross-repository checks" above), it also runs the locked workbench acceptance tests and,
+   once they pass on main, rebuilds, scans and signs the workbench images, writes the digests back and tags a patch
+   release (ADR-F-003). While the check is off, none of this happens.
 3. Engineers see `warn release-current` in `bin/vaiva doctor` and check out the new tag. The CI
    `sandbox-smoke` job has already run both profiles under real podman.
 

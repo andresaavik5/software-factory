@@ -107,17 +107,21 @@ jobs:
         run: node tools/build-plugin/desktop-gate.mjs --published published-release
 
   workbench-acceptance:
-    # The locked workbench acceptance tests live in the panel repository and run against this checkout.
+    # The locked workbench acceptance tests live in the panel repository and run against this checkout. While the
+    # check is off this job passes without testing anything, so it says through an output that the tests really ran
+    # and passed; `images` and `release` run only on that output (terk-claude-plugin FR-021 AC-8, AC-9).
     runs-on: ubuntu-latest
+    outputs:
+      tests_passed: ${{ steps.tests.outputs.passed }}
     steps:
       - name: Is this check turned on? (FR-021, repository variable VAIVA_PANEL_REPO)
         id: gate
         shell: bash
-        env: { TOKEN: "${{ github.token }}", CHECK: workbench-acceptance, WHAT: "the panel repository", VAR: VAIVA_PANEL_REPO, REPO: "${{ vars.VAIVA_PANEL_REPO }}", REF: "${{ vars.VAIVA_PANEL_REF || 'main' }}" }
+        env: { TOKEN: "${{ github.token }}", CHECK: workbench-acceptance, WHAT: "the panel repository", VAR: VAIVA_PANEL_REPO, OFF_NOTE: "While it is off, the workbench images and the kit are not built or released.", REPO: "${{ vars.VAIVA_PANEL_REPO }}", REF: "${{ vars.VAIVA_PANEL_REF || 'main' }}" }
         run: |
           set -euo pipefail
           if [ -z "$REPO" ]; then
-            echo "::notice::Cross-repository check \"$CHECK\" did not run: no access to $WHAT is configured. To turn it on, add the repository variable $VAR (owner/name) under Settings > Secrets and variables > Actions > Variables."
+            echo "::notice::Cross-repository check \"$CHECK\" did not run: no access to $WHAT is configured. To turn it on, add the repository variable $VAR (owner/name) under Settings > Secrets and variables > Actions > Variables.${OFF_NOTE:+ $OFF_NOTE}"
             echo "on=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -167,12 +171,14 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.gate.outputs.on == 'true'
         with: { node-version-file: panel/.nvmrc }
-      - working-directory: panel
+      - id: tests
+        working-directory: panel
         if: steps.gate.outputs.on == 'true'
         run: |
           npm ci --ignore-scripts
           shasum -a 256 -c tests/acceptance/.lock
           npm run test:acceptance:workbench
+          echo "passed=true" >> "$GITHUB_OUTPUT"
         env: { VAIVA_FACTORY_DIR: "${{ github.workspace }}/factory" }
 
   scanner-changes:
@@ -180,7 +186,9 @@ jobs:
     # the preflight? Pull requests and other branches compare with their merge base on main. A push to main compares
     # with the commit the last plugin release was built from (iteration 10, gate 9 ARCH-1): a scanner change whose
     # macOS install never ran (no hosted runner, so the job was cancelled and nothing was released) still counts on
-    # every later push until a release goes out. Any doubt (no base, no release yet, a new branch, an unknown
+    # every later push until a release goes out. A release approved without the
+    # Apple silicon check says so in its commit message and is passed over here, so the check stays due until it
+    # has passed (FR-022 AC-6). Any doubt (no base, no release yet, a new branch, an unknown
     # commit) answers "true", so the install runs.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -209,7 +217,8 @@ jobs:
           set -euo pipefail
           if [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
             # The plugin release script ends every release commit message with "Built by <script> from <commit>.".
-            base="$( (git log -1 --format=%B refs/remotes/origin/plugin-release 2>/dev/null || true) | sed -n 's/^Built by tools\/build-plugin\/release\.mjs from \([0-9a-f]*\)\.$/\1/p' | head -n1)"
+            # The --grep text is UNTESTED in release.mjs: the newest release commit without it is the base.
+            base="$( (git log -1 --first-parent --invert-grep --fixed-strings --grep='not tested on an Apple silicon Mac' --format=%B refs/remotes/origin/plugin-release 2>/dev/null || true) | sed -n 's/^Built by tools\/build-plugin\/release\.mjs from \([0-9a-f]*\)\.$/\1/p' | head -n1)"
           else
             base="$(git merge-base refs/remotes/origin/main HEAD 2>/dev/null || true)"
           fi
@@ -226,7 +235,8 @@ jobs:
     # of type hosted", capacity constraints); it then ends cancelled with no steps. timeout-minutes counts only from
     # the start, so it cannot shorten that wait. A cancelled job is never a success: the pull request check stays
     # red, plugin-release does not run, and scanner-changes keeps answering "true" on later pushes to main until a
-    # release goes out. The fix is "Re-run failed jobs" on that run (ADR-F-007, "When the macOS job gets no runner").
+    # release goes out. The maintainer then re-runs the job or approves the release without it (FR-022: mac-approval-offer,
+    # mac-approval; ADR-F-007, "When the macOS job gets no runner").
     needs: [scanner-changes]
     if: needs.scanner-changes.outputs.changed == 'true'
     runs-on: macos-15
@@ -468,7 +478,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$REPO" ]; then
-            echo "::notice::Cross-repository check \"$CHECK\" did not run: no access to $WHAT is configured. To turn it on, add the repository variable $VAR (owner/name) under Settings > Secrets and variables > Actions > Variables."
+            echo "::notice::Cross-repository check \"$CHECK\" did not run: no access to $WHAT is configured. To turn it on, add the repository variable $VAR (owner/name) under Settings > Secrets and variables > Actions > Variables.${OFF_NOTE:+ $OFF_NOTE}"
             echo "on=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -530,9 +540,10 @@ jobs:
   images:
     # ARCH-2/ARCH-3, SMB-SUP-1, SMB-DEP-4, ADR-F-003: build, scan, SBOM and sign the workbench images in
     # the one authoritative registry (registry.riigipilv.ee/vaiva, the registry the locks reference), then
-    # hand the digests to lock-writeback. Runs on main only; a merged write-back does not rebuild.
+    # hand the digests to lock-writeback. Runs on main only; a merged write-back does not rebuild. Only after the
+    # workbench acceptance tests really ran and passed (terk-claude-plugin FR-021 AC-8, AC-9).
     needs: [checks, workbench-acceptance]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'chore(lock)')
+    if: needs.workbench-acceptance.outputs.tests_passed == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'chore(lock)')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -677,9 +688,10 @@ jobs:
   release:
     # On a release tag: no placeholder may remain, every locked workbench image must carry a valid
     # signature from this repository's CI, and the assembled kit is published to the kit-release branch
-    # (the DEVELOPER-GUIDE install source, ARCH-5).
+    # (the DEVELOPER-GUIDE install source, ARCH-5). Only after the workbench acceptance tests really ran and passed
+    # (terk-claude-plugin FR-021 AC-8, AC-9).
     needs: [checks, workbench-acceptance]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: needs.workbench-acceptance.outputs.tests_passed == 'true' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions: { contents: read }
     steps:
@@ -722,6 +734,70 @@ jobs:
           node tools/build-kit/release.mjs --repo . --branch kit-release --message "vaiva-dev kit for ${GITHUB_REF_NAME}"
           git push origin kit-release
 
+  mac-approval-offer:
+    # terk-claude-plugin FR-022 AC-1, AC-3, AC-4 (human 8F5F067C, ADR-F-007): the Apple silicon scanner install is due and
+    # ended cancelled, and everything else plugin-release needs is fine. Before anyone is asked, this job confirms with
+    # GitHub's API that the job had no machine in any attempt of this run (a check that ran and failed cannot be
+    # approved away after a re-run that gets no machine) and that the approval environment has a required reviewer:
+    # GitHub creates a missing environment by itself, without one. Any doubt fails the job, and nothing is published.
+    needs: [checks, windows, scanner-changes, scanner-install-macos, scanner-install-macos-intel]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.checks.result == 'success' && needs.windows.result == 'success' && needs.scanner-changes.result == 'success' && needs.scanner-changes.outputs.changed == 'true' && needs.scanner-install-macos.result == 'cancelled' && needs.scanner-install-macos-intel.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { actions: read }
+    outputs:
+      no_machine: ${{ steps.confirm.outputs.no_machine }}
+    steps:
+      - name: Confirm that the Mac check got no machine and that the approval is set up
+        id: confirm
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}", ENVIRONMENT: release-without-mac-check }
+        run: |
+          set -euo pipefail
+          stop() { echo "::error::Nothing is published, and no approval is asked for: $1"; exit 1; }
+          jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs"
+          q='.jobs[] | select(.name == "scanner-install-macos") | if (.conclusion == "cancelled" or .conclusion == "skipped") and has("runner_id") and has("steps") and (.runner_id // 0) == 0 and (.runner_name // "") == "" and (.steps | length) == 0 then "none" else "machine" end'
+          { now="$(gh api --paginate "$jobs?per_page=100" -q "$q")" && all="$(gh api --paginate "$jobs?filter=all&per_page=100" -q "$q")"; } ||
+            stop "GitHub did not say whether scanner-install-macos got a machine, so this cannot be confirmed. Choose Re-run failed jobs to try again."
+          [ -n "$now" ] && [ -n "$all" ] || stop "scanner-install-macos is not in GitHub's job list, so it cannot be confirmed that it got no machine. Choose Re-run failed jobs to try again."
+          case "$now $all" in *machine*) stop "scanner-install-macos got a machine in this run and did not pass, and only a check that never got one can be approved. Re-run the job until it passes, or fix the cause in a new commit." ;; esac
+          reviewers="$(gh api "repos/$GITHUB_REPOSITORY/environments/$ENVIRONMENT" -q '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]? | select(.type == "User") | .reviewer.login] | join(" ")')" || reviewers=""
+          [ -n "$reviewers" ] || stop "the environment $ENVIRONMENT does not exist or has no required reviewer, or GitHub did not answer. Set it up once under Settings > Environments (docs/adr/ADR-F-007-scanner-install.md, When the macOS job gets no runner), or choose Re-run failed jobs to try the check again."
+          text="This plugin release waits for an answer. Its scanner install was not tested on an Apple silicon Mac, because GitHub had no machine for the job scanner-install-macos. To publish it anyway, choose Review deployments, tick $ENVIRONMENT and choose Approve and deploy; the release then says that it was not tested. The alternative is to re-run the job: choose Re-run failed jobs, and if GitHub does not offer that while this run waits, choose Reject under Review deployments first. Nothing is published without an approval."
+          echo "::warning::$text"
+          echo "$text" >> "$GITHUB_STEP_SUMMARY"
+          echo "no_machine=true" >> "$GITHUB_OUTPUT"
+
+  mac-approval:
+    # terk-claude-plugin FR-022 AC-2, AC-4: GitHub holds this job until a required reviewer of the environment answers in
+    # the browser; a rejection fails it. It then reads this run's review history, because a job can also start without
+    # an approval (reviewers removed meanwhile, or an administrator's bypass). The history is per run, and a run has
+    # one commit, so the approval counts for nothing else.
+    name: Approve the release without the Apple silicon Mac check
+    needs: [mac-approval-offer]
+    if: ${{ !cancelled() && needs.mac-approval-offer.result == 'success' && needs.mac-approval-offer.outputs.no_machine == 'true' }}
+    runs-on: ubuntu-latest
+    environment: release-without-mac-check
+    timeout-minutes: 10
+    permissions: { actions: read }
+    outputs:
+      approved: ${{ steps.approval.outputs.approved }}
+    steps:
+      - name: Confirm that a required reviewer approved this run
+        id: approval
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}", ENVIRONMENT: release-without-mac-check }
+        run: |
+          set -euo pipefail
+          stop() { echo "::error::Nothing is published: $1 Choose Re-run failed jobs to try again."; exit 1; }
+          { reviewers="$(gh api "repos/$GITHUB_REPOSITORY/environments/$ENVIRONMENT" -q '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]? | select(.type == "User") | .reviewer.login]')" &&
+            reviews="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals")"; } ||
+            stop "GitHub did not say who approved this run, so the approval cannot be confirmed."
+          by="$(jq -r --arg env "$ENVIRONMENT" --argjson who "$reviewers" '[.[] | select(.state == "approved" and any(.environments[]?; .name == $env)) | .user.login | select(. as $u | $who | index($u))] | first // empty' <<<"$reviews")"
+          [ -n "$by" ] || stop "this run was not approved by a required reviewer of the environment $ENVIRONMENT."
+          echo "::notice::$by approved this plugin release without the Apple silicon Mac check (run $GITHUB_RUN_ID, commit $GITHUB_SHA)."
+          echo "approved=true" >> "$GITHUB_OUTPUT"
+
   plugin-release:
     # terk-claude-plugin FR-009 AC-3/AC-4, FR-011, NFR-001, SEC-006, ADR-F-005: every merge to main rebuilds the
     # software-factory plugin. If a packaged file changed, release.mjs commits the tree (with its CycloneDX SBOM,
@@ -740,8 +816,9 @@ jobs:
     # install that fails on macOS (scanner-install-macos) or Windows (windows). Gate 8 ARCH-2: the macOS install
     # may be skipped only when scanner-changes ran and found no scanner change; any other skip or failure stops it.
     # v7 (FR-017 AC-14): the same holds for the Intel Mac install (scanner-install-macos-intel).
-    needs: [checks, windows, scanner-changes, scanner-install-macos, scanner-install-macos-intel]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.checks.result == 'success' && needs.windows.result == 'success' && needs.scanner-changes.result == 'success' && (needs.scanner-install-macos.result == 'success' || (needs.scanner-install-macos.result == 'skipped' && needs.scanner-changes.outputs.changed == 'false')) && (needs.scanner-install-macos-intel.result == 'success' || (needs.scanner-install-macos-intel.result == 'skipped' && needs.scanner-changes.outputs.changed == 'false')) }}
+    # v10 (FR-022): one exception, a macOS install that got no machine and whose release mac-approval confirmed.
+    needs: [checks, windows, scanner-changes, scanner-install-macos, scanner-install-macos-intel, mac-approval]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.checks.result == 'success' && needs.windows.result == 'success' && needs.scanner-changes.result == 'success' && (needs.scanner-install-macos.result == 'success' || (needs.scanner-install-macos.result == 'skipped' && needs.scanner-changes.outputs.changed == 'false') || (needs.scanner-install-macos.result == 'cancelled' && needs.mac-approval.result == 'success' && needs.mac-approval.outputs.approved == 'true')) && (needs.scanner-install-macos-intel.result == 'success' || (needs.scanner-install-macos-intel.result == 'skipped' && needs.scanner-changes.outputs.changed == 'false')) }}
     runs-on: ubuntu-latest
     environment: plugin-release
     timeout-minutes: 20
@@ -785,6 +862,7 @@ jobs:
         env:
           RELEASE_DEPLOY_KEY: ${{ secrets.PLUGIN_RELEASE_DEPLOY_KEY }}
           TOKEN: ${{ github.token }}
+          MAC_CHECK: ${{ needs.scanner-install-macos.result }}
           # github.com's published ED25519 host key (SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU).
           GITHUB_HOST_KEY: "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
         run: |
@@ -800,19 +878,26 @@ jobs:
           else
             echo "no plugin-release branch on origin yet: first release"
           fi
-          node tools/build-plugin/release.mjs --repo . --branch plugin-release --sign > release.json
+          # FR-022 AC-6: a release without a passed Apple silicon check says so in its signed commit and tag.
+          untested=""
+          case "$MAC_CHECK" in success | skipped) ;; *) untested="--untested-apple-silicon $GITHUB_RUN_ID" ;; esac
+          node tools/build-plugin/release.mjs --repo . --branch plugin-release --sign $untested > release.json
           cat release.json
-          if jq -e '.changed == true' release.json >/dev/null; then
-            tag="$(jq -er .tag release.json)"
+          # recorded: no new version or tag, only a signed commit that says the check has now passed (FR-022 AC-6).
+          if jq -e '.changed == true or .recorded == true' release.json >/dev/null; then
+            tag=""
             git verify-commit plugin-release
-            git verify-tag "$tag"
+            if jq -e '.changed == true' release.json >/dev/null; then
+              tag="$(jq -er .tag release.json)"
+              git verify-tag "$tag"
+            fi
             [[ -n "$RELEASE_DEPLOY_KEY" ]] || { echo "::error::the plugin-release environment has no PLUGIN_RELEASE_DEPLOY_KEY secret (ADR-F-005 admin setup)"; exit 1; }
             k="$RUNNER_TEMP/release-ssh"
             install -d -m 700 "$k"
             printf '%s\n' "$RELEASE_DEPLOY_KEY" > "$k/key"; chmod 600 "$k/key"
             printf '%s\n' "$GITHUB_HOST_KEY" > "$k/known_hosts"
             export GIT_SSH_COMMAND="ssh -i $k/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$k/known_hosts"
-            git push --atomic "git@github.com:${GITHUB_REPOSITORY}.git" plugin-release "refs/tags/software-factory-v${tag#software-factory-v}"
+            git push --atomic "git@github.com:${GITHUB_REPOSITORY}.git" plugin-release ${tag:+"refs/tags/software-factory-v${tag#software-factory-v}"}
             rm -rf "$k"
           else
             jq -e '.changed == false' release.json >/dev/null
@@ -856,7 +941,7 @@ jobs:
     # with this job's GITHUB_TOKEN (actions: read, checks: read) and curl, and fails if any of them has a Node.js 20
     # deprecation notice ("Node.js 20 is deprecated", "target Node.js 20"). Every action in the workflows runs on
     # Node.js 24 or is composite (FR-019 AC-1). A scanner-hashes run that is still running is not searched.
-    needs: [checks, workbench-acceptance, scanner-changes, scanner-install-macos, scanner-install-macos-intel, windows, migration, images, lock-writeback, tag-patch, release, plugin-release, sandbox-smoke]
+    needs: [checks, workbench-acceptance, scanner-changes, scanner-install-macos, scanner-install-macos-intel, windows, migration, images, lock-writeback, tag-patch, release, mac-approval-offer, mac-approval, plugin-release, sandbox-smoke]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

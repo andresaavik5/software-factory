@@ -16,8 +16,12 @@
 // - No release needs a Windows record (v6, FR-009 AC-5, human E242D3B3, ADR-F-008): a passed Windows record only ends
 //   the "untested" status of Windows (FR-018 AC-6, build.mjs) and never counts for the minor-line rule.
 // - --sign signs the commit and the tag with the git signing configuration in effect (CI: gitsign).
-// Usage: node tools/build-plugin/release.mjs [--repo .] [--branch plugin-release] [--sign]
-// The last stdout line is JSON: {"branch", "commit", "version", "changed", "tag"}.
+// - --untested-apple-silicon <factory-ci run ID> (terk-claude-plugin FR-022, ADR-F-007): the maintainer approved this
+//   release although scanner-install-macos got no machine. The commit and the tag then say so (UNTESTED), and
+//   scanner-changes in ci.yml keeps the check due until a later commit on the branch does not say it. If the check
+//   passes when no packaged file changed, that later commit has the same tree, no new version and no tag.
+// Usage: node tools/build-plugin/release.mjs [--repo .] [--branch plugin-release] [--sign] [--untested-apple-silicon <run ID>]
+// The last stdout line is JSON: {"branch", "commit", "version", "changed", "tag"}, and "recorded": true for the last case.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,6 +31,8 @@ import { buildPlugin, CHECKS_DIR, ROOT, sourceVersion, supportedClaudeCode } fro
 
 export const RELEASE_BRANCH = 'plugin-release';
 export const TAG_PREFIX = 'software-factory-v';
+/** FR-022 AC-6: marks a release made without the Apple silicon check. ci.yml (scanner-changes) greps for this text. */
+export const UNTESTED = 'not tested on an Apple silicon Mac';
 export { CHECKS_DIR };
 // Where a release tree records the Claude Code version it supports (written by build.mjs for the preflight).
 const CC_FILE = 'scripts/claude-code-version';
@@ -110,7 +116,8 @@ export function desktopGateProblem(root, publishedCC) {
   return publishedCC && minorLine(cc) === minorLine(publishedCC) ? null : desktopCheckProblem(root, cc, 'macos');
 }
 
-export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = false } = {}) {
+export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = false, untestedRun = null } = {}) {
+  if (untestedRun !== null && !/^\d+$/.test(untestedRun)) throw new Error('--untested-apple-silicon needs the ID of the factory-ci run in which the release was approved');
   const work = mkdtempSync(join(tmpdir(), 'plugin-release-'));
   const index = join(work, 'index');
   const env = { ...process.env, GIT_INDEX_FILE: index, GIT_CONFIG_NOSYSTEM: '1' };
@@ -141,7 +148,24 @@ export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = fal
     }
     let version = baseVersion(published, sourceVersion());
     let tree = treeFor(version);
-    if (parent && g(['rev-parse', `${parent}^{tree}`]) === tree) return { branch, commit: parent, version, changed: false, tag: null };
+    const source = tryG(['rev-parse', 'HEAD'], ROOT) || 'unknown';
+    const builtBy = `Built by tools/build-plugin/release.mjs from ${source}.`;
+    const commitTree = (message) => g(['commit-tree', tree, ...(parent ? ['-p', parent] : []), ...(sign ? ['-S'] : []), '-m', message]);
+    const moveBranch = (commit) => g(['update-ref', `refs/heads/${branch}`, commit, ...(parent ? [parent] : [])]);
+    const last = parent ? g(['log', '-1', '--format=%B', parent]) : '';
+    if (parent && g(['rev-parse', `${parent}^{tree}`]) === tree) {
+      if (untestedRun || !last.includes(UNTESTED)) return { branch, commit: parent, version, changed: false, tag: null };
+      // FR-022 AC-6: the last release is untested on Apple silicon and the check has passed since. An unchanged plugin
+      // is not republished (FR-011 AC-1), so a commit with the same tree records it and the check is no longer due.
+      const commit = commitTree(`software-factory plugin ${version}: Apple silicon scanner install check passed\n\nNo plugin file changed, so this is not a new version. The check has passed for the scanner files of this commit.\n\n${builtBy}`);
+      moveBranch(commit);
+      return { branch, commit, version, changed: false, tag: null, recorded: true };
+    }
+    // FR-022: an approval can come days later. It must not publish an older commit on top of a newer release.
+    const lastSource = last.match(/^Built by \S+ from ([0-9a-f]+)\.$/m)?.[1];
+    if (untestedRun && parent && (!lastSource || tryG(['merge-base', lastSource, 'HEAD'], ROOT) !== lastSource)) {
+      throw new Error(`release blocked, nothing published: the last release was built from ${lastSource ?? 'an unknown commit'}, which is not in this commit's history, so a newer commit may already be released; approve the newest run on main instead`);
+    }
     if (version === published) {
       version = bumpPatch(published);
       tree = treeFor(version);
@@ -155,13 +179,12 @@ export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = fal
     if (tryG(['rev-parse', '-q', '--verify', `refs/tags/${tag}`])) {
       throw new Error(`release blocked, nothing published: the tag ${tag} already exists, and a release never moves or deletes a tag; raise the version in tools/build-plugin/plugin/.claude-plugin/plugin.json and CHANGELOG.md`);
     }
-    const source = tryG(['rev-parse', 'HEAD'], ROOT) || 'unknown';
-    const message = `software-factory plugin ${version}\n\nBuilt by tools/build-plugin/release.mjs from ${source}.`;
-    const commit = g(['commit-tree', tree, ...(parent ? ['-p', parent] : []), ...(sign ? ['-S'] : []), '-m', message]);
+    const note = untestedRun ? `The scanner install of this version was ${UNTESTED}: GitHub had no machine for that check, and the maintainer approved the release without it in factory-ci run ${untestedRun} (FR-022).\n\n` : '';
+    const commit = commitTree(`software-factory plugin ${version}\n\n${note}${builtBy}`);
     // Tag first: if the branch update then fails, the next run stops at the existing tag instead of
     // publishing an untagged release.
-    g(['tag', '-a', ...(sign ? ['-s'] : []), '-m', `software-factory plugin ${version} (from ${source})`, tag, commit]);
-    g(['update-ref', `refs/heads/${branch}`, commit, ...(parent ? [parent] : [])]);
+    g(['tag', '-a', ...(sign ? ['-s'] : []), '-m', `software-factory plugin ${version} (from ${source})\n\n${note}`, tag, commit]);
+    moveBranch(commit);
     return { branch, commit, version, changed: true, tag };
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -174,7 +197,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     return i > 0 ? process.argv[i + 1] : undefined;
   };
   try {
-    const r = releasePlugin({ repo: resolve(arg('repo') ?? ROOT), branch: arg('branch') ?? RELEASE_BRANCH, sign: process.argv.includes('--sign') });
+    const r = releasePlugin({ repo: resolve(arg('repo') ?? ROOT), branch: arg('branch') ?? RELEASE_BRANCH, sign: process.argv.includes('--sign'), untestedRun: process.argv.includes('--untested-apple-silicon') ? String(arg('untested-apple-silicon')) : null });
     process.stdout.write(`${JSON.stringify(r)}\n`);
   } catch (e) {
     process.stderr.write(`${e.stderr ?? ''}${e.message}\n`);

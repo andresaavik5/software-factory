@@ -1,6 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+- The workbench images and the kit wait for a real test (terk-claude-plugin v10, human 1CC6D6BE): `images`,
+  `lock-writeback` and `release` run only when `workbench-acceptance` really ran the panel's tests and they passed. While
+  `VAIVA_PANEL_REPO` is not set they are skipped, and the notice says so.
+- The maintainer may approve a plugin release in the browser when GitHub has no Apple silicon Mac for the scanner
+  install check (human 8F5F067C). It needs the environment `release-without-mac-check` with a required reviewer, set up
+  once (ADR-F-007, "When the macOS job gets no runner"). The signed commit and tag of such a release say that it was
+  not tested, and the check stays due until it has passed. Releases with a passed check work as before.
 - Cross-repository CI checks are opt-in (terk-claude-plugin v9, human 8ED022FD): `migration` runs only when the
   repository variable `HEALTH_CHECK_REPO` is set and `workbench-acceptance` only when `VAIVA_PANEL_REPO` is set. Without
   the variable the job passes and the run shows a notice that the check did not run; a value that is not

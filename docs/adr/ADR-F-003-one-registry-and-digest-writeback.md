@@ -23,6 +23,10 @@ refusing a release while any placeholder remains.
   4. `release` (tag): the placeholder refusal, then `cosign verify` of every locked workbench image against
      this repository's CI identity, then the kit is published to `kit-release` (ADR-F-002).
   - Write-back commits do not rebuild images, so there is no loop.
+  - *(terk-claude-plugin v10, FR-021 AC-8 and AC-9, human 1CC6D6BE)* The images are built, and the patch release and the
+    kit follow, only while the `workbench-acceptance` check is on (repository variable `VAIVA_PANEL_REPO`) and its tests
+    ran and passed. The job says so through its output `tests_passed`; without it `images`, `lock-writeback` and
+    `release` are skipped. See "Cross-repository checks" in `docs/UPGRADES.md`.
 - **One writer per digest.** CI owns the workbench image digests. Renovate owns the base images in the
   Dockerfiles and the install-proxy image `images.proxy`. That is the distroless Node image the panel
   also uses; the proxy runs in it for every profile (ARCH-4).

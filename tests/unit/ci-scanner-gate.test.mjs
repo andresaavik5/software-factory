@@ -227,7 +227,7 @@ describe("plugin-release and the conditional macOS scanner install (gate 8 ARCH-
 
   test("plugin-release needs every gate job, runs only on a push to main, and accepts a skipped macOS install only when nothing changed", () => {
     const p = job("plugin-release");
-    assert.match(p, /needs: \[checks, windows, scanner-changes, scanner-install-macos, scanner-install-macos-intel\]/);
+    assert.match(p, /needs: \[checks, windows, scanner-changes, scanner-install-macos, scanner-install-macos-intel, mac-approval\]/);
     const cond = p.match(/\n {4}if: (.*)\n/)[1];
     for (const need of [
       "!cancelled()",
@@ -236,7 +236,7 @@ describe("plugin-release and the conditional macOS scanner install (gate 8 ARCH-
       "needs.checks.result == 'success'",
       "needs.windows.result == 'success'",
       "needs.scanner-changes.result == 'success'",
-      "(needs.scanner-install-macos.result == 'success' || (needs.scanner-install-macos.result == 'skipped' && needs.scanner-changes.outputs.changed == 'false'))",
+      "(needs.scanner-install-macos.result == 'success' || (needs.scanner-install-macos.result == 'skipped' && needs.scanner-changes.outputs.changed == 'false') || (needs.scanner-install-macos.result == 'cancelled' && needs.mac-approval.result == 'success' && needs.mac-approval.outputs.approved == 'true'))",
       // v7 (terk-claude-plugin FR-017 AC-14): the Intel Mac install gates the release the same way.
       "(needs.scanner-install-macos-intel.result == 'success' || (needs.scanner-install-macos-intel.result == 'skipped' && needs.scanner-changes.outputs.changed == 'false'))",
     ]) {
