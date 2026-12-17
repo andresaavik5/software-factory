@@ -125,17 +125,51 @@ how the hashes reach scanners.json (SEC-009), and how the stage 4a message point
   repository is public, so billing or a spending limit cannot hold the job back.
 - **What the repository now guarantees.**
   - A cancelled job is never a success. On a pull request its check is red. On a push to main `plugin-release`
-    does not run, because it accepts the macOS install only as `success`, or as `skipped` when `scanner-changes`
-    reported no change.
+    accepts the macOS install only as `success`, as `skipped` when `scanner-changes` reported no change, or, from
+    v10, as cancelled without a machine when the maintainer approved the release (FR-022, below).
   - A missed install can no longer turn green later (gate 9 ARCH-1). On a push to main, `scanner-changes` now
     compares with the commit the last plugin release was built from (`Built by tools/build-plugin/release.mjs from
     <commit>.` in the release commit), not with the commit before the push. A scanner change whose macOS install
     never ran keeps answering "true" on every later push until a release built after it goes out. No release yet,
     or a release commit that names no commit, also answers "true".
   - No job is marked `continue-on-error` and none has a fallback runner, so the install cannot pass without running.
-- **What the human does when it happens.** Open the run and choose "Re-run failed jobs". That queues the macOS job
-  again and, on main, `plugin-release` after it. If it keeps failing, check githubstatus.com (Actions) for macOS
-  incidents.
+- **What the maintainer does when it happens on `main` (FR-022, human 8F5F067C).** Open the run on GitHub. If everything
+  else the release needs is fine, the run waits and shows "Review deployments". There are two choices:
+  1. **Re-run the job.** Choose "Re-run failed jobs". If GitHub does not offer that while the run waits, choose "Review
+     deployments", tick `release-without-mac-check` and choose "Reject" first. The re-run queues the macOS job again
+     and the release after it. If it keeps failing, check githubstatus.com (Actions) for macOS incidents.
+  2. **Approve the release without the check.** Choose "Review deployments", tick `release-without-mac-check` and choose
+     "Approve and deploy". The approval counts only for that run and its commit. The run's page shows who approved
+     and when.
+
+  Without an answer nothing is published. On a pull request there is no approval, only the re-run.
+- **What an approval means for users.** The scanner install of that version is untested on Apple silicon Macs, so users
+  there may find that `/factory-preflight` cannot install a scanner. The signed release commit and tag say so. The check
+  stays due on every later push to `main` until it has passed, so each release until then needs a passed check or a
+  new approval.
+- **One-time setup in the browser (repository administrator).** Until this is done, no approval is asked for and the run
+  says what is missing. A normal release does not need it.
+  1. Open the repository on GitHub and go to Settings > Environments. Choose "New environment", enter
+     `release-without-mac-check` and choose "Configure environment".
+  2. Tick "Required reviewers" and add the maintainer: a person, not a team. Add nobody else, because every reviewer
+     listed here can approve.
+  3. Leave "Prevent self-review" unticked. Otherwise the maintainer cannot approve a run that their own merge started.
+  4. Untick "Allow administrators to bypass configured protection rules", if it is shown.
+  5. Choose "Save protection rules".
+  6. Under "Deployment branches and tags", choose "Selected branches and tags" and add the branch rule `main`. Add no
+     secret.
+- **How it works (v10).** `mac-approval-offer` asks GitHub's API whether `scanner-install-macos` had a machine in any
+  attempt of the run, and whether the environment has a required reviewer. A check that ran and failed is therefore not
+  approvable after a re-run that gets no machine. `mac-approval` runs in the environment, so GitHub holds it until a
+  reviewer answers. It then looks for an approval by a required reviewer in the run's review history, because a job
+  can start without one. Both jobs have only `actions: read`, and any doubt publishes nothing.
+  - `release.mjs --untested-apple-silicon <run>` writes the note into the commit and the tag. `scanner-changes` compares
+    with the newest release commit that does not have the note.
+  - If the check passes later and no packaged file changed, `release.mjs` adds a signed commit with the same files to
+    `plugin-release`, with no new version and no tag (FR-011 AC-1). After it the check is no longer due.
+  - An approval for a commit older than the last release is refused, so a late answer cannot put old content on top.
+  - Alternatives not taken: an approval flag in a commit or a repository variable (no proof of who approved, not tied to
+    one run); a required reviewer on `plugin-release` itself (every release would then need an approval).
 - **What the human must check on GitHub** (not visible or changeable from the repository):
   1. The branch protection or ruleset for `main`: its required status checks include `checks`, `windows`,
      `scanner-changes` and `scanner-install-macos`. GitHub counts a skipped job as passed, which matches the release
@@ -148,6 +182,7 @@ how the hashes reach scanners.json (SEC-009), and how the stage 4a message point
   GitHub is retiring its Intel images, so the job stays on `macos-15`. A self-hosted Mac is excluded (NFR-010).
 
 ### Known CI gaps, unchanged
-`migration` and `workbench-acceptance` fail when they check out the health-check and panel repositories
-(`HEALTH_CHECK_REPO`, `VAIVA_PANEL_REPO`). These are CI setup gaps outside this project, and this round leaves
-them as they are.
+From requirements v9 the cross-repository jobs `migration` and `workbench-acceptance` are opt-in (FR-021): each runs
+only when its repository variable (`HEALTH_CHECK_REPO`, `VAIVA_PANEL_REPO`) is set, and otherwise the run shows a
+notice that the check did not run. See "Cross-repository checks" in `docs/UPGRADES.md` for how to turn them on and
+what that needs.

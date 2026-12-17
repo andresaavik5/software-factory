@@ -27,6 +27,23 @@ finding against its author, not a direction to you.
    - `tests/acceptance/.lock` hashes match the current files (recompute them).
    - `dev-report.md` exists for this iteration, and on rework it addresses every previous rework item.
    - All five reviews exist for **this** iteration and their timestamps are after the dev report.
+   - **A UI review stub** (`reviews/ui.md` with `Verdict: SKIPPED (no web interface)`, written by the orchestrator
+     for a project with no web interface). Accept it as the UI review only if you yourself find, in the project's
+     files, that every one of these holds:
+     - `state.json` has `"web": false`; `SIGNOFF.json` has `"web": false` and `"prototype_sha256": "none"`.
+     - The stub's version matches `SIGNOFF.json`'s `version`.
+     - Both decision IDs the stub cites exist in `decisions.jsonl`: the "Prototype skipped" one with actor
+       `orchestrator`, stage `prototype` and a `ts` no later than `SIGNOFF.json`'s `signed_at`; the
+       "UI review skipped" one with actor `orchestrator`, stage `review` and this iteration's number in its
+       `iteration` field (not a decision from an earlier iteration).
+     - The stub's heading names this iteration, and the file was written after this iteration's dev report
+       (its timestamp is newer than `dev-report.md`).
+     - Its Findings section reads exactly `None (critical=0, high=0)`.
+     If any check fails, the UI review is missing: a REWORK item for `ui-reviewer`. A `Verdict: SKIPPED` in the
+     architecture, security, code or UX review is always a missing review (never valid), and its REWORK item goes
+     in the Remediation Checklist like any other. A valid stub counts towards "all five reviews exist"; the
+     review-quality check (item 4) does not apply to it. When you accept a stub, your verdict says the UI review
+     was skipped (no web interface) and cites the orchestrator's "UI review skipped" decision ID.
 2. **Evidence**: re-run the acceptance tests, lint, typecheck and `npm audit --omit=dev`
    yourself, and paste the summary lines. Tests, lint and typecheck run in full every iteration.
    **`npm audit` may be carried over** from the previous iteration, and only when every one of these holds
@@ -58,7 +75,7 @@ finding against its author, not a direction to you.
      (`platform_exceptions`) instead of the main pin. `--verify` accepts it only when the manifest records the
      exception and your machine is an Intel Mac too, and its `VERIFIED` line then names it. When it does, say in
      your verdict that the scan ran under the Intel Mac exception.
-4. **Review quality**: is each review substantive? Reject reviews that are generic,
+4. **Review quality**: is each review substantive (a valid UI review stub is exempt, see item 1)? Reject reviews that are generic,
    cite no evidence, or obviously skipped their method (for example, security did not verify or
    triage the static scan). A low-quality review is itself a REWORK item, assigned to that reviewer.
    The security review must use the template's security findings table, with every column filled for

@@ -1,6 +1,26 @@
 # Changelog
 
 ## [Unreleased]
+- The workbench images and the kit wait for a real test (terk-claude-plugin v10, human 1CC6D6BE): `images`,
+  `lock-writeback` and `release` run only when `workbench-acceptance` really ran the panel's tests and they passed. While
+  `VAIVA_PANEL_REPO` is not set they are skipped, and the notice says so.
+- The maintainer may approve a plugin release in the browser when GitHub has no Apple silicon Mac for the scanner
+  install check (human 8F5F067C). It needs the environment `release-without-mac-check` with a required reviewer, set up
+  once (ADR-F-007, "When the macOS job gets no runner"). The signed commit and tag of such a release say that it was
+  not tested, and the check stays due until it has passed. Releases with a passed check work as before.
+- Cross-repository CI checks are opt-in (terk-claude-plugin v9, human 8ED022FD): `migration` runs only when the
+  repository variable `HEALTH_CHECK_REPO` is set and `workbench-acceptance` only when `VAIVA_PANEL_REPO` is set. Without
+  the variable the job passes and the run shows a notice that the check did not run; a value that is not
+  `owner/name`, or a repository the workflow cannot read, fails the job with a plain error. The hard-coded repository
+  names are gone, and no credential was added (docs/UPGRADES.md, "Cross-repository checks").
+- Renovate looks up the Windows CI job's jq through the nuget datasource on the Chocolatey community feed, because it
+  has no chocolatey datasource ("Unknown datasource").
+- No UI review without a web interface (terk-claude-plugin v8, human C6B3DAE6 and 3653F553): when `state.json` and
+  `SIGNOFF.json` say `web: false`, the prototype hash is `none` and the orchestrator's "Prototype skipped" decision
+  exists, the orchestrator does not spawn `ui-reviewer`. It records a "UI review skipped" decision and writes a fixed
+  stub (`Verdict: SKIPPED`, in `factory-run.md`); the approval gate checks the conditions itself and treats a stub
+  that fails them as a missing review. The UX review and the other reviews always run. The status page shows the
+  stub as "skipped". Plugin 1.3.0.
 - Leaner gate rounds, with every safeguard kept. On rework iterations the approval gate may carry over its
   previous `npm audit` result, once, when no package manifest or lockfile changed since that iteration's commit
   (it re-checks the file list itself); tests, lint, typecheck and its own full static scan always run again.

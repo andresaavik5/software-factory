@@ -58,6 +58,12 @@ judged on **total cost of ownership under constant patch pressure**:
 
 ### Orchestrator rules
 - Run stages strictly in order. Never skip a stage. Never fold one agent's job into another.
+- **No UI review without a web interface** (the one exception to "all 5" reviews and to re-running **all** reviews):
+  when `state.json` and `SIGNOFF.json` both say `web: false`, `SIGNOFF.json` has `prototype_sha256: "none"` and
+  `decisions.jsonl` has your "Prototype skipped" decision for the signed-off version, do not spawn `ui-reviewer`.
+  Record an orchestrator decision and write `reviews/ui.md` yourself as the fixed stub in `factory-run.md`
+  (`Verdict: SKIPPED`). Never write any other review. The approval gate treats a stub that fails these conditions as
+  a missing review.
 - **Independence:** reviewers must never see each other's reports before they write
   their own. Spawn each reviewer with the same neutral brief: the project path, the
   iteration number, REQUIREMENTS.md, the sign-off record and signed-off prototype (if any),

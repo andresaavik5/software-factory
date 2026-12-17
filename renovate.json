@@ -181,7 +181,7 @@
     },
     {
       "customType": "regex",
-      "description": "jq pinned for the Windows CI job when the runner image lacks it (terk-claude-plugin NFR-010)",
+      "description": "jq pinned for the Windows CI job when the runner image lacks it (terk-claude-plugin NFR-010). Renovate has no chocolatey datasource; the Chocolatey community feed is a NuGet v2 feed, so nuget reads it (FR-019 AC-11, A-58)",
       "managerFilePatterns": [
         "/^\\.github/workflows/.+\\.ya?ml$/"
       ],
@@ -189,7 +189,8 @@
         "JQ_WINDOWS_VERSION:\\s*\"(?<currentValue>[0-9.]+)\""
       ],
       "depNameTemplate": "jq",
-      "datasourceTemplate": "chocolatey"
+      "datasourceTemplate": "nuget",
+      "registryUrlTemplate": "https://community.chocolatey.org/api/v2/"
     }
   ]
 }
