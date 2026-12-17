@@ -4,7 +4,7 @@
 # proxied install phase). Node and npm only: no git, no credentials, non-root user.
 # PLACEHOLDER DIGEST: no registry access when this was written. CI (.github/workflows/ci.yml,
 # job images) refuses to tag a release while a placeholder remains; Renovate keeps it current.
-FROM node:26-trixie-slim@sha256:0000000000000000000000000000000000000000000000000000000000000000
+FROM node:26-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 RUN rm -rf /var/lib/apt/lists/* /usr/local/lib/node_modules/corepack /usr/local/bin/corepack
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false NPM_CONFIG_CACHE=/tmp/.npm
 USER node
