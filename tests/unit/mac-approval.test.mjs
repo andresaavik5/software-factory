@@ -72,6 +72,10 @@ describe("mac-approval-offer: only a check that never got a machine can be appro
 });
 
 describe("release.mjs --untested-apple-silicon (FR-022 AC-6)", () => {
+  // The checks job runs the unit tests before it installs the scanners, so the fixture builds get a stub gitleaks. These
+  // tests are about the release commits; the real secret scan (SEC-004) is the job's own plugin build step.
+  const stub = tmp("sf-stub");
+  writeFileSync(join(stub, "gitleaks"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   /** A repository with a copy of this one's files (tracked and new), so its release.mjs builds from it. */
   function copy() {
     const R = tmp("sf-untested");
@@ -88,7 +92,7 @@ describe("release.mjs --untested-apple-silicon (FR-022 AC-6)", () => {
     appendFileSync(join(R, f), "\nFixture change.\n");
     git(R, "commit", "-qam", f);
   };
-  const run = (R, ...args) => spawnSync(process.execPath, [join(R, "tools/build-plugin/release.mjs"), "--repo", R, ...args], { encoding: "utf8", env: ENV });
+  const run = (R, ...args) => spawnSync(process.execPath, [join(R, "tools/build-plugin/release.mjs"), "--repo", R, ...args], { encoding: "utf8", env: { ...ENV, PATH: `${stub}:${process.env.PATH}` } });
   const release = (R, ...args) => {
     const r = run(R, ...args);
     assert.equal(r.status, 0, r.stderr);
@@ -142,7 +146,11 @@ describe("release.mjs --untested-apple-silicon (FR-022 AC-6)", () => {
   });
 
   test("the flag needs a run ID, and ci.yml greps for the text that release.mjs writes", () => {
-    for (const args of [["--untested-apple-silicon"], ["--untested-apple-silicon", "--sign"]]) assert.equal(run(ROOT, "--branch", "no-such-branch", ...args).status, 1);
+    for (const args of [["--untested-apple-silicon"], ["--untested-apple-silicon", "--sign"]]) {
+      const r = run(ROOT, "--branch", "no-such-branch", ...args);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /needs the ID of the factory-ci run/);
+    }
     assert.ok(CI.includes(`--grep='${UNTESTED}'`));
   });
 });
