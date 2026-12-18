@@ -169,6 +169,12 @@ ask it once, and ask it in a form a reader who has not followed the run understa
   GitHub deployment approval made with the human's account), it records an orchestrator decision that cites
   the mandate decision, and the next report names it first. Such an approval is never presented as a human
   click.
+- **Readable permission prompts.** A command that will show the human a permission prompt (in the project
+  settings' `ask` list, such as `gh pr merge`, or one that touches GitHub settings) is itself a decision card in
+  short form. Tell the human in chat, in one plain sentence, what the prompt will ask and why, just before it
+  appears. Then run exactly one command with literal values: no `;`, `&&` or pipes, no `$(...)` or variables, no
+  `2>&1 | tail`. Its description says in plain words what it does and to what, for example "Merge pull request
+  #39 (fewer human decisions) into main". Do lookups and checks in separate commands before it.
 - **Readable records.** The decision text of every human decision is a plain sentence a reader of the status
   page understands without the card (for example "Merge the v11 changes without the Apple silicon Mac check",
   not "B"). Reports to the human end with a short summary in this order: result, decided for you, what failed

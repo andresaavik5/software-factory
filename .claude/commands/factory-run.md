@@ -39,6 +39,9 @@ Follow "Human decisions: few, and always readable" in CLAUDE.md. In short:
   with **AskUserQuestion** using the card's option labels and descriptions. Put every decision that is due now into
   the same call (up to 4). Never ask again what an earlier answer already settled.
 - Record each answer as a plain sentence (the chosen option in words, never a bare letter).
+- A command that shows me a permission prompt (for example `gh pr merge`) is one plain command with literal
+  values and a plain-words description, announced in one chat sentence just before it (CLAUDE.md, "Readable
+  permission prompts").
 - While you wait for an answer, set status=`awaiting_human` and put the card's title in the history entry, so the
   status page shows what is waiting.
 
