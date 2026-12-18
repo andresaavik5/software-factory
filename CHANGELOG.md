@@ -1,6 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+- The prototype is now the whole product, clickable end to end. It opens on the product's first screen instead of
+  a list of screen links, uses one app shell with navigation on every screen, completes every user journey by
+  clicking, reaches error and success states the way a user would, and has a finished, high-fidelity look at desktop
+  and phone width. Requirement tags sit in a Review layer that is off by default. A new check,
+  `tools/requirements-review/prototype-check.mjs`, proves every link and flow step exists, nothing loads from outside
+  and every page carries the offline Content-Security-Policy; a failed check goes back to the prototyper without
+  asking the human.
 - Fewer questions, and readable ones. The factory now asks the human at two moments per requirements version: one
   sign-off card (with the defaults it decided, any question that has no safe default, and a run mandate: run to
   release, or ask before merge), and only again for something the mandate never covers (escalation, a new critical or

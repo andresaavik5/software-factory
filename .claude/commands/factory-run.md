@@ -54,7 +54,10 @@ Set `web` (true/false) in state.json, then stage=`prototype`.
   `record-decision.sh <name> orchestrator prototype "Prototype skipped" "No web interface (REQUIREMENTS.md: Web interface: no)" "build a prototype anyway" low`,
   append `{stage: "prototype", result: "skipped: no web interface"}` to history and set stage=`requirements-review`.
 - Otherwise spawn `prototyper` with the project path (and, when requirements changed, "update mode: changed
-  <IDs>"). On `BLOCKED`, show me why and go back to `requirements`. On `PROTOTYPE_READY`, pass any
+  <IDs>"). On `BLOCKED`, show me why and go back to `requirements`. On `PROTOTYPE_READY`, first run
+  `node tools/requirements-review/prototype-check.mjs <name>`. If it prints `PROTOTYPE PROBLEMS`, send the
+  problem lines back to the **same** prototyper (SendMessage) to fix, without asking me, and check again; only
+  after two failed fixes show me a decision card. When it prints `PROTOTYPE OK`, pass any
   assumptions it lists to the analyst, who turns each into a **Decided for you** item or, only when there is no
   safe default, a question for the sign-off card; then set stage=`requirements-review`.
 
@@ -67,8 +70,10 @@ Set `web` (true/false) in state.json, then stage=`prototype`.
    - **Decided for you**: the analyst's defaults, one line each in plain words, so I can object to any of them.
    - **Open questions**: only those with no safe default (normally none).
    - **Run mandate**: how far the run may go without asking me again (see step 3).
-   - Links: the page as a clickable `file://` path to `.factory/requirements/review.html`, the prototype
-     `.factory/prototype/index.html` (web projects). Say that I can edit in place, press **Save edits**, and
+   - Links: the page as a clickable `file://` path to `.factory/requirements/review.html`, and for web
+     projects the prototype as a clickable `file://` path to `.factory/prototype/index.html`: say that it opens
+     on the product's first screen, that I can click through it like the finished product, and that the
+     **Review** button (or the key `r`) shows which requirements each part covers. Say that I can edit in place, press **Save edits**, and
      save the file into `.factory/requirements/review-edits/` (give the absolute path).
    - Details line: version and the first 12 characters of the requirements hash
      (`tools/requirements-review/signoff-hash.sh <name>`).
