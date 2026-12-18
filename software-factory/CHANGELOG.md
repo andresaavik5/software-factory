@@ -3,7 +3,7 @@
 CI publishes a patch version automatically whenever a packaged file changes; such releases get an
 automatic entry at the top. Planned changes are listed here by the maintainer with their version.
 
-## 1.3.1
+## 1.3.2
 - Automatic release: packaged files changed since the previous release (see the repository history).
 
 ## 1.3.0

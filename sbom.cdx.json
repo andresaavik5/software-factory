@@ -7,7 +7,7 @@
       "type": "application",
       "bom-ref": "software-factory",
       "name": "software-factory",
-      "version": "1.3.1",
+      "version": "1.3.2",
       "description": "The software factory pipeline: requirements, locked acceptance tests, development, five independent reviews and an approval gate, with role guards and a hash-chained decision trail in your workspace."
     }
   },
@@ -85,7 +85,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "9ecf9b3ef4b57c4b45a87d9d4c8f08a761bf097dbe428566e4be0cbbd9a20f38"
+          "content": "0d1226229624c24b17e58769a18850f352b0855e625e82fbb2c3ad9c561e04a0"
         }
       ]
     },
@@ -96,7 +96,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "fa2c7441f71d0acdb924b6b72f7d8cbdd73e67cd962b9d9b61d4533368a0453c"
+          "content": "c964ae654359ff98aecb12d82792c9196f66d3f03b8a54aff421595b4dde20a2"
         }
       ]
     },
@@ -107,7 +107,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "f77805c189a7da0be3c0ef881d8404d69e7cb2f40f4338d2bc5f4d169eaddf88"
+          "content": "0d22a0408e6a719c57942be42f2a809d0d12c6e48fac61956404bccfc5418716"
         }
       ]
     },
@@ -162,7 +162,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "06f91b6d811d50957484c8ac62257c561ae685639fe627a1f7da23b207aceca7"
+          "content": "10c923839662f94148ec2de9c32df1d04b53ae409a95acc6149b1953cb9a1001"
         }
       ]
     },
@@ -206,7 +206,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "4c9f289a48cd7e4c50000b41ca5ba304178eaaaa69c0274723d00ddf7cb21419"
+          "content": "3b6de44f5d71611de4a95770dd047c74f6f88abffde460335dd4393626ac7802"
         }
       ]
     },
