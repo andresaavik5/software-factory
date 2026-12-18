@@ -230,18 +230,34 @@ describe("plugin-release and the conditional macOS scanner install (gate 8 ARCH-
     assert.match(p, /needs: \[checks, windows, scanner-changes, scanner-install-macos, scanner-install-macos-intel, mac-approval\]/);
     const cond = p.match(/\n {4}if: (.*)\n/)[1];
     for (const need of [
-      "!cancelled()",
+      "always()",
       "github.event_name == 'push'",
       "github.ref == 'refs/heads/main'",
       "needs.checks.result == 'success'",
       "needs.windows.result == 'success'",
       "needs.scanner-changes.result == 'success'",
-      "(needs.scanner-install-macos.result == 'success' || (needs.scanner-install-macos.result == 'skipped' && needs.scanner-changes.outputs.changed == 'false') || (needs.scanner-install-macos.result == 'cancelled' && needs.mac-approval.result == 'success' && needs.mac-approval.outputs.approved == 'true'))",
+      // v11 (FR-022 AC-8): the approval path asks nothing of the Mac check's result; the other two publish nothing in a run the
+      // workflow sees as cancelled.
+      "((!cancelled() && needs.scanner-install-macos.result == 'success') || (!cancelled() && needs.scanner-install-macos.result == 'skipped' && needs.scanner-changes.outputs.changed == 'false') || (needs.mac-approval.result == 'success' && needs.mac-approval.outputs.approved == 'true'))",
       // v7 (terk-claude-plugin FR-017 AC-14): the Intel Mac install gates the release the same way.
       "(needs.scanner-install-macos-intel.result == 'success' || (needs.scanner-install-macos-intel.result == 'skipped' && needs.scanner-changes.outputs.changed == 'false'))",
     ]) {
       assert.ok(cond.includes(need), `the release condition has ${need}:\n${cond}`);
     }
+  });
+
+  test("v11 (FR-023 AC-1): release-rehearsal needs the same jobs and has the same rule as plugin-release; only the trigger differs", () => {
+    const p = job("plugin-release");
+    const r = job("release-rehearsal");
+    assert.equal(r.match(/\n {4}needs: (.*)\n/)[1], p.match(/\n {4}needs: (.*)\n/)[1]);
+    const rule = (j, trigger) => {
+      const cond = j.match(/\n {4}if: \$\{\{ (.*) \}\}\n/)[1];
+      assert.ok(cond.startsWith(`always() && ${trigger} && `), cond);
+      return cond.slice(`always() && ${trigger} && `.length);
+    };
+    assert.equal(rule(r, "inputs.rehearsal"), rule(p, "github.event_name == 'push' && github.ref == 'refs/heads/main'"));
+    assert.doesNotMatch(r.replace(/^\s*#.*$/gm, ""), /environment:|id-token|secrets\.|--sign|git push/);
+    assert.match(r, /permissions: \{ contents: read \}/);
   });
 });
 

@@ -126,7 +126,7 @@ how the hashes reach scanners.json (SEC-009), and how the stage 4a message point
 - **What the repository now guarantees.**
   - A cancelled job is never a success. On a pull request its check is red. On a push to main `plugin-release`
     accepts the macOS install only as `success`, as `skipped` when `scanner-changes` reported no change, or, from
-    v10, as cancelled without a machine when the maintainer approved the release (FR-022, below).
+    v10, without a machine when the maintainer approved the release (FR-022, below).
   - A missed install can no longer turn green later (gate 9 ARCH-1). On a push to main, `scanner-changes` now
     compares with the commit the last plugin release was built from (`Built by tools/build-plugin/release.mjs from
     <commit>.` in the release commit), not with the commit before the push. A scanner change whose macOS install
@@ -158,7 +158,7 @@ how the hashes reach scanners.json (SEC-009), and how the stage 4a message point
   5. Choose "Save protection rules".
   6. Under "Deployment branches and tags", choose "Selected branches and tags" and add the branch rule `main`. Add no
      secret.
-- **How it works (v10).** `mac-approval-offer` asks GitHub's API whether `scanner-install-macos` had a machine in any
+- **How it works (v10, repaired in v11).** `mac-approval-offer` asks GitHub's API whether `scanner-install-macos` had a machine in any
   attempt of the run, and whether the environment has a required reviewer. A check that ran and failed is therefore not
   approvable after a re-run that gets no machine. `mac-approval` runs in the environment, so GitHub holds it until a
   reviewer answers. It then looks for an approval by a required reviewer in the run's review history, because a job
@@ -167,7 +167,16 @@ how the hashes reach scanners.json (SEC-009), and how the stage 4a message point
     with the newest release commit that does not have the note.
   - If the check passes later and no packaged file changed, `release.mjs` adds a signed commit with the same files to
     `plugin-release`, with no new version and no tag (FR-011 AC-1). After it the check is no longer due.
-  - An approval for a commit older than the last release is refused, so a late answer cannot put old content on top.
+  - *(v11, FR-022 AC-8)* On the first real run (factory-ci run 50075362650) the approval was not offered: the v10 job ran
+    only when the workflow saw the Mac check as `cancelled` in a run it did not see as cancelled, and GitHub's own view
+    inside the workflow evidently differed (A-63). From v11 the job runs whatever the workflow saw (`always()`, any
+    result but `success`), and only GitHub's job list decides: the latest attempt `cancelled` with no runner and no step,
+    and no attempt with a machine. The other paths of `plugin-release` (check passed, or not due) still publish nothing
+    in a run the workflow sees as cancelled; only the approval path works there, and only after the human approves.
+  - When the check is due and did not pass and no approval is offered, the job fails and its summary says why, the
+    result the workflow saw, whether it saw the run as cancelled (job `run-cancelled`, which runs only then) and what
+    GitHub's job list says for each attempt. It is never just skipped.
+  - Every release, not only an approved one, is refused when it would put older content on top (FR-024, below).
   - Alternatives not taken: an approval flag in a commit or a repository variable (no proof of who approved, not tied to
     one run); a required reviewer on `plugin-release` itself (every release would then need an approval).
 - **What the human must check on GitHub** (not visible or changeable from the repository):
@@ -180,6 +189,66 @@ how the hashes reach scanners.json (SEC-009), and how the stage 4a message point
      Free plan).
 - **Not done, offered as an option.** `macos-15-intel` would test the Intel archives instead of Apple silicon, and
   GitHub is retiring its Intel images, so the job stays on `macos-15`. A self-hosted Mac is excluded (NFR-010).
+
+### Rehearse the approval before a merge (FR-023)
+A rehearsal is a factory-ci run started by hand on a branch. It goes through the same jobs and the same conditions as a
+release from `main` (confirm that the Mac check got no machine, offer the approval, wait, confirm who approved, decide),
+but it waits in its own environment `release-approval-rehearsal`, and its last job, `release-rehearsal`, runs the release
+script without signing or pushing and only shows which version would have been released. Approving a rehearsal publishes
+nothing: no job of a rehearsal uses `plugin-release` or `release-without-mac-check`, reads a secret, can sign or has a write
+permission, and the real release still runs only for a push to `main`.
+
+**One-time setup in the browser (repository administrator).**
+1. Open the repository on GitHub and go to Settings > Environments. Choose "New environment", enter
+   `release-approval-rehearsal` and choose "Configure environment".
+2. Tick "Required reviewers" and add the maintainer: a person, not a team. Add nobody else, so the maintainer is the only
+   one who can approve.
+3. Leave "Prevent self-review" unticked, so self-review is allowed: the maintainer approves the rehearsal they started.
+4. Untick "Allow administrators to bypass configured protection rules", if it is shown, so the bypass is off.
+5. Choose "Save protection rules".
+6. Leave "Deployment branches and tags" at "No restriction", because a rehearsal runs on a branch. Add no secret and no
+   variable: the environment holds no secret.
+
+Without this environment, or without a required reviewer in it, a rehearsal fails and names `release-approval-rehearsal`.
+
+**How to start a rehearsal.** Open the repository's Actions tab, choose the workflow factory-ci on the left, then choose
+"Run workflow". Pick the branch to rehearse, tick "Rehearse the release approval on this branch (publishes nothing)" and
+choose "Run workflow". The Mac check then counts as due, even if the branch changes no scanner file.
+
+**What to expect.**
+- If GitHub has no Apple silicon Mac for `scanner-install-macos`, the run waits and shows "Review deployments". The text
+  says that this is a rehearsal and that approving publishes nothing. Choose "Review deployments", tick
+  `release-approval-rehearsal` and choose "Approve and deploy". The run then names who approved, and `release-rehearsal`
+  shows the version that would have been released and that it would say it was not tested on an Apple silicon Mac.
+- Every rehearsal's summary shows the result the workflow saw for the Mac check, whether it saw the run as cancelled, and
+  what GitHub's job list says.
+- If GitHub had a Mac for the check, the run says that the approval was not tried out and that the run is no proof. A
+  rehearsal is proof only when GitHub really had no machine: cancelling the job by hand does not count (A-65). Start
+  another rehearsal later.
+
+**When a rehearsal is needed.** Any later change to the approval or release conditions or steps (the jobs `run-cancelled`,
+`mac-approval-offer`, `mac-approval`, `plugin-release`, `release-rehearsal`, their `if:` and `needs:`, or
+`tools/build-plugin/release.mjs`) needs a rehearsal before its merge, on the commit that will be merged. An update that
+only moves a pinned version does not need one.
+
+### An old run cannot replace newer content (FR-024)
+Each release commit on `plugin-release` ends with "Built by tools/build-plugin/release.mjs from <commit>.". From v11
+`release.mjs` checks for every release, also when the Mac check passed or was not due, that this commit is in the history
+of the commit being released. If it is not, for example because someone pressed "Re-run" on an older run on `main`, the
+release fails, changes no branch and no tag, names the commit of the last release, says that a newer version is already
+released and says to use the newest run on `main`. Re-running the run of the last release itself changes nothing and
+does not fail.
+
+If the last release commit names no commit, or one that is not in the repository, the release fails and says that the
+order of the releases cannot be confirmed. Nothing but the release job can write that branch, so this means that something
+else wrote it. Do not release until the maintainer has looked at the newest commit on `plugin-release` and compared it with
+`main`. If it is wrong, an administrator must restore the branch to the last correct release commit, which needs the
+branch ruleset to be paused for that one change (ADR-F-005).
+
+**Runs from before v11 are not protected.** This check protects runs from v11 on only, because a re-run uses the workflow
+and scripts of its own commit. Runs on `main` from before the v11 merge must not be re-run or approved after v11 is
+released, until GitHub no longer allows it, which is about 30 days after each run started. Examples: runs 49488126346,
+49492586613 and 50075362650. On `main`, re-run or approve only the newest run.
 
 ### Known CI gaps, unchanged
 From requirements v9 the cross-repository jobs `migration` and `workbench-acceptance` are opt-in (FR-021): each runs
