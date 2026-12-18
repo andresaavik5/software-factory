@@ -1,6 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+- Fewer questions, and readable ones. The factory now asks the human at two moments per requirements version: one
+  sign-off card (with the defaults it decided, any question that has no safe default, and a run mandate: run to
+  release, or ask before merge), and only again for something the mandate never covers (escalation, a new critical or
+  high finding, a check that really failed, locked tests, guard blocks, money, deletions). Every question uses a
+  decision card (`templates/factory/DECISION-CARD.template.md`): plain words, no internal IDs, what each option leads
+  to, the recommendation first. Interrupted scans and CI jobs with no runner are retried once before asking. Approvals
+  the orchestrator gives under a mandate are recorded as its own and reported first. CLAUDE.md, "Human decisions".
 - The approval of a plugin release without the Apple silicon Mac check is repaired (terk-claude-plugin v11, human
   A1BD235A). On its first real run it was not offered. It now depends only on GitHub's job list, not on what the workflow
   calls the result, and a run that offers no approval says why. A rehearsal, factory-ci started by hand with "Rehearse the

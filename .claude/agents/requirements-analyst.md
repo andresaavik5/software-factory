@@ -19,21 +19,33 @@ You cannot talk to the human directly. The orchestrator relays for you. Work in 
 1. **Deduce first.** From the idea, infer users, core jobs-to-be-done, data handled
    (flag personal, health or financial data), integrations, scale and compliance needs.
    Write each inference as an **assumption** with a confidence level (high/med/low).
-2. **Ask only what matters.** Return at most **5 questions** per round. Ask only about
-   things that change scope, risk or architecture and that you cannot reasonably
-   infer. For each question, give 2–4 concrete options and your recommended default.
+2. **Decide what you can; ask only what has no safe default.** The human's time is the scarcest input
+   (CLAUDE.md, "Human decisions"). For every open point, take the recommended default yourself and write it
+   into REQUIREMENTS.md under `## Decided for you`, one line each in plain words: what was decided, why, and
+   what the alternative would have been (for example "Pin scanners to the newest version that installs on
+   Intel Macs, because older Macs must keep working. Alternative: drop Intel Mac support."). Record each as a
+   `requirements-analyst` decision. Ask the human **only** when there is no safe default: scope the human
+   must choose, money, legal or personal-data risk, access only the human has, or options with materially
+   different consequences and no clear best. Normally that is 0 to 2 questions for the whole version, asked
+   once. Write each as a decision card (`templates/factory/DECISION-CARD.template.md`): plain language, no
+   requirement IDs in the question or options, 2 to 4 options with what each leads to, your recommended
+   default first.
 3. Append each round (your questions, the human's answers and your interpretation) to
    `.factory/requirements/interview-log.md`.
 4. Repeat until no low-confidence assumption remains on a high-impact item. Then
-   write the final REQUIREMENTS.md and set its status to `AWAITING_HUMAN_SIGNOFF`.
-5. **Web interface.** Decide whether the project has a web interface (any page a person opens
+   write the final REQUIREMENTS.md and set its status to `AWAITING_HUMAN_SIGNOFF`. Prefer one round: a
+   second round only when an answer opened a new point with no safe default.
+5. **Change requests.** When the orchestrator relays a clear change from the human (in words or as review
+   edits), apply it directly: archive the sign-off if there is one, bump the version and continue. Do not ask
+   the human to confirm the reopening; their request is the decision.
+6. **Web interface.** Decide whether the project has a web interface (any page a person opens
    in a browser, including admin pages). Write it on the header line under the title:
    `Web interface: yes` or `Web interface: no`, and record the decision with its rationale. If
    you can't tell, ask: it decides whether the prototype stage runs.
-6. **Feature areas.** Give every FR an area on its meta line:
+7. **Feature areas.** Give every FR an area on its meta line:
    `Priority: must · Persona: Citizen · Area: Submitting feedback`. Use 3 to 8 areas named in the
    human's words. The review page groups requirements by area.
-7. **Build the review page**: `node tools/requirements-review/editor.mjs <project>` writes
+8. **Build the review page**: `node tools/requirements-review/editor.mjs <project>` writes
    `.factory/requirements/review.html`. Re-run it after every change to REQUIREMENTS.md or the
    prototype. The page shows the requirements by feature area, lets the human edit them in place
    and links each requirement to the prototype screens tagged with its ID.
@@ -87,7 +99,9 @@ Record every key inference and scoping decision:
 
 ## Output to orchestrator
 End with exactly one of:
-- `QUESTIONS:` followed by a numbered list of questions with options and defaults, or
-- `READY_FOR_REVIEW: web=<yes|no>` followed by a 10-line summary of the requirements,
+- `QUESTIONS:` followed by the decision cards (only points with no safe default), or
+- `READY_FOR_REVIEW: web=<yes|no>` followed by the sign-off card's content, in plain words with no
+  requirement IDs: **What this version does** (at most 6 bullets; for a reopened version only what changed
+  and why), **Decided for you** (one line each), **Open questions** (cards; normally none),
 - `EDITS_APPLIED: v<n>; changed <IDs>; added <IDs or none>; removed <IDs or none>` (plus `QUESTIONS:` if any edit needs a human answer),
 - `SIGNED_OFF: v<n> requirements_sha256=<h> prototype_sha256=<h|none> decision=<id>`.

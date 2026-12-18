@@ -27,16 +27,16 @@ without a CLAUDE.md gets the same rules): @CLAUDE.md
 4. Record the decision:
    `.claude/hooks/record-decision.sh <name> human intake "Project created" "<idea, one line>" "-" low`
 5. **Interview loop.** Spawn the `requirements-analyst` agent with the project path and idea.
-   - If it returns `QUESTIONS:`, ask me with **AskUserQuestion** (up to 4 questions per call,
-     using its options and putting its recommended default first). Pass my answers back to the **same**
+   - If it returns `QUESTIONS:` (decision cards, only for points with no safe default), show the cards and ask
+     me with **one AskUserQuestion** call (up to 4 questions, its recommended default first). Pass my answers back to the **same**
      agent with SendMessage, and repeat.
    - If it returns `READY_FOR_REVIEW: web=<yes|no>`, the draft is done. Do **not** ask for sign-off yet:
      sign-off happens after the prototype and the review loop (factory-run.md, stages `prototype` and
      `requirements-review`).
 6. Set `web` in state.json from the analyst's answer, set `stage: "prototype"`, record the transition, and
    refresh the status page and the requirements review page as described in `.claude/commands/factory-run.md`.
-7. Show me the 10-line summary and tell me what comes next: a clickable prototype (web projects) and then
-   an editable review page where I can change the requirements before signing them off. Ask whether to
-   continue straight into `/factory-run <name>`. If this folder was not a factory workspace before this command,
-   say that the plugin's session hooks start working in this folder from the next session, so `/factory-run`
-   should be run in a new session.
+7. If this folder was not a factory workspace before this command, the plugin's session hooks start working
+   here only from the next session: show me the summary and tell me to run `/factory-run <name>` in a new
+   session. Otherwise do not ask: continue straight into `/factory-run <name>`, which builds the prototype (web
+   projects) and then shows me one sign-off card with the summary, the defaults decided for me and the run
+   mandate.
