@@ -14,13 +14,27 @@ SF_SCANNERS="semgrep gitleaks trivy"
 # Platform, detected with uname (and OS=Windows_NT): SF_OS = macos | windows | linux; SF_KEY = the hash key in
 # scanners.json (darwin-arm64, darwin-x64, windows-x64, linux-x64, linux-arm64). Windows on Arm uses the x64
 # binaries under emulation (untested, A-25).
+# v7 (A-48, FR-017 AC-10): on macOS the key follows the hardware, not the process. `sysctl hw.optional.arm64` is 1 on
+# Apple silicon, also when this shell runs under Rosetta 2 (uname -m then says x86_64); an Intel Mac has no such key
+# or answers 0. SF_INTEL=1 on an Intel Mac; SF_ROSETTA=1 on Apple silicon with this shell under Rosetta 2, so Python
+# is started as arm64 there (sf_native). sf_exception then reads the semgrep Intel Mac exception (FR-017 AC-9).
 sf_platform() {
-  local s m
+  local s m hw
   s="$(uname -s 2>/dev/null)"
   m="$(uname -m 2>/dev/null)"
-  SF_OS=linux
+  SF_OS=linux SF_INTEL="" SF_ROSETTA=""
   case "$s" in MINGW* | MSYS* | CYGWIN* | Windows*) SF_OS=windows ;; Darwin) SF_OS=macos ;; esac
   [[ "${OS:-}" == "Windows_NT" ]] && SF_OS=windows
+  if [[ "$SF_OS" == macos ]]; then
+    if command -v sysctl >/dev/null 2>&1; then hw="$(sysctl -in hw.optional.arm64 2>/dev/null)"
+    else case "$m" in arm64 | aarch64) hw=1 ;; *) hw=0 ;; esac; fi
+    if [[ "${hw%$'\r'}" == 1 ]]; then
+      m=arm64
+      [[ "$(uname -m 2>/dev/null)" != arm64 ]] && SF_ROSETTA=1
+    else
+      m=x86_64 SF_INTEL=1
+    fi
+  fi
   case "$SF_OS:$m" in
     windows:*) SF_KEY=windows-x64 ;;
     macos:arm64 | macos:aarch64) SF_KEY=darwin-arm64 ;;
@@ -28,6 +42,32 @@ sf_platform() {
     linux:arm64 | linux:aarch64) SF_KEY=linux-arm64 ;;
     *) SF_KEY=linux-x64 ;;
   esac
+  sf_exception
+}
+
+# sf_exception: the semgrep Intel Mac exception of scanners.json (FR-017 AC-9, AC-15), for this machine only.
+#   SF_SEMGREP_EXC  the exception's semgrep version on an Intel Mac (empty elsewhere, or when there is none)
+#   SF_PY_MAX       the exception's Python line (the newest Python that counts on an Intel Mac; NFR-005)
+#   SF_NO_WHEEL     1 on an Intel Mac when there is no exception and the main pin has no Intel Mac wheel (no_wheel)
+sf_exception() {
+  SF_SEMGREP_EXC="" SF_PY_MAX="" SF_NO_WHEEL=""
+  [[ -n "${SF_INTEL:-}" && -f "$SF_PINS" ]] || return 0
+  local r
+  r="$(jq -r '.scanners.semgrep as $s | ($s.platform_exceptions["darwin-x64"] // {}) as $e
+    | [($e.version // ""), ($e.python // ""), (if (($s.no_wheel // []) | any(. == "darwin-x64")) then "1" else "" end)] | join("|")' "$SF_PINS" 2>/dev/null)"
+  r="${r%$'\r'}"
+  IFS="|" read -r SF_SEMGREP_EXC SF_PY_MAX SF_NO_WHEEL <<<"$r"
+  [[ "$SF_SEMGREP_EXC" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || SF_SEMGREP_EXC=""
+  [[ "$SF_PY_MAX" =~ ^3\.[0-9]+$ ]] || SF_PY_MAX=""
+  if [[ -n "$SF_SEMGREP_EXC" ]]; then SF_NO_WHEEL=""
+  else SF_PY_MAX=""; [[ "$SF_NO_WHEEL" == 1 ]] || SF_NO_WHEEL=""; fi
+  return 0
+}
+
+# sf_native <command…>: runs a command as the hardware's own architecture: as arm64 on Apple silicon when this
+# shell runs under Rosetta 2 (so pip picks arm64 wheels, A-48), unchanged everywhere else.
+sf_native() {
+  if [[ -n "${SF_ROSETTA:-}" ]]; then arch -arm64 "$@"; else "$@"; fi
 }
 
 # sf_posix <path>: a Windows path (C:\x or C:/x) in the form Git Bash uses (/c/x); other paths unchanged.
@@ -47,9 +87,14 @@ sf_scanner_root() {
   fi
 }
 
-# sf_pin <tool>: the pinned version from scanners.json (empty when it cannot be read).
+# sf_pin <tool>: the pinned version from scanners.json (empty when it cannot be read). On an Intel Mac, semgrep's
+# pinned version is the Intel Mac exception's (FR-017 note, AC-9) while there is one.
 sf_pin() {
   [[ -f "$SF_PINS" ]] || return 0
+  if [[ "$1" == semgrep && -n "${SF_SEMGREP_EXC:-}" ]]; then
+    printf '%s\n' "$SF_SEMGREP_EXC"
+    return 0
+  fi
   local v
   v="$(jq -r --arg t "$1" '.scanners[$t].version // ""' "$SF_PINS" 2>/dev/null)"
   printf '%s\n' "${v%$'\r'}"
@@ -127,14 +172,21 @@ sf_read_minimums() {
 }
 
 # sf_python_ok <version>: a Python 3 from MIN_PYTHON up (older lines are out of security support; macOS's
-# /usr/bin/python3 3.9 does not count).
+# /usr/bin/python3 3.9 does not count). On an Intel Mac also no newer than the exception's line (SF_PY_MAX): the
+# semgrep there has wheels only up to that Python (A-47, NFR-005).
 sf_python_ok() {
   local want="${MIN_PYTHON:-3.11}" v="$1"
   [[ "$v" =~ ^3\.([0-9]+) ]] || return 1
   local have_minor="${BASH_REMATCH[1]}"
   [[ "$want" =~ ^3\.([0-9]+) ]] || return 1
-  ((have_minor >= BASH_REMATCH[1]))
+  ((have_minor >= BASH_REMATCH[1])) || return 1
+  [[ -n "${SF_PY_MAX:-}" ]] || return 0
+  [[ "$SF_PY_MAX" =~ ^3\.([0-9]+) ]] || return 0
+  ((have_minor <= BASH_REMATCH[1]))
 }
+# sf_python_line: the Python line to offer for a new semgrep install: the exception's on an Intel Mac, else the
+# declared PYTHON_VERSION (scripts/minimum-versions).
+sf_python_line() { printf '%s\n' "${SF_PY_MAX:-${PYTHON_VERSION:-3}}"; }
 # sf_python_version <command>: the x.y.z that `<command> --version` prints (Python only ever gets --version here).
 sf_python_version() {
   "$1" --version 2>&1 | grep -Eo '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1
@@ -142,7 +194,7 @@ sf_python_version() {
 # sf_find_python: the first python3.<PYTHON_VERSION minor>, python3 or python on PATH that counts (PATH only).
 sf_find_python() {
   local c
-  for c in "python${PYTHON_VERSION:-3}" python3 python; do
+  for c in "python$(sf_python_line)" python3 python; do
     command -v "$c" >/dev/null 2>&1 || continue
     if sf_python_ok "$(sf_python_version "$c")"; then
       command -v "$c"

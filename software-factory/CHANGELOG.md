@@ -3,6 +3,31 @@
 CI publishes a patch version automatically whenever a packaged file changes; such releases get an
 automatic entry at the top. Planned changes are listed here by the maintainer with their version.
 
+## 1.3.0
+- Projects without a web interface no longer get a UI review: there are no screens to review, so the factory
+  records why and skips it, and the approval gate checks that reason itself before it accepts the skip.
+  The UX review still runs on every project, and the other three reviews are unchanged.
+- Nothing changes for projects with a web interface: they still get all five reviews, as before.
+
+## 1.2.0
+Pinned versions brought up to date (no change in how the factory works, apart from Intel Macs, see below):
+- semgrep, the code scanner the reviews need, moves from 1.188.0 to 1.189.0. The next time you run
+  `/factory-preflight`, it offers once to install semgrep 1.189.0 for you; say yes and the reviews work as before.
+- Claude Code: the minimum supported version moves from 2.1.0 to 2.1.332 (npm's stable channel; same 2.1 line).
+- Python for new semgrep installs moves from 3.14 to 3.15. A Python from 3.11 up that you already have is kept.
+- Project template CI (the `.github/workflows/ci.yml` a new project gets), GitHub Actions that moved:
+  - checkout from v4.4.0 to v7.0.1
+  - setup-node from v4.4.0 to v7.2.0
+  - setup-buildx from v3.12.0 to v4.4.1
+  - build-push from v6.19.2 to v7.4.0
+  - login from v3.7.0 to v4.8.0
+  - cosign-installer from v3.10.1 to v4.1.4 (installs cosign v3)
+  - attest-build-provenance from v1.4.4 to v4.2.2
+- Intel Macs: newer semgrep versions are not published for Intel Macs, so an Intel Mac (decided by its hardware; a Mac
+  with Apple silicon keeps the newer version, also under Rosetta 2) installs and runs semgrep 1.182.0 with
+  Python 3.14 instead. Reviews still run there, and the project's CI scans with the newer version.
+  `/factory-preflight` says so in one information line.
+
 ## 1.1.0
 - Native Windows support: Windows 11 on x64 with Git for Windows (Windows on Arm is untested). Every hook
   command starts with `bash`, so the scripts also run without an executable bit; paths are compared in one

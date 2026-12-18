@@ -7,7 +7,7 @@
       "type": "application",
       "bom-ref": "software-factory",
       "name": "software-factory",
-      "version": "1.1.0",
+      "version": "1.3.0",
       "description": "The software factory pipeline: requirements, locked acceptance tests, development, five independent reviews and an approval gate, with role guards and a hash-chained decision trail in your workspace."
     }
   },
@@ -85,7 +85,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "2126dea415af2bf88f15a8dab01165d14d81f3d8c9eb4252e61dc3d56e906852"
+          "content": "e34faf1b909adaaade015bdb621e1dbd7212a8be0c84b56c642082af0fef1ade"
         }
       ]
     },
@@ -96,7 +96,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "0321e08d4d674123f2afb1643729fae041eee3ce73a4a55ccd0c4e5951e72325"
+          "content": "f2a004881ef5e1d17d25d1d46d696935a2ee14d2e6166995395b0703bad98afa"
         }
       ]
     },
@@ -107,7 +107,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "bac167e67ffd7a5b8c3b70a5c1b5dcb9160c8cd992bacb5c2becb9bcc480bfb8"
+          "content": "33eca77a01b41a9e5f44dc0d1fc1d19383f9e7ad4f3003e709ab7fe84e59c3f1"
         }
       ]
     },
@@ -118,7 +118,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "fed8fd2f854e664ac1de5b26c50456d3edcf97d662306d8e46387e1e44ddcef4"
+          "content": "9c0a6984224b83845ab423a7aca66beb00b411f78019d8e2f5ee6d0b6c55f814"
         }
       ]
     },
@@ -129,7 +129,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "66472961233ed004ed38bbc2a2829f24f1c3b6ee7f05b2345f166b9d0c5b9f9a"
+          "content": "d87be336ab7f3de4dd50d5c7f2ae397591c1d9fa40042d937133e1c1617fe029"
         }
       ]
     },
@@ -162,7 +162,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "ba2aa08b4705b14f27d96f9b35887c8889c256a3af63c84d3df7ba8c4ae829c6"
+          "content": "06f91b6d811d50957484c8ac62257c561ae685639fe627a1f7da23b207aceca7"
         }
       ]
     },
@@ -250,7 +250,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "f75283ace3f1205261d6c3951f4aff9b52b85839c6e13d7f698132ff73a648b4"
+          "content": "64d9674f7fb0d38bb24e81ca5606c12ec13944927cf25c40c5b045f4821a1eb6"
         }
       ]
     },
@@ -261,7 +261,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "ef0cbbd72534aed1885c3b05bb4cb8c69ae304f5c0f3182b4b94aacf07f6c1dd"
+          "content": "2eb6a7451fc047a38c08124ab8854e22111826c9bc69f7750d9c65d70a17f565"
         }
       ]
     },
@@ -316,7 +316,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c89b87c262e9d5ffd20e73aac74a1772adcc9f5a21682cc33adcf5086e5fef5c"
+          "content": "ca31e7310f70578e8e37667606b0a53b09bcb077866995a9e9965fc389929bf2"
         }
       ]
     },
@@ -327,7 +327,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "1f65c2b232766f2993fe7371ac81927127c1c280ab764f68220eafc674889b06"
+          "content": "b08a89864b06b014c6980193a274c0102f217990204ce6430044c96a7f4e0911"
         }
       ]
     },
@@ -338,7 +338,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "7896cf8c33bafcf41c1a61a6fe6819dd0f6ff4142d17e4fff0f07ae35927cd5c"
+          "content": "5813de1aa6f12a66cc20f5835591014fb160d509db32af12e9bf35cc7707f08a"
         }
       ]
     },
@@ -349,7 +349,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d589e59375aca9ba0efacf71266a1c237075bf12f09ac928e98841320ec4946e"
+          "content": "5d73229b10665d1f660891bf6ab5c86b38cf0542ab32de3d66de0f3f60d77478"
         }
       ]
     },
@@ -371,7 +371,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "b020cfde0f561f9ac25b95441f959b0c23a596ecf2f60f29dfe4e7110c285be4"
+          "content": "1708bdf1a31ece6897c2ccc62e49748506f06c0a86c39a2e91af91f114b6123d"
         }
       ]
     },
@@ -558,7 +558,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "4f0e6b2fd66614d2b534ba3d6e24b93b5bb33311d291af19bfb7b74b8e3e3c7c"
+          "content": "16c6aa589ffbe3b2405312a81f7c5cc91ab7324a0732aa2e97a70154afe57b17"
         }
       ]
     },
@@ -624,7 +624,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "14239ba6e87e528f4b41eab532dad2acce7dd026cfae68f2c11a944f329e54c9"
+          "content": "39952487f189ba1438c5b71aeb99391fe02682dd19a8887a815f7671992ca65d"
         }
       ]
     },
@@ -635,7 +635,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "b55755f0893593ba633c5a1ea87f2e376a446011099ad01020e5037f9c30b6c9"
+          "content": "4be08d7bc10a108ec2d22d59ed50aa33b2d2b71fbe4c81f825efb37309d743c1"
         }
       ]
     },
@@ -646,7 +646,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a465538f28cb4a59ab6c5706f6f63d96f0cc23f3aa062a30b7f48464e0cfb599"
+          "content": "bcdd519b60feba1bc93fbb1ba3db66be64c6e7f24850eda48570758091981ec2"
         }
       ]
     },
@@ -745,7 +745,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "54a2f0bd849acd9ee1a111b876f40fc54e9315b99f9275862ed6fefb51f88576"
+          "content": "0faa72917f9a5d4ce30f90e826c3f2fcaca4a355e8b3117eb651b22f6adfdaef"
         }
       ]
     },
@@ -866,7 +866,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "14239ba6e87e528f4b41eab532dad2acce7dd026cfae68f2c11a944f329e54c9"
+          "content": "39952487f189ba1438c5b71aeb99391fe02682dd19a8887a815f7671992ca65d"
         }
       ]
     },
@@ -877,7 +877,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "b55755f0893593ba633c5a1ea87f2e376a446011099ad01020e5037f9c30b6c9"
+          "content": "4be08d7bc10a108ec2d22d59ed50aa33b2d2b71fbe4c81f825efb37309d743c1"
         }
       ]
     },

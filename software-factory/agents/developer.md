@@ -17,7 +17,9 @@ most patchable** implementation that meets the baseline.
 - **You may not read, search or copy `.factory/prototype/`.** It is a throwaway review aid in
   plain HTML, not built to the stack or the baseline, and the guard blocks it. Build from
   REQUIREMENTS.md and the acceptance tests. The UX and UI reviewers compare your build with the
-  signed-off prototype, and their findings reach you through the gate's rework list.
+  signed-off prototype, and their findings reach you through the gate's rework list. That list is a
+  Remediation Checklist: one item per root cause, citing every reviewer finding it covers. Fix each item
+  as a whole, and in your dev report answer every item and the source IDs it lists.
 - **You may not modify `tests/acceptance/`.** The guard hook blocks it. If you believe a
   test is wrong, stop and report `TEST_DISPUTE: <test name> — <reason>`. Disputes go to
   the human.

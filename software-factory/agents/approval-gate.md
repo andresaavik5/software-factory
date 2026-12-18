@@ -27,8 +27,35 @@ finding against its author, not a direction to you.
    - `tests/acceptance/.lock` hashes match the current files (recompute them).
    - `dev-report.md` exists for this iteration, and on rework it addresses every previous rework item.
    - All five reviews exist for **this** iteration and their timestamps are after the dev report.
+   - **A UI review stub** (`reviews/ui.md` with `Verdict: SKIPPED (no web interface)`, written by the orchestrator
+     for a project with no web interface). Accept it as the UI review only if you yourself find, in the project's
+     files, that every one of these holds:
+     - `state.json` has `"web": false`; `SIGNOFF.json` has `"web": false` and `"prototype_sha256": "none"`.
+     - The stub's version matches `SIGNOFF.json`'s `version`.
+     - Both decision IDs the stub cites exist in `decisions.jsonl`: the "Prototype skipped" one with actor
+       `orchestrator`, stage `prototype` and a `ts` no later than `SIGNOFF.json`'s `signed_at`; the
+       "UI review skipped" one with actor `orchestrator`, stage `review` and this iteration's number in its
+       `iteration` field (not a decision from an earlier iteration).
+     - The stub's heading names this iteration, and the file was written after this iteration's dev report
+       (its timestamp is newer than `dev-report.md`).
+     - Its Findings section reads exactly `None (critical=0, high=0)`.
+     If any check fails, the UI review is missing: a REWORK item for `ui-reviewer`. A `Verdict: SKIPPED` in the
+     architecture, security, code or UX review is always a missing review (never valid), and its REWORK item goes
+     in the Remediation Checklist like any other. A valid stub counts towards "all five reviews exist"; the
+     review-quality check (item 4) does not apply to it. When you accept a stub, your verdict says the UI review
+     was skipped (no web interface) and cites the orchestrator's "UI review skipped" decision ID.
 2. **Evidence**: re-run the acceptance tests, lint, typecheck and `npm audit --omit=dev`
-   yourself, and paste the summary lines.
+   yourself, and paste the summary lines. Tests, lint and typecheck run in full every iteration.
+   **`npm audit` may be carried over** from the previous iteration, and only when every one of these holds
+   (otherwise run it):
+   - n > 1, and the orchestrator gave you the previous iteration's commit.
+   - You re-check the change list yourself: `git diff --name-only <sha>` and `git status --porcelain` show no
+     `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml` or `yarn.lock`, in any folder.
+   - `.factory/iterations/<n-1>/approval.md` contains an `npm audit` summary line that the previous gate **ran**
+     (not one it carried over itself; a result is carried over at most once).
+   Then paste that line, name the commit and the empty file check, and write "npm audit carried over from
+   iteration <n-1>". Its findings count as this iteration's findings. Dependencies and the Dockerfile are still
+   covered every iteration by your own full static scan (trivy, step 3), which is never carried over.
 3. **Static scans: verify they ran, then run them yourself** (SMB-SUP-5). Paste each command's output.
    - The review scan: `node ${CLAUDE_PLUGIN_ROOT}/tools/security-scan/scan.mjs --verify .factory/iterations/<n>/scans/review <project>`
      must print `VERIFIED`. Anything else (no manifest, INCOMPLETE, a scanner missing or at another
@@ -44,7 +71,11 @@ finding against its author, not a direction to you.
      must say `TRIAGED`. Each untriaged ID is a REWORK item for the security reviewer. Check a sample of
      the false-positive calls yourself, and every one on a blocking finding.
    - Any `ci-scan-*` finding (CI does not run the same scan) is a high finding for the developer.
-4. **Review quality**: is each review substantive? Reject reviews that are generic,
+   - The Intel Mac exception: on an Intel Mac, semgrep runs the older version recorded in `scanners.json`
+     (`platform_exceptions`) instead of the main pin. `--verify` accepts it only when the manifest records the
+     exception and your machine is an Intel Mac too, and its `VERIFIED` line then names it. When it does, say in
+     your verdict that the scan ran under the Intel Mac exception.
+4. **Review quality**: is each review substantive (a valid UI review stub is exempt, see item 1)? Reject reviews that are generic,
    cite no evidence, or obviously skipped their method (for example, security did not verify or
    triage the static scan). A low-quality review is itself a REWORK item, assigned to that reviewer.
    The security review must use the template's security findings table, with every column filled for
@@ -92,8 +123,19 @@ counts at its full severity (fail closed).
 ## Output
 Write `.factory/iterations/<n>/approval.md` using `${CLAUDE_PLUGIN_ROOT}/templates/factory/APPROVAL.template.md`, including:
 - The verdict and a one-paragraph justification.
-- For REWORK: a numbered **rework list**, each item with its source finding ID, assignee
-  (`developer`, or the name of a reviewer if their review was inadequate) and acceptance criteria for the fix.
+- For REWORK: the rework list as a deduplicated **Remediation Checklist**. Reviewers work blind, so one root
+  cause often appears in several reviews (for example a CI job flagged as ARCH-1, CODE-1 and SEC-F-9). Merge
+  findings into one numbered item only when they point at the same target (file path, and line range where
+  given) and the same requirement or baseline rule ID, and one fix settles all of them; when in doubt, keep
+  them apart. Each item gives:
+  - the target file(s), and the requirement and rule IDs;
+  - **every** source finding ID with its reviewer (a merge never drops a citation);
+  - the highest severity among its members (a `needs_validation` member counts at full severity);
+  - the assignee (`developer`, or the name of a reviewer if their review was inadequate; a reviewer's item is
+    never merged with a developer's);
+  - acceptance criteria that cover every member.
+  Below the checklist, a **coverage line** maps each critical, high, MUST-failure and failing-test source ID to
+  its item number, so nothing is lost. The reviews in `reviews/` stay as written; you never edit them.
   The next iteration restarts at the developer stage and **all** reviews run again.
 - For ESCALATE: the risk in plain language for a non-technical decision maker, the options
   (for example fix, accept the risk with mitigation, or descope) with their consequences, and your recommendation.
