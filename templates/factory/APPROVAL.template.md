@@ -13,8 +13,16 @@ One item per root cause; every source finding keeps its citation. Raw reviews: `
 |---|---|---|---|---|---|---|
 
 Coverage: <each critical, high, MUST-failure and failing-test source ID → item #>
-## Escalation (ESCALATE), written for a non-technical decision maker
-- Risk in plain language:
-- Options and their consequences:
-- Recommendation:
+## Merge conditions
+| # | Condition | How the orchestrator checks it | Needs the human? |
+|---|---|---|---|
+## Escalation (ESCALATE): a decision card (templates/factory/DECISION-CARD.template.md)
+**Decision needed:**
+What happened (no internal IDs):
+**Why it needs you:**
+| Option | What happens next |
+|---|---|
+**Recommendation:**
+**If you don't answer:**
+<sub>Details: finding IDs, run IDs</sub>
 ## Follow-ups accepted (medium/low)

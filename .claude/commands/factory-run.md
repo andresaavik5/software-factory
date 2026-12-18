@@ -29,6 +29,19 @@ After **every** stage transition, update state.json (`stage`, `iteration`, `stat
 Stages, in order: `requirements` → `prototype` → `requirements-review` → `tests` → `development` →
 `review` → `approval` → `release`.
 
+### Asking me (read this before any AskUserQuestion)
+Follow "Human decisions: few, and always readable" in CLAUDE.md. In short:
+- Before asking, check the **run mandate** (the latest human decision whose text begins "Run mandate:" for the
+  signed-off version, in `decisions.jsonl`). If it covers the step, do it without asking, record an orchestrator
+  decision citing the mandate's ID, and add the step to **Decided for you** in your next report.
+- Retry once what you can clear yourself (interrupted scan, CI job with no runner, network hiccup) before asking.
+- When you must ask, write the decision card from `templates/factory/DECISION-CARD.template.md` in chat, then ask
+  with **AskUserQuestion** using the card's option labels and descriptions. Put every decision that is due now into
+  the same call (up to 4). Never ask again what an earlier answer already settled.
+- Record each answer as a plain sentence (the chosen option in words, never a bare letter).
+- While you wait for an answer, set status=`awaiting_human` and put the card's title in the history entry, so the
+  status page shows what is waiting.
+
 ### Stage `requirements`
 Run the interview loop from `/factory-new` step 5 until the analyst returns `READY_FOR_REVIEW: web=<yes|no>`.
 Set `web` (true/false) in state.json, then stage=`prototype`.
@@ -39,17 +52,30 @@ Set `web` (true/false) in state.json, then stage=`prototype`.
   append `{stage: "prototype", result: "skipped: no web interface"}` to history and set stage=`requirements-review`.
 - Otherwise spawn `prototyper` with the project path (and, when requirements changed, "update mode: changed
   <IDs>"). On `BLOCKED`, show me why and go back to `requirements`. On `PROTOTYPE_READY`, pass any
-  assumptions it lists to the analyst as questions (interview loop), then set stage=`requirements-review`.
+  assumptions it lists to the analyst, who turns each into a **Decided for you** item or, only when there is no
+  safe default, a question for the sign-off card; then set stage=`requirements-review`.
 
 ### Stage `requirements-review` (loop until I sign off)
 1. Have the analyst rebuild the page (`node tools/requirements-review/editor.mjs <name>`; the analyst runs it
    at the end of each of its turns, so rebuild yourself only if the prototype changed since).
-2. Show me: the page as a clickable `file://` path to `.factory/requirements/review.html`, the prototype
-   `.factory/prototype/index.html` (web projects), the version and the first 12 characters of the
-   requirements hash (`tools/requirements-review/signoff-hash.sh <name>`). Say that I edit in place, press
-   **Save edits**, and save the file into `.factory/requirements/review-edits/` (give the absolute path).
-3. Ask me with **AskUserQuestion**: **Sign off v<n> (hash <12 chars>)** · **I saved edits, apply them** ·
-   **Change something in words** · **Stop here for now**.
+2. Show me the **sign-off card** (a decision card), built from the analyst's `READY_FOR_REVIEW` summary:
+   - **What this version does**: at most 6 plain-language bullets; for a reopened version, only what changed
+     since the last signed-off version and why.
+   - **Decided for you**: the analyst's defaults, one line each in plain words, so I can object to any of them.
+   - **Open questions**: only those with no safe default (normally none).
+   - **Run mandate**: how far the run may go without asking me again (see step 3).
+   - Links: the page as a clickable `file://` path to `.factory/requirements/review.html`, the prototype
+     `.factory/prototype/index.html` (web projects). Say that I can edit in place, press **Save edits**, and
+     save the file into `.factory/requirements/review-edits/` (give the absolute path).
+   - Details line: version and the first 12 characters of the requirements hash
+     (`tools/requirements-review/signoff-hash.sh <name>`).
+3. Ask with **one AskUserQuestion call**. Card 1, header "Sign-off": **Sign off, run to release
+   (Recommended)** (the run merges after a gate PASS with green CI and gives the release approvals the
+   requirements define, then reports) · **Sign off, ask before merge** (the run stops at the open pull
+   request) · **I saved edits, apply them** · **Stop here for now**. I can type a change in words as "Other".
+   Cards 2 to 4: the open questions, if any, each with the analyst's options and default first. If I answer
+   an open question differently from its default, the analyst applies the answer and you sign off on the
+   resulting version without asking again, unless my answer changes scope (then show the card once more).
 4. **Edits saved**: look for new `*-review-edits-*.json` files in `review-edits/`. If there are none, look in
    `~/Downloads` for `<name>-review-edits-*.json` newer than the page. Show me the file name and its number
    of edits, and move it into `review-edits/` (read and move only; never open other Downloads files). Spawn the
@@ -61,13 +87,16 @@ Set `web` (true/false) in state.json, then stage=`prototype`.
 6. **Sign-off**: spawn the analyst with "Record the sign-off. The human's words: <my words verbatim>". On
    `SIGNED_OFF: v<n> requirements_sha256=<h> …`, verify it yourself: re-run `signoff-hash.sh`, check that it
    matches `SIGNOFF.json`, and that `decisions.jsonl` has the human sign-off record with that hash. If it doesn't
-   match, say so and repeat the sign-off. Then set stage=`tests`.
+   match, say so and repeat the sign-off. Then record the run mandate I chose as one human decision:
+   `record-decision.sh <name> human requirements "Run mandate: <run to release | ask before merge> for v<n>" "<my words>; covers: <the merges and approvals it covers>; never covers: the list in CLAUDE.md" "<the other mandate>" medium`.
+   Then set stage=`tests`. From here the run continues without asking me, unless a step is outside the mandate.
 
 ### Stage `tests`
 **Precondition:** `SIGNOFF.json` exists and `signoff-hash.sh` gives the same `requirements_sha256`. If not, do
 not spawn the test-designer: tell me the sign-off is missing or stale and return to `requirements-review`.
 The guard enforces the same lock.
-Spawn `test-designer`. If it returns `BLOCKED`, show me which requirements are blocked and go back to
+Spawn `test-designer`. If it returns `BLOCKED`, show me a decision card naming, in plain words, which
+requirements cannot be tested and why, and go back to
 requirements (re-run the analyst on those items; the analyst archives the sign-off, so the change goes
 through `prototype` and `requirements-review` again). On `TESTS_READY`, set iteration=1 and stage=`development`.
 
@@ -86,8 +115,10 @@ It runs the pinned scanners with the one shared list of rules, checks each scann
 writes `manifest.json`, `findings.json`, `SUMMARY.md` and `raw/`. Read its first line:
 - `SCAN COMPLETE` (with or without blocking findings): go on. Findings are for the security reviewer to
   triage, not for you to judge.
+- `SCAN INCOMPLETE` because a scanner was interrupted or timed out (not missing, not at another version): run
+  the scan once more yourself, keeping the machine awake (`caffeinate -i` on macOS), before asking me.
 - `SCAN INCOMPLETE`: a scanner is missing, at another version than the pin, missed its canary or failed.
-  **Do not start the reviews.** Set status=`awaiting_human` and show me the problem lines (each names the
+  **Do not start the reviews.** Set status=`awaiting_human` and show me, as a decision card, the problem lines (each names the
   scanner, the version found and the pinned version) and the fix: install the named scanner at the pinned
   version from `tools/security-scan/scanners.json`. With the software-factory plugin, the fix is to run
   `/factory-preflight`, which offers to install the pinned scanners for me (FR-017). Ask me with
@@ -159,28 +190,36 @@ the tree the previous gate checked) and that commit's `git diff --name-only <sha
 gate re-checks the list itself; it decides whether its previous `npm audit` result can stand. Read its `VERDICT:` line.
 After **every** verdict, commit the iteration on branch `iteration-<n>` and push it
 (`git push -u origin iteration-<n>`), so the work and audit trail are on GitHub and CI runs on it.
-- **PASS**: set stage=`release` and status=`approved`. Show me the summary and the follow-up list. Tell
-  me the next step is `platform/` (deployment), which isn't automated until a platform has been chosen.
+- **PASS**: set stage=`release` and status=`approved`.
   Then open a pull request `iteration-<n>` → `main` (`gh pr create`) whose description holds the gate
   verdict, its decision ID and the follow-up list. Wait for CI (`gh pr checks`). The checks must include
   the static scans and the `image-scan` job (the image is scanned only in CI, because the review has no
-  container runtime). If any check fails, do not offer the merge: show me the failure and, for a scan or
-  image-scan failure, treat it as REWORK (a new development iteration, as for a gate REWORK, with the CI
-  failure as the rework list). Only when every check is green, ask me with **AskUserQuestion** whether to merge. **Never merge without my explicit yes.** Record my answer
-  (`record-decision.sh <name> human merge ...`); only on yes run `gh pr merge <pr> --squash --delete-branch`
-  (Claude Code will also prompt me for that command). If `gh` is unavailable, give me the PR link instead.
+  container runtime). A job that got no runner is re-run once before it counts as failed. If any check fails, do not merge:
+  for a scan or image-scan failure, or any failure the developer can fix, treat it as REWORK (a new development
+  iteration, as for a gate REWORK, with the CI failure as the rework list) without asking me; for anything else,
+  show me a decision card. **Never merge without my explicit yes**, given either now or in advance by the run
+  mandate. When every check is green, the gate's merge conditions are ones you can check yourself (check each
+  and record the result), and the mandate is "run to release": merge without asking, recording an orchestrator
+  decision that cites the mandate. Otherwise ask me with one decision card: "Merge <what it delivers, in plain
+  words>?" with the gate's result, the follow-ups that matter, and what merging sets off (for example a release).
+  Record my answer (`record-decision.sh <name> human merge ...`). Merge with
+  `gh pr merge <pr> --squash --delete-branch --match-head-commit <the commit the gate passed>` (Claude Code may also
+  prompt me for that command). If `gh` is unavailable, give me the PR link instead.
+  After a merge that sets off a release, follow it to the end: a release approval that the signed-off
+  requirements define and the mandate covers is given by you only when every condition the gate set for it holds;
+  record it as an orchestrator decision citing the mandate, never as my click.
   After the merge (whether or not `--delete-branch` managed to delete the branch), list what can go: run
   `git fetch --prune origin`, then `node tools/factory-status/stale-branches.mjs`. It lists the branches on
   `origin` whose work is already in `main` or inside a branch that is still needed (merged pull requests,
   earlier `iteration-<n>` branches a later one contains), keeps `main`, `plugin-release`, branches with an
   open pull request and anything whose work exists nowhere else, and prints one `git push origin --delete ...`
-  command. Show me the list and the command for me to run (as `! <command>`); never run it yourself.
-- **REWORK**: if n < 3, set iteration=n+1 and stage=`development`, show me a 5-line summary of the
-  rework list, and **continue automatically**. If n = 3, treat it as ESCALATE.
+  command. Put the list and the command for me to run (as `! <command>`) in the final report; never run it yourself.
+- **REWORK**: if n < 3, set iteration=n+1 and stage=`development`, add a 5-line summary of the
+  rework list to the history, and **continue automatically** (no question). If n = 3, treat it as ESCALATE.
 - **ESCALATE**: set status=`awaiting_human`. **STOP all agent work.** Present the gate's escalation
-  section to me with **AskUserQuestion**: the risk in plain language, the options and their
-  consequences, with the gate's recommendation first. Record my answer verbatim:
-  `record-decision.sh <name> human escalation "<my choice>" "<my reasoning, if given>" "<the options>" <risk>`.
+  section to me as a decision card (it is already written as one) with **AskUserQuestion**: the risk in plain
+  language, the options and their consequences, with the gate's recommendation first. Record my answer verbatim:
+  `record-decision.sh <name> human escalation "<my choice, as a plain sentence>" "<my reasoning, if given>" "<the options>" <risk>`.
   Then act on my choice: fix → a new development iteration (the iteration cap resets only if I say so);
   accept risk → record the acceptance and re-run approval-gate, telling it the human accepted risk X with
   decision ID Y; descope → go back to requirements.
@@ -199,9 +238,9 @@ Right after each state.json update and decision record, refresh the status page:
 1. Run `node tools/factory-status/build.mjs` (it writes `docs/factory-status.html`).
 2. Publishing is opt-in, and only the human opts in; files in the folder never do (a cloned repository can
    plant them). Run `node tools/factory-status/publish-target.mjs check status`. If it prints
-   `"publish":false`, do not publish and do not create an artifact. If I ask you to publish the page, confirm
-   with **AskUserQuestion**, record my answer with `record-decision.sh <name> human publish "Publish the status
-   page" ...`, then run `publish-target.mjs opt-in status <decision ID>`. When `check` prints
+   `"publish":false`, do not publish and do not create an artifact. If I ask you to publish the page in my own
+   message, that message is my decision (no second question): record my words with `record-decision.sh <name>
+   human publish "Publish the status page" ...`, then run `publish-target.mjs opt-in status <decision ID>`. When `check` prints
    `"publish":true` with a slug, call `get_artifact` with that slug first: publish only if it reports me as
    the owner (otherwise refuse, say so in one line and do not publish); then `publish_files` with that slug,
    `base_version` and `files: [{as: "index.html", path: "<repo>/docs/factory-status.html"}]`. With
@@ -214,8 +253,8 @@ It is not the editable `review.html` of stage `requirements-review`, which stays
 1. Run `node tools/requirements-review/build.mjs <name>` (writes `docs/requirements-<name>.html`).
 2. Publishing is opt-in in the same way: `node tools/factory-status/publish-target.mjs check requirements <name>`.
    With `"publish":false`, do not publish and do not create an artifact (a `requirements-page.json` in the
-   project is only the link the status page shows, never an opt-in). To opt in, confirm with me, record my
-   answer as a human decision and run `publish-target.mjs opt-in requirements <name> <decision ID>`. With a
+   project is only the link the status page shows, never an opt-in). To opt in, I ask in my own message (no
+   second question); record my words as a human decision and run `publish-target.mjs opt-in requirements <name> <decision ID>`. With a
    slug, `get_artifact` first and publish only if it reports me as the owner (otherwise refuse and say so),
    then `publish_files` with that slug and `base_version`. With `"slug":null`, create the artifact with
    `publish_files` (title "<Project> requirements") and run `publish-target.mjs save requirements <name>
@@ -230,5 +269,15 @@ reviews its output before anything depends on it), code-, ux-, ui-reviewer.
 Reviews run in parallel, so a smaller reviewer model saves tokens, not wall-clock time.
 For mechanical helper work outside the pipeline roles (searching files, checking hashes or file presence,
 summarising logs), spawn a general-purpose or Explore agent with `model: "haiku"`, or do it inline.
+
+### Reporting to me
+Every report that ends a `/factory-run` (finished, stopped or waiting) is short and has these parts, in this order:
+1. **Result**: one or two sentences: where the project stands, what was delivered (version, pull request).
+2. **Approvals given for you**: every merge or approval you gave under the run mandate, first, so I see it.
+3. **Decided for you**: the choices agents made with defaults that I may want to know about (at most 8 lines;
+   the rest are in `/factory-trace`).
+4. **What failed and why**: plain words, one line each, with what was done about it.
+5. **What needs you**: decision cards, or "Nothing."
+Use no internal IDs in parts 1 to 5 except in a final Details line.
 
 Never edit project code, tests or reviews yourself (the UI review stub in stage `review` is the one review you write). If something blocks progress, escalate to me.
