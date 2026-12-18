@@ -1,6 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+- The approval of a plugin release without the Apple silicon Mac check is repaired (terk-claude-plugin v11, human
+  A1BD235A). On its first real run it was not offered. It now depends only on GitHub's job list, not on what the workflow
+  calls the result, and a run that offers no approval says why. A rehearsal, factory-ci started by hand with "Rehearse the
+  release approval", tries the approval on a branch and publishes nothing. It needs the environment
+  `release-approval-rehearsal`, set up once (ADR-F-007, "Rehearse the approval before a merge").
+- An old run can no longer replace newer plugin content (v11, FR-024): every release fails when the commit of the last
+  release is not in its history. Runs on `main` from before v11 are not protected: do not re-run or approve them.
 - The workbench images and the kit wait for a real test (terk-claude-plugin v10, human 1CC6D6BE): `images`,
   `lock-writeback` and `release` run only when `workbench-acceptance` really ran the panel's tests and they passed. While
   `VAIVA_PANEL_REPO` is not set they are skipped, and the notice says so.

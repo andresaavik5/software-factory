@@ -1,6 +1,7 @@
 // terk-claude-plugin requirements v10, FR-022 (ADR-F-007): the parts of the approved release that the locked tests do
 // not cover. 1. mac-approval-offer looks at every attempt of the run. 2. release.mjs records a later pass of the Apple
-// silicon check when nothing is republished, and refuses an approval for a commit older than the last release.
+// silicon check when nothing is republished. v11 (FR-022 AC-8, FR-023 AC-3, FR-024): the offer decides from GitHub's job
+// list whatever the workflow saw and says why it offers nothing; every release refuses a commit older than the last release.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -31,30 +32,40 @@ describe("mac-approval-offer: only a check that never got a machine can be appro
   const ran = { ...none, conclusion: "failure", runner_id: 21, runner_name: "GitHub Actions 21", steps: [{ name: "Set up job" }] };
   const reviewer = { protection_rules: [{ type: "required_reviewers", reviewers: [{ type: "User", reviewer: { login: "acme" } }] }] };
 
-  /** Runs the step with a fake gh: `now` are this attempt's jobs, `all` those of every attempt. */
-  function offer(now, all, environment = reviewer) {
+  /** Runs the step with a fake gh: `all` are the Mac job's entries of every attempt (attempt = position + 1). */
+  function offer(all, { environment = reviewer, seen = "cancelled", others = "success", rehearsal = "" } = {}) {
     const d = tmp("sf-offer");
-    for (const [f, v] of Object.entries({ now: { jobs: now }, all: { jobs: all }, environment })) writeFileSync(join(d, f), JSON.stringify(v));
-    writeFileSync(join(d, "gh"), `#!/bin/bash\ncase "$*" in *filter=all*) f=all;; */jobs*) f=now;; *) f=environment;; esac\nwhile [ "$1" != -q ]; do shift; done\njq -rc "$2" "${d}/$f"\n`);
+    const jobs = { jobs: all.map((j, i) => ({ run_attempt: i + 1, ...j })) };
+    for (const [f, v] of Object.entries({ all: jobs, environment })) writeFileSync(join(d, f), JSON.stringify(v));
+    writeFileSync(join(d, "gh"), `#!/bin/bash\ncase "$*" in *filter=all*) f=all;; *) f=environment;; esac\nwhile [ "$1" != -q ]; do shift; done\njq -rc "$2" "${d}/$f"\n`);
     chmodSync(join(d, "gh"), 0o755);
     writeFileSync(join(d, "out"), "");
+    writeFileSync(join(d, "summary"), "");
     const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", runOf("confirm")], {
       encoding: "utf8",
-      env: { PATH: `${d}:${process.env.PATH}`, GITHUB_REPOSITORY: "acme/factory", GITHUB_RUN_ID: "42", GITHUB_OUTPUT: join(d, "out"), GITHUB_STEP_SUMMARY: join(d, "summary"), ENVIRONMENT: "release-without-mac-check", GH_TOKEN: "dummy" },
+      env: {
+        PATH: `${d}:${process.env.PATH}`, GITHUB_REPOSITORY: "acme/factory", GITHUB_RUN_ID: "42", GITHUB_OUTPUT: join(d, "out"), GITHUB_STEP_SUMMARY: join(d, "summary"),
+        ENVIRONMENT: "release-without-mac-check", GH_TOKEN: "dummy", REHEARSAL: rehearsal, MAC_RESULT: seen, RUN_CANCELLED: "false",
+        OTHER_JOBS: `checks=${others} windows=success scanner-changes=success scanner-install-macos-intel=success`,
+      },
     });
-    return { status: r.status, text: r.stdout + r.stderr, offered: readFileSync(join(d, "out"), "utf8").trim() === "no_machine=true" };
+    return { status: r.status, text: r.stdout + r.stderr, summary: readFileSync(join(d, "summary"), "utf8"), offered: readFileSync(join(d, "out"), "utf8").trim() === "no_machine=true" };
   }
 
-  test("no machine in any attempt: the approval is offered", () => {
+  test("no machine in any attempt: the approval is offered, whatever result the workflow saw (v11, AC-8)", () => {
     for (const all of [[none], [none, none], [{ ...none, conclusion: "skipped" }, none]]) {
-      const r = offer([none], all);
-      assert.equal(r.status, 0, r.text);
-      assert.ok(r.offered);
+      for (const seen of ["cancelled", "failure", "skipped", ""]) {
+        const r = offer(all, { seen });
+        assert.equal(r.status, 0, r.text);
+        assert.ok(r.offered);
+        assert.match(r.summary, new RegExp(`Result the workflow saw for scanner-install-macos: ${seen}\n`));
+        assert.match(r.summary, /GitHub's job list, attempt 1: (cancelled|skipped), no machine/);
+      }
     }
   });
   test("the check really failed and its re-run then got no machine: no approval (orchestrator decision, case 1)", () => {
     for (const first of [ran, { ...ran, conclusion: "cancelled" }, { ...ran, conclusion: "cancelled", steps: [] }]) {
-      const r = offer([none], [first, none]);
+      const r = offer([first, none]);
       assert.equal(r.status, 1);
       assert.ok(!r.offered);
       assert.match(r.text, /::error::.*got a machine in this run/);
@@ -62,10 +73,31 @@ describe("mac-approval-offer: only a check that never got a machine can be appro
   });
   test("an answer without the runner fields confirms nothing", () => {
     const { runner_id: _, ...unknown } = none;
-    assert.ok(!offer([unknown], [unknown]).offered);
+    const r = offer([unknown]);
+    assert.ok(!r.offered);
+    assert.match(r.summary, /machine unknown/);
+  });
+  test("the latest attempt was skipped by GitHub: it never waited for a machine, so no approval (v11)", () => {
+    const r = offer([none, { ...none, conclusion: "skipped" }]);
+    assert.ok(!r.offered);
+    assert.match(r.text, /was skipped although it is due/);
+  });
+  test("another job that the release needs did not pass: no approval, and the job is named (v11)", () => {
+    const r = offer([none], { others: "cancelled" });
+    assert.ok(!r.offered);
+    assert.match(r.text, /::error::Nothing is published, and no approval is offered: .*checks \(cancelled\)/);
+  });
+  test("a rehearsal says that a run without an approval is no proof; one with a Mac passes and says the same (v11, FR-023 AC-3)", () => {
+    const r = offer([ran], { rehearsal: "true", seen: "failure" });
+    assert.equal(r.status, 1);
+    assert.match(r.text, /not tried out, so this rehearsal is no proof/);
+    const mac = offer([{ ...ran, conclusion: "success" }], { rehearsal: "true", seen: "success" });
+    assert.equal(mac.status, 0, mac.text);
+    assert.ok(!mac.offered);
+    assert.match(mac.summary, /not tried out and this run is no proof/);
   });
   test("a team as the only reviewer is not enough: its members cannot be checked", () => {
-    const r = offer([none], [none], { protection_rules: [{ type: "required_reviewers", reviewers: [{ type: "Team", reviewer: { slug: "ops" } }] }] });
+    const r = offer([none], { environment: { protection_rules: [{ type: "required_reviewers", reviewers: [{ type: "Team", reviewer: { slug: "ops" } }] }] } });
     assert.ok(!r.offered);
     assert.match(r.text, /no required reviewer/);
   });
@@ -131,7 +163,7 @@ describe("release.mjs --untested-apple-silicon (FR-022 AC-6)", () => {
     assert.deepEqual([idle.changed, idle.recorded, idle.commit], [false, undefined, pass.commit], "recorded once");
   });
 
-  test("an approval for a commit older than the last release publishes nothing", () => {
+  test("FR-024: a release for a commit older than the last release publishes nothing, approved or not", () => {
     const R = copy();
     release(R);
     change(R, PACKAGED);
@@ -139,10 +171,25 @@ describe("release.mjs --untested-apple-silicon (FR-022 AC-6)", () => {
     change(R, PACKAGED);
     const newest = release(R);
     git(R, "checkout", "-q", "--detach", old);
-    const r = run(R, "--untested-apple-silicon", "42");
+    for (const args of [["--untested-apple-silicon", "42"], []]) {
+      const r = run(R, ...args);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /nothing published.*a newer version is already released\. Use the newest run on main/);
+      assert.equal(git(R, "rev-parse", "plugin-release"), newest.commit);
+    }
+  });
+
+  test("FR-024 AC-3: a last release that names no source commit stops every release, with no ref changed", () => {
+    const R = copy();
+    release(R);
+    const b = "refs/heads/plugin-release";
+    git(R, "update-ref", b, git(R, "commit-tree", `${b}^{tree}`, "-p", b, "-m", "hand-made commit"));
+    const before = git(R, "for-each-ref");
+    change(R, PACKAGED);
+    const r = run(R);
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /nothing published.*approve the newest run on main/);
-    assert.equal(git(R, "rev-parse", "plugin-release"), newest.commit);
+    assert.match(r.stderr, /order of the releases cannot be confirmed.*does not name the commit/);
+    assert.equal(git(R, "for-each-ref").replace(/^.*refs\/heads\/main\n?/m, ""), before.replace(/^.*refs\/heads\/main\n?/m, ""));
   });
 
   test("the flag needs a run ID, and ci.yml greps for the text that release.mjs writes", () => {

@@ -20,6 +20,8 @@
 //   release although scanner-install-macos got no machine. The commit and the tag then say so (UNTESTED), and
 //   scanner-changes in ci.yml keeps the check due until a later commit on the branch does not say it. If the check
 //   passes when no packaged file changed, that later commit has the same tree, no new version and no tag.
+// - An old run never replaces newer content (terk-claude-plugin FR-024, SEC-006, ADR-F-007): the commit that the last release
+//   was built from must be in this commit's history, else the release fails and changes no ref, not even to record a check.
 // Usage: node tools/build-plugin/release.mjs [--repo .] [--branch plugin-release] [--sign] [--untested-apple-silicon <run ID>]
 // The last stdout line is JSON: {"branch", "commit", "version", "changed", "tag"}, and "recorded": true for the last case.
 import { execFileSync } from 'node:child_process';
@@ -116,6 +118,20 @@ export function desktopGateProblem(root, publishedCC) {
   return publishedCC && minorLine(cc) === minorLine(publishedCC) ? null : desktopCheckProblem(root, cc, 'macos');
 }
 
+/**
+ * FR-024: why HEAD must not be released after the release whose commit message is `last`, or null. `git(args)` runs git in
+ * the source repository and returns its output, or '' when it fails. Any doubt is a problem.
+ */
+function releaseOrderProblem(last, git) {
+  const from = last.match(/^Built by \S+ from ([0-9a-f]{40,64})\.$/m)?.[1];
+  if (!from || !git(['rev-parse', '--verify', '-q', `${from}^{commit}`])) {
+    const why = from ? `names ${from} as its source, which is not in this repository` : 'does not name the commit it was built from';
+    return `the order of the releases cannot be confirmed, because the last release commit on ${RELEASE_BRANCH} ${why}. Check that commit before anything is released (docs/adr/ADR-F-007-scanner-install.md, "An old run cannot replace newer content")`;
+  }
+  if (git(['merge-base', from, 'HEAD']) === from) return null;
+  return `the last release was built from ${from}, which this commit does not contain, so a newer version is already released. Use the newest run on main instead`;
+}
+
 export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = false, untestedRun = null } = {}) {
   if (untestedRun !== null && !/^\d+$/.test(untestedRun)) throw new Error('--untested-apple-silicon needs the ID of the factory-ci run in which the release was approved');
   const work = mkdtempSync(join(tmpdir(), 'plugin-release-'));
@@ -146,13 +162,15 @@ export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = fal
       published = market.plugins.find((p) => p.name === 'software-factory')?.version ?? null;
       publishedCC = publishedClaudeCode((f) => tryG(['show', `${parent}:${f}`]));
     }
+    const last = parent ? g(['log', '-1', '--format=%B', parent]) : '';
+    const orderProblem = parent && releaseOrderProblem(last, (args) => tryG(args, ROOT));
+    if (orderProblem) throw new Error(`release blocked, nothing published: ${orderProblem}`);
     let version = baseVersion(published, sourceVersion());
     let tree = treeFor(version);
     const source = tryG(['rev-parse', 'HEAD'], ROOT) || 'unknown';
     const builtBy = `Built by tools/build-plugin/release.mjs from ${source}.`;
     const commitTree = (message) => g(['commit-tree', tree, ...(parent ? ['-p', parent] : []), ...(sign ? ['-S'] : []), '-m', message]);
     const moveBranch = (commit) => g(['update-ref', `refs/heads/${branch}`, commit, ...(parent ? [parent] : [])]);
-    const last = parent ? g(['log', '-1', '--format=%B', parent]) : '';
     if (parent && g(['rev-parse', `${parent}^{tree}`]) === tree) {
       if (untestedRun || !last.includes(UNTESTED)) return { branch, commit: parent, version, changed: false, tag: null };
       // FR-022 AC-6: the last release is untested on Apple silicon and the check has passed since. An unchanged plugin
@@ -160,11 +178,6 @@ export function releasePlugin({ repo = ROOT, branch = RELEASE_BRANCH, sign = fal
       const commit = commitTree(`software-factory plugin ${version}: Apple silicon scanner install check passed\n\nNo plugin file changed, so this is not a new version. The check has passed for the scanner files of this commit.\n\n${builtBy}`);
       moveBranch(commit);
       return { branch, commit, version, changed: false, tag: null, recorded: true };
-    }
-    // FR-022: an approval can come days later. It must not publish an older commit on top of a newer release.
-    const lastSource = last.match(/^Built by \S+ from ([0-9a-f]+)\.$/m)?.[1];
-    if (untestedRun && parent && (!lastSource || tryG(['merge-base', lastSource, 'HEAD'], ROOT) !== lastSource)) {
-      throw new Error(`release blocked, nothing published: the last release was built from ${lastSource ?? 'an unknown commit'}, which is not in this commit's history, so a newer commit may already be released; approve the newest run on main instead`);
     }
     if (version === published) {
       version = bumpPatch(published);
