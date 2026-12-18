@@ -248,7 +248,7 @@ jobs:
     # mac-approval; ADR-F-007, "When the macOS job gets no runner").
     needs: [scanner-changes]
     if: needs.scanner-changes.outputs.changed == 'true'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     defaults:
       run: { shell: bash }
@@ -296,7 +296,7 @@ jobs:
     # a pull request (FR-017 AC-15); scanner-hashes.yml checks the wheel and runner conditions.
     needs: [scanner-changes]
     if: needs.scanner-changes.outputs.changed == 'true'
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 40
     defaults:
       run: { shell: bash }

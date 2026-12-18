@@ -43,7 +43,7 @@ jobs:
   scanner-install-macos-intel:
     # The same steps as scanner-install-macos-intel in ci.yml (FR-017 AC-14); a failure on semgrep 1.182.0 itself
     # names the Intel Mac exception and says it must be removed in a pull request (FR-017 AC-15).
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 40
     defaults:
       run: { shell: bash }
