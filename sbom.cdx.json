@@ -7,7 +7,7 @@
       "type": "application",
       "bom-ref": "software-factory",
       "name": "software-factory",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "description": "The software factory pipeline: requirements, locked acceptance tests, development, five independent reviews and an approval gate, with role guards and a hash-chained decision trail in your workspace."
     }
   },
@@ -85,7 +85,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e34faf1b909adaaade015bdb621e1dbd7212a8be0c84b56c642082af0fef1ade"
+          "content": "9ecf9b3ef4b57c4b45a87d9d4c8f08a761bf097dbe428566e4be0cbbd9a20f38"
         }
       ]
     },
@@ -96,7 +96,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "f2a004881ef5e1d17d25d1d46d696935a2ee14d2e6166995395b0703bad98afa"
+          "content": "fa2c7441f71d0acdb924b6b72f7d8cbdd73e67cd962b9d9b61d4533368a0453c"
         }
       ]
     },
@@ -107,7 +107,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "33eca77a01b41a9e5f44dc0d1fc1d19383f9e7ad4f3003e709ab7fe84e59c3f1"
+          "content": "f77805c189a7da0be3c0ef881d8404d69e7cb2f40f4338d2bc5f4d169eaddf88"
         }
       ]
     },
@@ -129,7 +129,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d87be336ab7f3de4dd50d5c7f2ae397591c1d9fa40042d937133e1c1617fe029"
+          "content": "9d8a5fa5200c35c14ac2fffc6b652c8c6c20454811a372d9a9da1bcc4a60cc8b"
         }
       ]
     },
@@ -173,7 +173,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "f08c13b9c8cc1ab5af706efd506250c6107c77bbd44bd66c5b71c8349b675e50"
+          "content": "4d850e609381dc7848c9dfad79972b264a38bcbcf5f1b6a2a9274f6823dc0a2e"
         }
       ]
     },
@@ -184,7 +184,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "162fa55ceb74a4094f5b12b59a8837c8b45af4fe12fe11d55debc007a1a9537d"
+          "content": "89e7b2ea20125b8002153700cc560bac807a41867424c121b15aae5764bdb923"
         }
       ]
     },
@@ -239,7 +239,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "054b1cd92f47dc4d20854f040ef8ce8e765f46055b770bb4ee4307314c93d7c9"
+          "content": "2244389150dcbf0fdefbf744733e21ac978b0403d3dccc36b07476eb83ceb01d"
         }
       ]
     },
@@ -261,7 +261,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "2eb6a7451fc047a38c08124ab8854e22111826c9bc69f7750d9c65d70a17f565"
+          "content": "4be733e29f3eac2332d52c02fb023cdeccaf428fa33ea0c7d83b56cac5a76b1e"
         }
       ]
     },
@@ -558,7 +558,18 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "16c6aa589ffbe3b2405312a81f7c5cc91ab7324a0732aa2e97a70154afe57b17"
+          "content": "da9d8b3ea97aab8b54813e7d1d6180521adc512cf0f33a6f8ecf64122873b296"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:templates/factory/DECISION-CARD.template.md",
+      "name": "templates/factory/DECISION-CARD.template.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8ebc455a61839a90cf956ae89d0f6b0365dfecd504ff3f8ebf5f5bf1654c4030"
         }
       ]
     },
@@ -580,7 +591,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3707d9679f357070557dda2960ae5d7c3202b1015949061ab30bcaa17b8644e2"
+          "content": "566fb291b0d7637e6bf263bc9ef507d2e514693c0f3dd37ea0f365933c50d966"
         }
       ]
     },
@@ -834,6 +845,17 @@
         {
           "alg": "SHA-256",
           "content": "ed9811c4055d6d24057bb763aa98f8157ea57414611077ad04cfb1127a3916a0"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "file:tools/requirements-review/prototype-check.mjs",
+      "name": "tools/requirements-review/prototype-check.mjs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "34d52de25b00ee989924077a0495ea1a31b18aeedb422876c8ec3a169bd2b40c"
         }
       ]
     },

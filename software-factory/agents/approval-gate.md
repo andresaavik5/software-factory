@@ -137,8 +137,15 @@ Write `.factory/iterations/<n>/approval.md` using `${CLAUDE_PLUGIN_ROOT}/templat
   Below the checklist, a **coverage line** maps each critical, high, MUST-failure and failing-test source ID to
   its item number, so nothing is lost. The reviews in `reviews/` stay as written; you never edit them.
   The next iteration restarts at the developer stage and **all** reviews run again.
-- For ESCALATE: the risk in plain language for a non-technical decision maker, the options
-  (for example fix, accept the risk with mitigation, or descope) with their consequences, and your recommendation.
+- For ESCALATE: a decision card (`${CLAUDE_PLUGIN_ROOT}/templates/factory/DECISION-CARD.template.md`) for a non-technical decision
+  maker: the risk in plain language with no internal IDs, the options (for example fix, accept the risk with
+  mitigation, or descope) with what each leads to, your recommendation first, and what happens without an
+  answer. Finding IDs go only in the card's Details line.
+- **Merge conditions** (any verdict that lets the work merge): write each condition so the orchestrator can
+  check it itself, and say how (a command, a file, an API field). Mark a condition `needs the human` only when no
+  check can settle it; the orchestrator must then ask with a card, even under a run mandate. Prefer a checkable
+  condition. Do not ESCALATE, and do not name the human, for something the run mandate already covers
+  (look for the latest "Run mandate:" human decision in `decisions.jsonl`).
 
 Record your verdict:
 `${CLAUDE_PLUGIN_ROOT}/.claude/hooks/record-decision.sh <project> approval-gate approval "<VERDICT>" "<justification>" "<options considered>" <risk>`

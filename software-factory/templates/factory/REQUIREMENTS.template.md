@@ -22,3 +22,7 @@ Priority: must/should/could · Persona: … · Area: <feature area, in the human
 - SEC-001 … (data classification, authentication model, roles, retention, audit logging)
 ## 7. Out of scope
 ## 8. Open questions
+## 9. Decided for you
+Defaults the analyst chose so the human did not have to be asked. One line each, in plain words: what, why,
+and the alternative. The human can change any of them before signing off.
+- <decision>. Why: <reason>. Alternative: <other option>.

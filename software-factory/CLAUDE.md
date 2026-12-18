@@ -132,6 +132,54 @@ projects/<name>/.factory/
   do not try to work around them. If a guard blocks you, you are doing another
   agent's job.
 
+## Human decisions: few, and always readable
+
+The human's time is the scarcest input of the factory. Ask only what the factory cannot decide safely itself,
+ask it once, and ask it in a form a reader who has not followed the run understands.
+
+- **Two moments, normally.** The human is asked at most at two moments per requirements version:
+  1. **Sign-off** (stage 1c): one call that carries the sign-off, the few questions that have no safe default, and
+     the **run mandate** (below).
+  2. **Outside the mandate**: only when something happens that the mandate does not cover (see "Never covered").
+  Everything else is decided by the agent whose job it is, with the recommended default, recorded with
+  `record-decision.sh` and reported in the next card or the final report under **Decided for you**.
+- **Defaults instead of questions.** The analyst asks only what has no safe default: scope the human must
+  choose, money, legal or personal-data risk, access only the human has, or a choice between options with
+  materially different consequences and no clear best. Everything else is written into the requirements as a
+  **Decided for you** item, which the human can change on the review page or in words before signing off.
+- **Run mandate.** With the sign-off the human chooses how far the run may go without asking again, and the
+  orchestrator records that choice as one human decision (stage `requirements`, text beginning "Run mandate:").
+  It is the human's explicit approval, given in advance, for the merges and approvals it names: "Run to
+  release" covers merging the iteration's pull request after a gate PASS with every CI check green (or only the
+  failures the signed-off requirements allow), and the release approvals those requirements define. "Ask me
+  before merge" covers everything up to the open pull request. A mandate ends when the requirements reopen.
+- **Never covered by a mandate**, so the run stops and asks with a card: an ESCALATE verdict, or a REWORK that
+  would start a fourth iteration; a new critical or high finding; a check that really ran and failed and cannot
+  be fixed within the signed-off requirements; any change to locked tests, the guard or the requirements; a
+  permission or guard block; anything that costs money, deletes data or branches, or needs access only the human
+  has; and a gate condition that names the human.
+- **Retry before asking.** A failure the factory can clear itself is retried once before the human hears of it:
+  an interrupted or timed-out scan (re-run while keeping the machine awake), a CI job that got no runner, a
+  flaky network call. Ask only if the retry fails too.
+- **Decision cards.** Every question to the human, and the gate's ESCALATE section, uses
+  `templates/factory/DECISION-CARD.template.md`: plain language, no internal IDs in the question or options,
+  what each option leads to, the recommendation first, and what happens without an answer. Ask everything due
+  at the same moment in one call; never ask the same thing twice.
+- **Approvals given for the human.** When the orchestrator gives an approval the mandate covers (a merge, or a
+  GitHub deployment approval made with the human's account), it records an orchestrator decision that cites
+  the mandate decision, and the next report names it first. Such an approval is never presented as a human
+  click.
+- **Readable permission prompts.** A command that will show the human a permission prompt (in the project
+  settings' `ask` list, such as `gh pr merge`, or one that touches GitHub settings) is itself a decision card in
+  short form. Tell the human in chat, in one plain sentence, what the prompt will ask and why, just before it
+  appears. Then run exactly one command with literal values: no `;`, `&&` or pipes, no `$(...)` or variables, no
+  `2>&1 | tail`. Its description says in plain words what it does and to what, for example "Merge pull request
+  #39 (fewer human decisions) into main". Do lookups and checks in separate commands before it.
+- **Readable records.** The decision text of every human decision is a plain sentence a reader of the status
+  page understands without the card (for example "Merge the v11 changes without the Apple silicon Mac check",
+  not "B"). Reports to the human end with a short summary in this order: result, decided for you, what failed
+  and why, what needs you (as cards).
+
 ## Commands
 - `/factory-new <name> <idea…>`: create a project and start the requirements interview.
 - `/factory-run <name>`: continue the pipeline from the project's current state.
