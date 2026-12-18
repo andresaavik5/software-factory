@@ -1,1 +1,1 @@
-{ "name": "practice-leave-planner", "version": "0.1.0", "type": "module", "dependencies": { "hono": "4.13.27" } }
+{ "name": "practice-leave-planner", "version": "0.1.0", "type": "module", "dependencies": { "hono": "5.0.3" } }
