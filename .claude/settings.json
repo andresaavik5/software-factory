@@ -13,7 +13,10 @@
       "Bash(gh pr create:*)",
       "Bash(gh pr view:*)",
       "Bash(gh pr checks:*)",
-      "Bash(gh pr list:*)"
+      "Bash(gh pr list:*)",
+      "mcp__claude-artifacts__get_artifact",
+      "mcp__claude-artifacts__guide",
+      "mcp__claude-artifacts__list_artifacts"
     ],
     "deny": [
       "Read(./**/.env)",
