@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+- Agents write files with the file tools, never inside shell commands. A developer run lost 9 hours overnight
+  because a script it wrote through the shell contained the text `gh api`, which the permission rules treat as a
+  command that must ask the human; a second such command was blocked by the guard for the same reason. CLAUDE.md
+  ("Tools: write with the file tools, run with the shell"), the developer and the test-designer now say so.
 - The prototype is now the whole product, clickable end to end. It opens on the product's first screen instead of
   a list of screen links, uses one app shell with navigation on every screen, completes every user journey by
   clicking, reaches error and success states the way a user would, and has a finished, high-fidelity look at desktop

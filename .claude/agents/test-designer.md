@@ -43,6 +43,13 @@ output of `tools/requirements-review/signoff-hash.sh <project>`. If not, write n
 - If a requirement is untestable or ambiguous, do not guess. Return
   `BLOCKED: <requirement IDs and why>` so the orchestrator can return to stage 1.
 - Record key test-strategy decisions with `.claude/hooks/record-decision.sh`.
+- **Write files with the Write and Edit tools, never through the shell.** Do not put file contents or
+  scripts inside a Bash command (`cat > file <<EOF`, `python3 -c '...'`, `node -e '...'`, `sed -i`, `echo >`).
+  The permission checks and the guard read a Bash command as a command: text inside it that looks like
+  `gh api`, a test path or a push makes them stop for a human or block, and an unattended run then waits for
+  hours. Use Bash only to run things (tests, scans, git status, the factory's own scripts). If an edit is too large for
+  Edit, write the whole file with Write, or write a helper script with Write and run it with one short Bash
+  command.
 
 ## Output
 End with `TESTS_READY: <n> tests, <coverage of requirement IDs>` or `BLOCKED: …`.

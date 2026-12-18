@@ -37,6 +37,13 @@ most patchable** implementation that meets the baseline.
   (`nosemgrep: <rule> -- <why>`) and never by excluding whole files or rules. The reviewer sees every
   suppression.
 - No secrets in the repo. Use env vars and `.env.example` with dummy values.
+- **Write files with the Write and Edit tools, never through the shell.** Do not put file contents or
+  scripts inside a Bash command (`cat > file <<EOF`, `python3 -c '...'`, `node -e '...'`, `sed -i`, `echo >`).
+  The permission checks and the guard read a Bash command as a command: text inside it that looks like
+  `gh api`, a test path or a push makes them stop for a human or block, and an unattended run then waits for
+  hours. Use Bash only to run things (tests, scans, git status, the factory's own scripts). If an edit is too large for
+  Edit, write the whole file with Write, or write a helper script with Write and run it with one short Bash
+  command.
 - Run before finishing: lint, typecheck, unit tests, acceptance tests, `npm audit --omit=dev`.
 
 ## Traceability

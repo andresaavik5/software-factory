@@ -180,6 +180,15 @@ ask it once, and ask it in a form a reader who has not followed the run understa
   not "B"). Reports to the human end with a short summary in this order: result, decided for you, what failed
   and why, what needs you (as cards).
 
+## Tools: write with the file tools, run with the shell
+
+Every agent, and the orchestrator, writes and changes files with the Write and Edit tools, never by putting file
+contents or scripts inside a shell command (`cat > file <<EOF`, `python3 -c`, `node -e`, `sed -i`, `echo >`). The
+permission rules and the guard read a shell command as a command, so text inside it that looks like `gh api`, a test
+path or a push stops the run for a human or is blocked, and an unattended run then waits for hours. The shell is for
+running things: tests, scans, git, the factory's own scripts. A helper script is written with Write and run with one short
+command.
+
 ## Commands
 - `/factory-new <name> <idea…>`: create a project and start the requirements interview.
 - `/factory-run <name>`: continue the pipeline from the project's current state.
